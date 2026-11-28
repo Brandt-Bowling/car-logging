@@ -22,6 +22,11 @@ internal class SmartcarDcChargingSyncer(
     private val smartcarAuthClient: SmartcarAuthClient,
     private val stateSink: TelemetrySyncStateSink
 ) {
+    companion object {
+        private const val UNSUPPORTED_MSG =
+            "Not supported by GM/OnStar — Superchargers sync via Tesla; use Import file for EA/EVgo"
+    }
+
     suspend fun probeSmartcarLiveDcSnapshot(
         vehicleId: String,
         userId: String?,
@@ -31,22 +36,18 @@ internal class SmartcarDcChargingSyncer(
         nowMs: Long,
         recordStatusOnIdle: Boolean
     ): SmartcarDcSyncResult {
-        var token = initialToken
         val (fastCode, fastBody, tokenAfterFast) = smartcarAuthClient.executeSmartcarV3SignalGet(
             vehicleId = vehicleId,
             signalCode = "charge-isfastchargerpresent",
             userId = userId,
-            initialToken = token
+            initialToken = initialToken
         )
-        token = tokenAfterFast
-
         val (energyCode, energyBody, tokenAfterEnergy) = smartcarAuthClient.executeSmartcarV3SignalGet(
             vehicleId = vehicleId,
             signalCode = "charge-energyadded",
             userId = userId,
-            initialToken = token
+            initialToken = tokenAfterFast
         )
-        token = tokenAfterEnergy
 
         if (SmartcarAuthClient.isSmartcarPermissionError(fastCode, fastBody) ||
             SmartcarAuthClient.isSmartcarPermissionError(energyCode, energyBody)
@@ -62,21 +63,19 @@ internal class SmartcarDcChargingSyncer(
 
         val fastNotCapable = fastCode !in 200..299 && SmartcarAuthClient.isSmartcarNotCapableError(fastCode, fastBody)
         val energyNotCapable = energyCode !in 200..299 && SmartcarAuthClient.isSmartcarNotCapableError(energyCode, energyBody)
-
         if (energyNotCapable || (fastNotCapable && energyCode !in 200..299)) {
-            val msg = "Not supported by GM/OnStar — Superchargers sync via Tesla; use Import file for EA/EVgo"
             preferencesManager.recordSmartcarDcSyncResult(
                 timestampMs = nowMs,
-                status = msg,
+                status = UNSUPPORTED_MSG,
                 capability = PreferencesManager.SMARTCAR_CAPABILITY_UNSUPPORTED
             )
-            return SmartcarDcSyncResult.UnsupportedByVehicle(msg)
+            return SmartcarDcSyncResult.UnsupportedByVehicle(UNSUPPORTED_MSG)
         }
 
+        var token = tokenAfterEnergy
         var isFastCharger = if (fastCode in 200..299) SmartcarDcChargingParser.parseSmartcarSignalBoolean(fastBody) else null
         val energyAddedKwh = if (energyCode in 200..299) SmartcarDcChargingParser.parseSmartcarSignalDouble(energyBody) else null
 
-        var fastChargerType: String? = null
         if (isFastCharger != true) {
             val (wattCode, wattBody, tokenAfterWatt) = smartcarAuthClient.executeSmartcarV3SignalGet(
                 vehicleId = vehicleId,
@@ -91,83 +90,102 @@ internal class SmartcarDcChargingSyncer(
             }
         }
 
-        if (isFastCharger == true && energyAddedKwh != null && energyAddedKwh >= 0.5) {
-            val (typeCode, typeBody, _) = smartcarAuthClient.executeSmartcarV3SignalGet(
-                vehicleId = vehicleId,
-                signalCode = "charge-fastchargertype",
-                userId = userId,
-                initialToken = token
-            )
-            if (typeCode in 200..299) {
-                fastChargerType = SmartcarDcChargingParser.parseSmartcarSignalString(typeBody)
+        if (isFastCharger != true || energyAddedKwh == null || energyAddedKwh < 0.5) {
+            val idleMsg = "Live DC detection ready — not currently fast charging"
+            if (recordStatusOnIdle) {
+                preferencesManager.recordSmartcarDcSyncResult(
+                    timestampMs = nowMs,
+                    status = idleMsg,
+                    capability = PreferencesManager.SMARTCAR_CAPABILITY_LIVE_ONLY
+                )
             }
+            return SmartcarDcSyncResult.NotCurrentlyFastCharging(idleMsg)
+        }
 
-            val zoneId = ZoneId.systemDefault()
-            val todayIso = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate().toString()
-            val roundedKwh = round(energyAddedKwh * 100.0) / 100.0
-            val cleanCarKey = (targetCar?.id ?: vehicleId).replace(Regex("[^A-Za-z0-9_-]"), "_")
-            val sessionId = "sc_smartcar_live_${cleanCarKey}_${todayIso}"
-            val fp = ElectricityImportParser.buildFingerprint(
+        val (typeCode, typeBody, _) = smartcarAuthClient.executeSmartcarV3SignalGet(
+            vehicleId = vehicleId,
+            signalCode = "charge-fastchargertype",
+            userId = userId,
+            initialToken = token
+        )
+        val fastChargerType = if (typeCode in 200..299) {
+            SmartcarDcChargingParser.parseSmartcarSignalString(typeBody)
+        } else {
+            null
+        }
+        return persistLiveDcSession(
+            vehicleId = vehicleId,
+            targetCar = targetCar,
+            dao = dao,
+            nowMs = nowMs,
+            energyAddedKwh = energyAddedKwh,
+            fastChargerType = fastChargerType
+        )
+    }
+
+    private suspend fun persistLiveDcSession(
+        vehicleId: String,
+        targetCar: Car?,
+        dao: ChargingSessionDao,
+        nowMs: Long,
+        energyAddedKwh: Double,
+        fastChargerType: String?
+    ): SmartcarDcSyncResult {
+        val zoneId = ZoneId.systemDefault()
+        val todayIso = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate().toString()
+        val roundedKwh = round(energyAddedKwh * 100.0) / 100.0
+        val cleanCarKey = (targetCar?.id ?: vehicleId).replace(Regex("[^A-Za-z0-9_-]"), "_")
+        val sessionId = "sc_smartcar_live_${cleanCarKey}_${todayIso}"
+        val fp = ElectricityImportParser.buildFingerprint(
+            startDateMs = nowMs,
+            endDateMs = nowMs,
+            kwh = roundedKwh,
+            venue = ElectricityImportParser.VENUE_PUBLIC,
+            carId = targetCar?.id,
+            zoneId = zoneId
+        )
+        val label = fastChargerType?.takeIf { it.isNotBlank() }
+            ?.let { "DC Fast Charger ($it)" }
+            ?: "DC Fast Charger (Smartcar)"
+
+        val existing = dao.getAllSessionsList().firstOrNull { it.id == sessionId }
+        val entity = if (existing != null) {
+            existing.copy(
+                endDateMs = maxOf(existing.endDateMs, nowMs),
+                kwh = maxOf(existing.kwh, roundedKwh),
+                chargerName = label,
+                fingerprint = fp,
+                uploadedAtMs = nowMs
+            )
+        } else {
+            ChargingSessionEntity(
+                id = sessionId,
+                carId = targetCar?.id,
                 startDateMs = nowMs,
                 endDateMs = nowMs,
                 kwh = roundedKwh,
                 venue = ElectricityImportParser.VENUE_PUBLIC,
-                carId = targetCar?.id,
-                zoneId = zoneId
-            )
-            val label = fastChargerType?.takeIf { it.isNotBlank() }
-                ?.let { "DC Fast Charger ($it)" }
-                ?: "DC Fast Charger (Smartcar)"
-
-            val existing = dao.getAllSessionsList().firstOrNull { it.id == sessionId }
-            val entity = if (existing != null) {
-                existing.copy(
-                    endDateMs = maxOf(existing.endDateMs, nowMs),
-                    kwh = maxOf(existing.kwh, roundedKwh),
-                    chargerName = label,
-                    fingerprint = fp,
-                    uploadedAtMs = nowMs
-                )
-            } else {
-                ChargingSessionEntity(
-                    id = sessionId,
-                    carId = targetCar?.id,
-                    startDateMs = nowMs,
-                    endDateMs = nowMs,
-                    kwh = roundedKwh,
-                    venue = ElectricityImportParser.VENUE_PUBLIC,
-                    directCost = null,
-                    chargerName = label,
-                    isSummary = false,
-                    fingerprint = fp,
-                    uploadBatchId = ElectricityImportParser.AUTO_SMARTCAR_CHARGING_BATCH_ID,
-                    uploadedAtMs = nowMs
-                )
-            }
-            dao.insertSession(entity)
-            val result = SmartcarDcSyncResult.Synced(
-                insertedCount = 1,
-                totalKwhAdded = roundedKwh,
-                totalCostAdded = 0.0,
-                source = "live"
-            )
-            preferencesManager.recordSmartcarDcSyncResult(
-                timestampMs = nowMs,
-                status = TelemetryStatusFormatters.formatSmartcarDcSyncMessage(result),
-                capability = PreferencesManager.SMARTCAR_CAPABILITY_LIVE_ONLY
-            )
-            return result
-        }
-
-        val idleMsg = "Live DC detection ready — not currently fast charging"
-        if (recordStatusOnIdle) {
-            preferencesManager.recordSmartcarDcSyncResult(
-                timestampMs = nowMs,
-                status = idleMsg,
-                capability = PreferencesManager.SMARTCAR_CAPABILITY_LIVE_ONLY
+                directCost = null,
+                chargerName = label,
+                isSummary = false,
+                fingerprint = fp,
+                uploadBatchId = ElectricityImportParser.AUTO_SMARTCAR_CHARGING_BATCH_ID,
+                uploadedAtMs = nowMs
             )
         }
-        return SmartcarDcSyncResult.NotCurrentlyFastCharging(idleMsg)
+        dao.insertSession(entity)
+        val result = SmartcarDcSyncResult.Synced(
+            insertedCount = 1,
+            totalKwhAdded = roundedKwh,
+            totalCostAdded = 0.0,
+            source = "live"
+        )
+        preferencesManager.recordSmartcarDcSyncResult(
+            timestampMs = nowMs,
+            status = TelemetryStatusFormatters.formatSmartcarDcSyncMessage(result),
+            capability = PreferencesManager.SMARTCAR_CAPABILITY_LIVE_ONLY
+        )
+        return result
     }
 
     suspend fun syncSmartcarDcCharging(
@@ -187,9 +205,7 @@ internal class SmartcarDcChargingSyncer(
         if (!forceCapabilityRecheck && !allowLiveProbe &&
             cachedCapability == PreferencesManager.SMARTCAR_CAPABILITY_UNSUPPORTED
         ) {
-            return@withContext SmartcarDcSyncResult.UnsupportedByVehicle(
-                "Not supported by GM/OnStar — Superchargers sync via Tesla; use Import file for EA/EVgo"
-            )
+            return@withContext SmartcarDcSyncResult.UnsupportedByVehicle(UNSUPPORTED_MSG)
         }
 
         var token = smartcarAuthClient.getValidSmartcarAccessToken() ?: return@withContext SmartcarDcSyncResult.NotConfigured
@@ -223,78 +239,17 @@ internal class SmartcarDcChargingSyncer(
                 userId = userId,
                 initialToken = token
             )
-            token = updatedToken
-
-            when {
-                recCode in 200..299 -> {
-                    val records = SmartcarDcChargingParser.parseSmartcarChargeRecords(recBody)
-                    val existingSessions = dao.getAllSessionsList()
-                    val newEntities = SmartcarDcChargingParser.buildSmartcarDcSessionEntities(
-                        records = records,
-                        targetCar = targetCar,
-                        existingSessions = existingSessions,
-                        uploadedAtMs = nowMs
-                    )
-                    if (newEntities.isNotEmpty()) {
-                        dao.insertSessions(newEntities)
-                    }
-                    val result = SmartcarDcSyncResult.Synced(
-                        insertedCount = newEntities.size,
-                        totalKwhAdded = newEntities.sumOf { it.kwh },
-                        totalCostAdded = newEntities.sumOf { it.directCost ?: 0.0 },
-                        source = "charge_records"
-                    )
-                    val msg = TelemetryStatusFormatters.formatSmartcarDcSyncMessage(result)
-                    preferencesManager.recordSmartcarDcSyncResult(
-                        timestampMs = nowMs,
-                        status = msg,
-                        capability = PreferencesManager.SMARTCAR_CAPABILITY_CHARGE_RECORDS
-                    )
-                    stateSink.setMessage(msg)
-                    result
-                }
-                SmartcarAuthClient.isSmartcarPermissionError(recCode, recBody) -> {
-                    val msg = "Missing read_charge_records — enable Charge Records in Smartcar Dashboard → Vehicle Access & reconnect"
-                    preferencesManager.recordSmartcarDcSyncResult(
-                        timestampMs = nowMs,
-                        status = msg,
-                        capability = PreferencesManager.SMARTCAR_CAPABILITY_MISSING_PERMISSION
-                    )
-                    stateSink.setMessage(msg)
-                    SmartcarDcSyncResult.MissingPermission(msg)
-                }
-                SmartcarAuthClient.isSmartcarNotCapableError(recCode, recBody) -> {
-                    if (allowLiveProbe) {
-                        val liveResult = probeSmartcarLiveDcSnapshot(
-                            vehicleId = vehicleId,
-                            userId = userId,
-                            initialToken = token,
-                            targetCar = targetCar,
-                            dao = dao,
-                            nowMs = nowMs,
-                            recordStatusOnIdle = true
-                        )
-                        stateSink.setMessage(TelemetryStatusFormatters.formatSmartcarDcSyncMessage(liveResult))
-                        liveResult
-                    } else {
-                        val msg = "Not supported by GM/OnStar — Superchargers sync via Tesla; use Import file for EA/EVgo"
-                        preferencesManager.recordSmartcarDcSyncResult(
-                            timestampMs = nowMs,
-                            status = msg,
-                            capability = PreferencesManager.SMARTCAR_CAPABILITY_UNSUPPORTED
-                        )
-                        SmartcarDcSyncResult.UnsupportedByVehicle(msg)
-                    }
-                }
-                else -> {
-                    val detail = SmartcarAuthClient.parseSmartcarErrorDetail(recBody) ?: "Smartcar ($recCode)"
-                    val err = SmartcarDcSyncResult.Error(detail)
-                    val msg = TelemetryStatusFormatters.formatSmartcarDcSyncMessage(err)
-                    preferencesManager.recordSmartcarDcSyncResult(nowMs, msg)
-                    stateSink.setMessage(msg)
-                    err
-                }
-            }
+            handleChargeRecordsResponse(
+                recCode = recCode,
+                recBody = recBody,
+                vehicleId = vehicleId,
+                userId = userId,
+                token = updatedToken,
+                targetCar = targetCar,
+                dao = dao,
+                nowMs = nowMs,
+                allowLiveProbe = allowLiveProbe
+            )
         } catch (e: Exception) {
             val err = SmartcarDcSyncResult.Error("Network error: ${e.message ?: e.javaClass.simpleName}")
             val msg = TelemetryStatusFormatters.formatSmartcarDcSyncMessage(err)
@@ -304,6 +259,93 @@ internal class SmartcarDcChargingSyncer(
         } finally {
             stateSink.setSyncing(false)
         }
+    }
+
+    private suspend fun handleChargeRecordsResponse(
+        recCode: Int,
+        recBody: String,
+        vehicleId: String,
+        userId: String?,
+        token: String,
+        targetCar: Car?,
+        dao: ChargingSessionDao,
+        nowMs: Long,
+        allowLiveProbe: Boolean
+    ): SmartcarDcSyncResult {
+        if (recCode in 200..299) {
+            val records = SmartcarDcChargingParser.parseSmartcarChargeRecords(recBody)
+            val newEntities = SmartcarDcChargingParser.buildSmartcarDcSessionEntities(
+                records = records,
+                targetCar = targetCar,
+                existingSessions = dao.getAllSessionsList(),
+                uploadedAtMs = nowMs
+            )
+            if (newEntities.isNotEmpty()) {
+                dao.insertSessions(newEntities)
+            }
+            val result = SmartcarDcSyncResult.Synced(
+                insertedCount = newEntities.size,
+                totalKwhAdded = newEntities.sumOf { it.kwh },
+                totalCostAdded = newEntities.sumOf { it.directCost ?: 0.0 },
+                source = "charge_records"
+            )
+            return recordSmartcarResult(
+                nowMs = nowMs,
+                result = result,
+                status = TelemetryStatusFormatters.formatSmartcarDcSyncMessage(result),
+                capability = PreferencesManager.SMARTCAR_CAPABILITY_CHARGE_RECORDS
+            )
+        }
+
+        if (SmartcarAuthClient.isSmartcarPermissionError(recCode, recBody)) {
+            val msg = "Missing read_charge_records — enable Charge Records in Smartcar Dashboard → Vehicle Access & reconnect"
+            return recordSmartcarResult(
+                nowMs = nowMs,
+                result = SmartcarDcSyncResult.MissingPermission(msg),
+                status = msg,
+                capability = PreferencesManager.SMARTCAR_CAPABILITY_MISSING_PERMISSION
+            )
+        }
+
+        if (SmartcarAuthClient.isSmartcarNotCapableError(recCode, recBody)) {
+            if (!allowLiveProbe) {
+                preferencesManager.recordSmartcarDcSyncResult(
+                    timestampMs = nowMs,
+                    status = UNSUPPORTED_MSG,
+                    capability = PreferencesManager.SMARTCAR_CAPABILITY_UNSUPPORTED
+                )
+                return SmartcarDcSyncResult.UnsupportedByVehicle(UNSUPPORTED_MSG)
+            }
+            val liveResult = probeSmartcarLiveDcSnapshot(
+                vehicleId = vehicleId,
+                userId = userId,
+                initialToken = token,
+                targetCar = targetCar,
+                dao = dao,
+                nowMs = nowMs,
+                recordStatusOnIdle = true
+            )
+            stateSink.setMessage(TelemetryStatusFormatters.formatSmartcarDcSyncMessage(liveResult))
+            return liveResult
+        }
+
+        val detail = SmartcarAuthClient.parseSmartcarErrorDetail(recBody) ?: "Smartcar ($recCode)"
+        val err = SmartcarDcSyncResult.Error(detail)
+        val msg = TelemetryStatusFormatters.formatSmartcarDcSyncMessage(err)
+        preferencesManager.recordSmartcarDcSyncResult(nowMs, msg)
+        stateSink.setMessage(msg)
+        return err
+    }
+
+    private suspend fun recordSmartcarResult(
+        nowMs: Long,
+        result: SmartcarDcSyncResult,
+        status: String,
+        capability: String
+    ): SmartcarDcSyncResult {
+        preferencesManager.recordSmartcarDcSyncResult(nowMs, status, capability)
+        stateSink.setMessage(status)
+        return result
     }
 
     private data class ResolvedConnection(

@@ -28,6 +28,11 @@ internal class TeslaWorkChargingSyncer(
     private val wallConnectorSyncer: WallConnectorSyncer,
     private val stateSink: TelemetrySyncStateSink
 ) {
+    private sealed interface VehicleLookupResult {
+        data class Found(val vin: String, val state: String, val token: String) : VehicleLookupResult
+        data class Failed(val error: WorkChargingSyncResult) : VehicleLookupResult
+    }
+
     suspend fun processWorkChargeSnapshot(
         snapshot: TeslaChargeSnapshot,
         targetCar: Car?,
@@ -101,16 +106,8 @@ internal class TeslaWorkChargingSyncer(
                     uploadedAtMs = nowMs
                 )
             )
-            preferencesManager.setTeslaChargeWatermark(
-                energyAddedKwh = decision.energyKwh,
-                dateIso = todayIso,
-                venue = ElectricityImportParser.VENUE_WORK
-            )
-            WorkChargingSyncResult.Captured(
-                kwh = decision.energyKwh,
-                updatedExisting = false,
-                verifiedByGps = decision.verifiedByGps
-            )
+            preferencesManager.setTeslaChargeWatermark(decision.energyKwh, todayIso, ElectricityImportParser.VENUE_WORK)
+            WorkChargingSyncResult.Captured(decision.energyKwh, updatedExisting = false, verifiedByGps = decision.verifiedByGps)
         }
         is WorkChargeDecision.UpdateExisting -> {
             val updatedFp = ElectricityImportParser.buildFingerprint(
@@ -136,34 +133,18 @@ internal class TeslaWorkChargingSyncer(
                     uploadedAtMs = nowMs
                 )
             )
-            preferencesManager.setTeslaChargeWatermark(
-                energyAddedKwh = decision.updatedEnergyKwh,
-                dateIso = todayIso,
-                venue = ElectricityImportParser.VENUE_WORK
-            )
-            WorkChargingSyncResult.Captured(
-                kwh = decision.updatedEnergyKwh,
-                updatedExisting = true,
-                verifiedByGps = decision.verifiedByGps
-            )
+            preferencesManager.setTeslaChargeWatermark(decision.updatedEnergyKwh, todayIso, ElectricityImportParser.VENUE_WORK)
+            WorkChargingSyncResult.Captured(decision.updatedEnergyKwh, updatedExisting = true, verifiedByGps = decision.verifiedByGps)
         }
         is WorkChargeDecision.AlreadyLogged -> {
-            preferencesManager.setTeslaChargeWatermark(
-                energyAddedKwh = decision.energyKwh,
-                dateIso = todayIso,
-                venue = ElectricityImportParser.VENUE_WORK
-            )
+            preferencesManager.setTeslaChargeWatermark(decision.energyKwh, todayIso, ElectricityImportParser.VENUE_WORK)
             WorkChargingSyncResult.UpToDate(
                 "Work charging up to date (${String.format(Locale.US, "%.1f", decision.energyKwh)} kWh logged)"
             )
         }
         is WorkChargeDecision.Skip -> {
             if (decision.watermarkVenue != null && snapshot.chargeEnergyAddedKwh >= 0.5) {
-                preferencesManager.setTeslaChargeWatermark(
-                    energyAddedKwh = snapshot.chargeEnergyAddedKwh,
-                    dateIso = todayIso,
-                    venue = decision.watermarkVenue
-                )
+                preferencesManager.setTeslaChargeWatermark(snapshot.chargeEnergyAddedKwh, todayIso, decision.watermarkVenue)
             }
             WorkChargingSyncResult.UpToDate(decision.reason)
         }
@@ -188,67 +169,31 @@ internal class TeslaWorkChargingSyncer(
             stateSink.setMessage(expiredMsg)
             return@withContext WorkChargingSyncResult.Error(expiredMsg)
         }
-        var token: String = initialToken
 
         val targetCar = cars.firstOrNull {
             !it.isArchived && TelemetryJsonUtils.resolveProviderForCar(it) == OdometerSyncService.PROVIDER_TESLA
         }
         stateSink.setSyncing(true)
         try {
-            val (vin, state) = try {
-                val (listCode, listBody, updatedToken) = teslaAuthClient.executeTeslaGetWithRefresh(
-                    "${OdometerSyncService.TESLA_API_BASE}/api/1/vehicles",
-                    token
-                )
-                token = updatedToken
-                if (listCode !in 200..299) {
-                    val detail = TeslaAuthClient.parseTeslaErrorDetail(listBody)
-                    val err = WorkChargingSyncResult.Error(
-                        detail?.let { "Tesla API ($listCode: $it)" } ?: "Tesla API ($listCode)"
-                    )
-                    return@withContext recordResult(System.currentTimeMillis(), err)
-                }
-                TeslaOdometerSyncer.parseTeslaVehicleListState(listBody, targetCar?.vin)
-                    ?: return@withContext recordResult(
-                        System.currentTimeMillis(),
-                        WorkChargingSyncResult.Error("No Tesla vehicle found")
-                    )
-            } catch (e: Exception) {
-                return@withContext recordResult(
-                    System.currentTimeMillis(),
-                    WorkChargingSyncResult.Error("Network error: ${e.message ?: e.javaClass.simpleName}")
-                )
+            val lookup = fetchTargetVehicleState(targetCar, initialToken)
+            if (lookup is VehicleLookupResult.Failed) {
+                return@withContext recordResult(System.currentTimeMillis(), lookup.error)
             }
+            val (vin, state, tokenAfterLookup) = lookup as VehicleLookupResult.Found
 
             val (workLat, workLng, workRadius) = preferencesManager.getWorkLocation()
             val canRequestLocation = workLat != null && workLng != null &&
-                TelemetryJsonUtils.hasTeslaLocationScope(token)
-            val baseEndpoints = "vehicle_state%3Bcharge_state"
-            val endpointsWithLocation = if (canRequestLocation) "$baseEndpoints%3Blocation_data" else baseEndpoints
-
-            val snapshot: TeslaChargeSnapshot? = if (state == "online") {
-                val (fetched, err) = fetchLiveSnapshot(vin, endpointsWithLocation, baseEndpoints, canRequestLocation, token)
-                if (err != null) return@withContext recordResult(System.currentTimeMillis(), err)
-                fetched
-            } else {
-                // Zero-wake first: try Tesla's cached vehicle data endpoint while asleep/offline
-                val (cachedCode, cachedBody, updatedToken) = teslaAuthClient.executeTeslaGetWithRefresh(
-                    "${OdometerSyncService.TESLA_API_BASE}/api/1/vehicles/$vin/vehicle_data_cached",
-                    token
-                )
-                token = updatedToken
-                if (cachedCode in 200..299) {
-                    TeslaWorkChargeEvaluator.parseTeslaChargeSnapshot(cachedBody, vin, isCachedResponse = true)
-                } else if (!forceWake) {
-                    return@withContext recordResult(System.currentTimeMillis(), WorkChargingSyncResult.SkippedAsleep())
-                } else {
-                    val (_, afterWakeToken) = teslaAuthClient.wakeTeslaVehicleOnce(vin, token)
-                    val (fetched, err) = fetchLiveSnapshot(vin, endpointsWithLocation, baseEndpoints, canRequestLocation, afterWakeToken)
-                    if (err != null) return@withContext recordResult(System.currentTimeMillis(), err)
-                    fetched
-                }
+                TelemetryJsonUtils.hasTeslaLocationScope(tokenAfterLookup)
+            val (snapshot, fetchErr) = resolveChargeSnapshot(
+                vin = vin,
+                state = state,
+                forceWake = forceWake,
+                canRequestLocation = canRequestLocation,
+                initialToken = tokenAfterLookup
+            )
+            if (fetchErr != null) {
+                return@withContext recordResult(System.currentTimeMillis(), fetchErr)
             }
-
             if (snapshot == null) {
                 return@withContext recordResult(
                     System.currentTimeMillis(),
@@ -257,33 +202,15 @@ internal class TeslaWorkChargingSyncer(
             }
 
             val nowMs = System.currentTimeMillis()
-            if (targetCar != null && snapshot.odometerMiles != null && snapshot.odometerMiles > 0) {
-                val finalOdo = maxOf(snapshot.odometerMiles, targetCar.odometer ?: 0)
-                runCatching {
-                    TelemetryJsonUtils.recordOdometerReading(
-                        carDao = carDao,
-                        odometerLogDao = odometerLogDao,
-                        carId = targetCar.id,
-                        odometer = finalOdo,
-                        provider = OdometerSyncService.PROVIDER_TESLA,
-                        syncTime = nowMs
-                    )
-                }
-            }
-
-            // Lazily refresh Home Wall Connectors (free Energy API) only when there's an AC charge
-            // candidate that is not already GPS-confirmed inside the Work radius
-            val isGpsConfirmedAtWork = workLat != null && workLng != null &&
-                snapshot.latitude != null && snapshot.longitude != null &&
-                snapshot.chargingState?.trim()?.lowercase(Locale.US) in listOf("charging", "complete", "stopped") &&
-                TelemetryJsonUtils.haversineMeters(snapshot.latitude, snapshot.longitude, workLat, workLng) <= workRadius
-            if (syncHomeChargersFirst &&
-                !snapshot.fastChargerPresent &&
-                snapshot.chargeEnergyAddedKwh >= 0.5 &&
-                !isGpsConfirmedAtWork
-            ) {
-                runCatching { wallConnectorSyncer.syncWallConnectorCharging(cars) }
-            }
+            maybeRecordOdometer(targetCar, snapshot, nowMs)
+            maybeSyncHomeChargersBeforeWork(
+                cars = cars,
+                snapshot = snapshot,
+                syncHomeChargersFirst = syncHomeChargersFirst,
+                workLat = workLat,
+                workLng = workLng,
+                workRadius = workRadius
+            )
 
             processWorkChargeSnapshot(
                 snapshot = snapshot,
@@ -296,6 +223,93 @@ internal class TeslaWorkChargingSyncer(
         }
     }
 
+    private suspend fun fetchTargetVehicleState(targetCar: Car?, initialToken: String): VehicleLookupResult {
+        return try {
+            val (listCode, listBody, updatedToken) = teslaAuthClient.executeTeslaGetWithRefresh(
+                "${OdometerSyncService.TESLA_API_BASE}/api/1/vehicles",
+                initialToken
+            )
+            if (listCode !in 200..299) {
+                val detail = TeslaAuthClient.parseTeslaErrorDetail(listBody)
+                return VehicleLookupResult.Failed(
+                    WorkChargingSyncResult.Error(detail?.let { "Tesla API ($listCode: $it)" } ?: "Tesla API ($listCode)")
+                )
+            }
+            val found = TeslaOdometerSyncer.parseTeslaVehicleListState(listBody, targetCar?.vin)
+                ?: return VehicleLookupResult.Failed(WorkChargingSyncResult.Error("No Tesla vehicle found"))
+            VehicleLookupResult.Found(found.first, found.second, updatedToken)
+        } catch (e: Exception) {
+            VehicleLookupResult.Failed(
+                WorkChargingSyncResult.Error("Network error: ${e.message ?: e.javaClass.simpleName}")
+            )
+        }
+    }
+
+    private suspend fun resolveChargeSnapshot(
+        vin: String,
+        state: String,
+        forceWake: Boolean,
+        canRequestLocation: Boolean,
+        initialToken: String
+    ): Pair<TeslaChargeSnapshot?, WorkChargingSyncResult?> {
+        val baseEndpoints = "vehicle_state%3Bcharge_state"
+        val endpointsWithLocation = if (canRequestLocation) "$baseEndpoints%3Blocation_data" else baseEndpoints
+
+        if (state == "online") {
+            return fetchLiveSnapshot(vin, endpointsWithLocation, baseEndpoints, canRequestLocation, initialToken)
+        }
+
+        // Zero-wake first: try Tesla's cached vehicle data endpoint while asleep/offline
+        val (cachedCode, cachedBody, updatedToken) = teslaAuthClient.executeTeslaGetWithRefresh(
+            "${OdometerSyncService.TESLA_API_BASE}/api/1/vehicles/$vin/vehicle_data_cached",
+            initialToken
+        )
+        if (cachedCode in 200..299) {
+            return Pair(TeslaWorkChargeEvaluator.parseTeslaChargeSnapshot(cachedBody, vin, isCachedResponse = true), null)
+        }
+        if (!forceWake) {
+            return Pair(null, WorkChargingSyncResult.SkippedAsleep())
+        }
+        val (_, afterWakeToken) = teslaAuthClient.wakeTeslaVehicleOnce(vin, updatedToken)
+        return fetchLiveSnapshot(vin, endpointsWithLocation, baseEndpoints, canRequestLocation, afterWakeToken)
+    }
+
+    private suspend fun maybeRecordOdometer(targetCar: Car?, snapshot: TeslaChargeSnapshot, nowMs: Long) {
+        val odo = snapshot.odometerMiles ?: return
+        if (targetCar == null || odo <= 0) return
+        val finalOdo = maxOf(odo, targetCar.odometer ?: 0)
+        runCatching {
+            TelemetryJsonUtils.recordOdometerReading(
+                carDao = carDao,
+                odometerLogDao = odometerLogDao,
+                carId = targetCar.id,
+                odometer = finalOdo,
+                provider = OdometerSyncService.PROVIDER_TESLA,
+                syncTime = nowMs
+            )
+        }
+    }
+
+    private suspend fun maybeSyncHomeChargersBeforeWork(
+        cars: List<Car>,
+        snapshot: TeslaChargeSnapshot,
+        syncHomeChargersFirst: Boolean,
+        workLat: Double?,
+        workLng: Double?,
+        workRadius: Int
+    ) {
+        if (!syncHomeChargersFirst || snapshot.fastChargerPresent || snapshot.chargeEnergyAddedKwh < 0.5) return
+        // Lazily refresh Home Wall Connectors (free Energy API) only when the AC charge candidate
+        // is not already GPS-confirmed inside the Work radius.
+        val isGpsConfirmedAtWork = workLat != null && workLng != null &&
+            snapshot.latitude != null && snapshot.longitude != null &&
+            snapshot.chargingState?.trim()?.lowercase(Locale.US) in listOf("charging", "complete", "stopped") &&
+            TelemetryJsonUtils.haversineMeters(snapshot.latitude, snapshot.longitude, workLat, workLng) <= workRadius
+        if (!isGpsConfirmedAtWork) {
+            runCatching { wallConnectorSyncer.syncWallConnectorCharging(cars) }
+        }
+    }
+
     private suspend fun fetchLiveSnapshot(
         vin: String,
         endpointsWithLocation: String,
@@ -303,17 +317,15 @@ internal class TeslaWorkChargingSyncer(
         canRequestLocation: Boolean,
         initialToken: String
     ): Pair<TeslaChargeSnapshot?, WorkChargingSyncResult?> {
-        var token = initialToken
         var (dataCode, dataBody, updatedToken) = teslaAuthClient.executeTeslaGetWithRefresh(
             "${OdometerSyncService.TESLA_API_BASE}/api/1/vehicles/$vin/vehicle_data?endpoints=$endpointsWithLocation",
-            token
+            initialToken
         )
-        token = updatedToken
         // Tesla returns 403 for the entire request if location_data is requested without vehicle_location scope
         if (dataCode == 403 && canRequestLocation) {
             val retry = teslaAuthClient.executeTeslaGetWithRefresh(
                 "${OdometerSyncService.TESLA_API_BASE}/api/1/vehicles/$vin/vehicle_data?endpoints=$baseEndpoints",
-                token
+                updatedToken
             )
             dataCode = retry.first
             dataBody = retry.second
