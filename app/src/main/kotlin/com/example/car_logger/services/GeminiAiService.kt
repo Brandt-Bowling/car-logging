@@ -37,6 +37,9 @@ class GeminiAiService(
         fun parseImageGenerationError(statusCode: Int, rawBody: String): String =
             GeminiHttpClient.parseImageGenerationError(statusCode, rawBody)
 
+        fun parseDocumentParsingError(statusCode: Int, rawBody: String): String =
+            GeminiHttpClient.parseDocumentParsingError(statusCode, rawBody)
+
         internal fun parseChargerUsageJsonResponse(
             rawJson: String,
             fileName: String,

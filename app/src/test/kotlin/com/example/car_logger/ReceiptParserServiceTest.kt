@@ -3,6 +3,7 @@ package com.example.car_logger
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.services.GeminiAiService
+import com.example.car_logger.services.ai.GeminiHttpClient
 import com.example.car_logger.services.ai.ReceiptParserService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -213,6 +214,9 @@ class ReceiptParserServiceTest {
             assertEquals(62000, errResult.odometer)
             assertEquals(78.0, errResult.cost ?: 0.0, 0.001)
             assertTrue(!errResult.error.isNullOrBlank())
+            assertTrue(errResult.error!!.contains("Document parsing failed"))
+            assertTrue(errResult.error!!.contains("Upstream failure"))
+            assertTrue(!errResult.error!!.contains("Image generation", ignoreCase = true))
 
             val serviceWithoutKey = GeminiAiService(preferencesManager = prefsNoKey, client = failingClient)
             val noKeyResult = runBlocking {
@@ -229,6 +233,96 @@ class ReceiptParserServiceTest {
         } finally {
             scope1.cancel()
             scope2.cancel()
+        }
+    }
+
+    @Test
+    fun `parseDocumentParsingError formats auth, rate limit, JSON, and blank bodies without image-generation text`() {
+        val auth401 = GeminiAiService.parseDocumentParsingError(401, """{"error":{"message":"API key invalid"}}""")
+        assertTrue(auth401.contains("Invalid or unauthorized Gemini API key"))
+
+        val auth403 = GeminiAiService.parseDocumentParsingError(403, "")
+        assertTrue(auth403.contains("Invalid or unauthorized Gemini API key"))
+
+        val rate429 = GeminiAiService.parseDocumentParsingError(
+            429,
+            """{"error":{"message":"Quota exceeded for metric: free_tier_requests, limit: 0"}}"""
+        )
+        assertTrue(rate429.contains("parsing document"))
+        assertTrue(!rate429.contains("image generation", ignoreCase = true))
+        assertTrue(!rate429.contains("billing", ignoreCase = true))
+
+        val server500 = GeminiAiService.parseDocumentParsingError(500, """{"error":{"message":"Backend error"}}""")
+        assertEquals("Document parsing failed: Backend error", server500)
+
+        val blankBody = GeminiAiService.parseDocumentParsingError(502, "   ")
+        assertEquals("Document parsing failed: HTTP 502", blankBody)
+    }
+
+    @Test
+    fun `parseReceipt on HTTP 429 reports document-parsing rate limit rather than image generation`() {
+        val (prefs, scope) = createPrefs("rate-limit-key")
+        try {
+            val client = mockClient(
+                code = 429,
+                responseBody = """{"error":{"message":"Quota exceeded"}}"""
+            )
+            val service = GeminiAiService(preferencesManager = prefs, client = client)
+            val result = runBlocking {
+                service.parseReceipt(
+                    fileName = "2026-06-01_Oil_Change.pdf",
+                    mimeType = "application/pdf",
+                    fileBytes = "bytes".toByteArray()
+                )
+            }
+            assertEquals("filename", result.source)
+            assertTrue(result.error!!.contains("parsing document"))
+            assertTrue(!result.error!!.contains("image generation", ignoreCase = true))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `executeMultimodalJsonRequest and electricity parsers handle HTTP error responses cleanly`() {
+        fun executeExpectingFailure(code: Int, body: String): IllegalStateException {
+            val httpClient = GeminiHttpClient(mockClient(code, body))
+            return try {
+                httpClient.executeMultimodalJsonRequest("k", "p", "application/pdf", "bytes".toByteArray())
+                error("Expected IllegalStateException for HTTP $code")
+            } catch (e: IllegalStateException) {
+                e
+            }
+        }
+
+        val ex429 = executeExpectingFailure(429, """{"error":{"message":"Too many requests"}}""")
+        assertTrue(ex429.message!!.contains("HTTP 429"))
+        assertTrue(ex429.message!!.contains("parsing document"))
+        assertTrue(!ex429.message!!.contains("image generation", ignoreCase = true))
+
+        val ex500 = executeExpectingFailure(500, """{"error":{"message":"Model overloaded"}}""")
+        assertTrue(ex500.message!!.contains("Document parsing failed: Model overloaded"))
+        assertTrue(!ex500.message!!.contains("Image generation", ignoreCase = true))
+
+        val ex502Blank = executeExpectingFailure(502, "")
+        assertEquals("Document parsing failed: HTTP 502", ex502Blank.message)
+
+        val (prefs, scope) = createPrefs("elec-error-key")
+        try {
+            val service = GeminiAiService(preferencesManager = prefs, client = mockClient(500, """{"error":{"message":"Model overloaded"}}"""))
+            val billDraft = runBlocking {
+                service.parseUtilityBill("2026-05_dte_bill.pdf", "application/pdf", "pdf".toByteArray())
+            }
+            assertEquals("manual", billDraft.source)
+            assertTrue(!billDraft.error.isNullOrBlank())
+
+            val chargerResult = runBlocking {
+                service.parseChargerUsage("charge_stats.png", "image/png", "png".toByteArray())
+            }
+            assertEquals("manual", chargerResult.source)
+            assertTrue(!chargerResult.error.isNullOrBlank())
+        } finally {
+            scope.cancel()
         }
     }
 }

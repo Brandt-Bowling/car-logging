@@ -40,28 +40,53 @@ internal class GeminiHttpClient(
             return cleaned
         }
 
-        fun parseImageGenerationError(statusCode: Int, rawBody: String): String {
-            val rawErrorMsg = try {
+        private const val INVALID_API_KEY_MESSAGE =
+            "Invalid or unauthorized Gemini API key. Check your key in Settings."
+
+        private fun extractErrorMessage(statusCode: Int, rawBody: String): String {
+            return try {
                 val errorRoot = json.parseToJsonElement(rawBody).jsonObject
                 errorRoot["error"]?.jsonObject?.get("message")?.jsonPrimitive?.content ?: rawBody
             } catch (e: Exception) {
                 rawBody.ifBlank { "HTTP $statusCode" }
             }
-
-            return when {
-                rawErrorMsg.contains("free_tier_requests", ignoreCase = true) ||
-                    (rawErrorMsg.contains("limit: 0") && rawErrorMsg.contains("quota", ignoreCase = true)) -> {
-                    "Gemini image generation requires a Google AI Studio project with billing enabled. The Free Tier has a limit of 0. Enable billing in Google AI Studio or use 'Choose from Photos'."
-                }
-                statusCode == 429 -> {
-                    "Rate limit or quota exceeded. Image generation requires a Google AI Studio project with billing enabled."
-                }
-                statusCode == 403 || statusCode == 401 -> {
-                    "Invalid or unauthorized Gemini API key. Check your key in Settings."
-                }
-                else -> "Image generation failed: $rawErrorMsg"
-            }
         }
+
+        private fun formatHttpStatusError(
+            statusCode: Int,
+            rawErrorMsg: String,
+            rateLimitMessage: String,
+            defaultPrefix: String
+        ): String = when (statusCode) {
+            401, 403 -> INVALID_API_KEY_MESSAGE
+            429 -> rateLimitMessage
+            else -> "$defaultPrefix: $rawErrorMsg"
+        }
+
+        fun parseImageGenerationError(statusCode: Int, rawBody: String): String {
+            val rawErrorMsg = extractErrorMessage(statusCode, rawBody)
+
+            if (rawErrorMsg.contains("free_tier_requests", ignoreCase = true) ||
+                (rawErrorMsg.contains("limit: 0") && rawErrorMsg.contains("quota", ignoreCase = true))
+            ) {
+                return "Gemini image generation requires a Google AI Studio project with billing enabled. The Free Tier has a limit of 0. Enable billing in Google AI Studio or use 'Choose from Photos'."
+            }
+
+            return formatHttpStatusError(
+                statusCode = statusCode,
+                rawErrorMsg = rawErrorMsg,
+                rateLimitMessage = "Rate limit or quota exceeded. Image generation requires a Google AI Studio project with billing enabled.",
+                defaultPrefix = "Image generation failed"
+            )
+        }
+
+        fun parseDocumentParsingError(statusCode: Int, rawBody: String): String =
+            formatHttpStatusError(
+                statusCode = statusCode,
+                rawErrorMsg = extractErrorMessage(statusCode, rawBody),
+                rateLimitMessage = "Gemini rate limit or quota exceeded while parsing document. Try again shortly.",
+                defaultPrefix = "Document parsing failed"
+            )
     }
 
     fun executeImageRequest(
@@ -145,7 +170,13 @@ internal class GeminiHttpClient(
         client.newCall(request).execute().use { response ->
             val bodyString = response.body?.string() ?: ""
             if (!response.isSuccessful) {
-                throw IllegalStateException("HTTP ${response.code}: ${parseImageGenerationError(response.code, bodyString)}")
+                val parsedError = parseDocumentParsingError(response.code, bodyString)
+                val message = if (parsedError.contains("HTTP ${response.code}")) {
+                    parsedError
+                } else {
+                    "HTTP ${response.code}: $parsedError"
+                }
+                throw IllegalStateException(message)
             }
             val root = json.parseToJsonElement(bodyString).jsonObject
             val parts = root["candidates"]?.jsonArray
