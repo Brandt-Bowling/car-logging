@@ -190,6 +190,15 @@ class DiFoundationAndHttpPoolTest {
     }
 
     @Test
+    fun appContainerFromContextCreatesFallbackContainerWhenNotApplication() {
+        val container = AppContainer.from(ContextWrapper(null))
+
+        assertSame(AppContainer.defaultHttpClient, container.httpClient)
+        assertSame(container.uriContentReader, container.uriContentReader)
+        assertSame(container.syncSchedulerController, container.syncSchedulerController)
+    }
+
+    @Test
     fun defaultHttpClientConfiguresExpectedBaseTimeouts() {
         val base = AppContainer.defaultHttpClient
         assertEquals(20_000, base.connectTimeoutMillis)

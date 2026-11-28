@@ -1,6 +1,7 @@
 package com.example.car_logger.di
 
 import android.content.Context
+import com.example.car_logger.CarLoggerApplication
 import com.example.car_logger.data.local.AndroidUriContentReader
 import com.example.car_logger.data.local.AppDatabase
 import com.example.car_logger.data.local.PreferencesManager
@@ -161,6 +162,11 @@ class AppContainer private constructor(
             .readTimeout(readTimeoutSeconds, TimeUnit.SECONDS)
             .writeTimeout(writeTimeoutSeconds, TimeUnit.SECONDS)
             .build()
+
+        fun from(context: Context): AppContainer {
+            val appContext = context.applicationContext ?: context
+            return (appContext as? CarLoggerApplication)?.container ?: AppContainer(appContext)
+        }
 
         internal fun forTest(
             preferencesManager: PreferencesManager,
