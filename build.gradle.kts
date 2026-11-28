@@ -7,9 +7,15 @@ plugins {
     alias(libs.plugins.firebase.crashlytics) apply false
 }
 
-tasks.register<Exec>("checkArchitectureGates") {
+val checkArchitectureGates = tasks.register<Exec>("checkArchitectureGates") {
     group = "verification"
-    description = "Enforces file-size ceilings, composable length caps, and architecture invariants."
+    description = "Enforces structural and safety architecture invariants."
     workingDir = rootDir
     commandLine("bash", "scripts/check_architecture_gates.sh")
+}
+
+subprojects {
+    tasks.matching { it.name == "check" }.configureEach {
+        dependsOn(checkArchitectureGates)
+    }
 }
