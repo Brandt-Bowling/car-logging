@@ -1,11 +1,8 @@
 package com.example.car_logger.data.insights
 
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
-import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.services.ElectricityImportParser
 import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 internal data class EnergySlice(
@@ -40,17 +37,7 @@ internal object ElectricitySessionSlicer {
 
     fun sliceSessions(
         orderedSessions: List<ChargingSessionEntity>,
-        car1Id: String?,
-        car2Id: String?,
-        windowStartMs: Long,
-        windowEndMs: Long,
-        windowStartDay: LocalDate,
-        windowEndDay: LocalDate,
-        utilityBills: List<UtilityBillEntity>,
-        defaultElectricityRate: Float,
-        useCustomElectricityRate: Boolean,
-        attributionForSelectedCar: (String?) -> Pair<Double, Boolean>?,
-        zoneId: ZoneId
+        context: SessionSlicingContext
     ): SliceAccumulationResult {
         val home = VenueSliceState()
         val work = VenueSliceState()
@@ -66,36 +53,11 @@ internal object ElectricitySessionSlicer {
             val venue = ElectricityImportParser.normalizeVenue(session.venue)
             val targetState = stateForVenue(venue)
             if (session.isSummary) {
-                sliceSummarySession(
-                    session = session,
-                    venue = venue,
-                    targetState = targetState,
-                    car1Id = car1Id,
-                    car2Id = car2Id,
-                    windowStartDay = windowStartDay,
-                    windowEndDay = windowEndDay,
-                    utilityBills = utilityBills,
-                    defaultElectricityRate = defaultElectricityRate,
-                    useCustomElectricityRate = useCustomElectricityRate,
-                    attributionForSelectedCar = attributionForSelectedCar,
-                    zoneId = zoneId
-                )
+                sliceSummarySession(session, venue, targetState, context)
             } else {
                 val midMs = (session.startDateMs + session.endDateMs) / 2
-                if (midMs !in windowStartMs..windowEndMs) continue
-                sliceSingleSession(
-                    session = session,
-                    venue = venue,
-                    targetState = targetState,
-                    midMs = midMs,
-                    car1Id = car1Id,
-                    car2Id = car2Id,
-                    utilityBills = utilityBills,
-                    defaultElectricityRate = defaultElectricityRate,
-                    useCustomElectricityRate = useCustomElectricityRate,
-                    attributionForSelectedCar = attributionForSelectedCar,
-                    zoneId = zoneId
-                )
+                if (midMs !in context.windowStartMs..context.windowEndMs) continue
+                sliceSingleSession(session, venue, targetState, midMs, context)
             }
         }
 
@@ -106,92 +68,67 @@ internal object ElectricitySessionSlicer {
         session: ChargingSessionEntity,
         venue: String,
         targetState: VenueSliceState,
-        car1Id: String?,
-        car2Id: String?,
-        windowStartDay: LocalDate,
-        windowEndDay: LocalDate,
-        utilityBills: List<UtilityBillEntity>,
-        defaultElectricityRate: Float,
-        useCustomElectricityRate: Boolean,
-        attributionForSelectedCar: (String?) -> Pair<Double, Boolean>?,
-        zoneId: ZoneId
+        context: SessionSlicingContext
     ) {
+        val zoneId = context.rateConfig.zoneId
         val sStartDay = Instant.ofEpochMilli(session.startDateMs).atZone(zoneId).toLocalDate()
         val sEndDay = Instant.ofEpochMilli(session.endDateMs).atZone(zoneId).toLocalDate()
         val effectiveEndDay = if (sEndDay.isBefore(sStartDay)) sStartDay else sEndDay
         val totalDays = (ChronoUnit.DAYS.between(sStartDay, effectiveEndDay) + 1).coerceAtLeast(1)
-        val overlapStart = maxOf(sStartDay, windowStartDay)
-        val overlapEnd = minOf(effectiveEndDay, windowEndDay)
+        val overlapStart = maxOf(sStartDay, context.windowStartDay)
+        val overlapEnd = minOf(effectiveEndDay, context.windowEndDay)
         if (overlapEnd.isBefore(overlapStart)) return
 
         val dailyKwh = session.kwh / totalDays.toDouble()
-        var overlaps = false
         var overlapDays = 0L
         var rawPeriodCost = 0.0
         var rawPeriodAvoidedCost = 0.0
         var anyDayEstimated = false
         var cursor = overlapStart
+
         while (!cursor.isAfter(overlapEnd)) {
-            overlaps = true
             overlapDays++
             val dayMidMs = cursor.atTime(12, 0).atZone(zoneId).toInstant().toEpochMilli()
+            val slice = buildVenueSlice(
+                session = session,
+                venue = venue,
+                kwh = dailyKwh,
+                directCost = (session.directCost ?: 0.0) / totalDays.toDouble(),
+                rateTimestampMs = dayMidMs,
+                rateConfig = context.rateConfig
+            )
+            targetState.slices.add(slice)
             when (venue) {
-                ElectricityImportParser.VENUE_PUBLIC -> {
-                    val dailyCost = (session.directCost ?: 0.0) / totalDays.toDouble()
-                    rawPeriodCost += dailyCost
-                    targetState.slices.add(EnergySlice(dailyKwh, dailyCost, session.carId, venue, null))
-                }
                 ElectricityImportParser.VENUE_WORK -> {
-                    val resolved = UtilityRateResolver.resolveRateForTimestamp(
-                        targetMs = dayMidMs,
-                        utilityBills = utilityBills,
-                        defaultElectricityRate = defaultElectricityRate,
-                        useCustomElectricityRate = useCustomElectricityRate,
-                        zoneId = zoneId
-                    )
-                    val avoidedDayCost = dailyKwh * resolved.rate
-                    rawPeriodAvoidedCost += avoidedDayCost
-                    if (resolved.isEstimated) anyDayEstimated = true
-                    // Store avoided home cost in slice.cost for clean attribution; actual work spend is always $0.00
-                    targetState.slices.add(EnergySlice(dailyKwh, avoidedDayCost, session.carId, venue, resolved))
+                    rawPeriodAvoidedCost += slice.cost
+                    if (slice.resolvedRate?.isEstimated == true) anyDayEstimated = true
                 }
                 else -> {
-                    val resolved = UtilityRateResolver.resolveRateForTimestamp(
-                        targetMs = dayMidMs,
-                        utilityBills = utilityBills,
-                        defaultElectricityRate = defaultElectricityRate,
-                        useCustomElectricityRate = useCustomElectricityRate,
-                        zoneId = zoneId
-                    )
-                    val dayCost = dailyKwh * resolved.rate
-                    rawPeriodCost += dayCost
-                    if (resolved.isEstimated) anyDayEstimated = true
-                    targetState.slices.add(EnergySlice(dailyKwh, dayCost, session.carId, venue, resolved))
+                    rawPeriodCost += slice.cost
+                    if (slice.resolvedRate?.isEstimated == true) anyDayEstimated = true
                 }
             }
             cursor = cursor.plusDays(1)
         }
-        if (!overlaps) return
+        if (overlapDays == 0L) return
 
-        targetState.recordSessionCounts(session.carId, car1Id, car2Id)
-        val attribution = attributionForSelectedCar(session.carId) ?: return
-        val (multiplier, isSharedSplit) = attribution
+        targetState.recordSessionCounts(session.carId, context.car1Id, context.car2Id)
         val rawPeriodKwh = dailyKwh * overlapDays.toDouble()
         val effectiveRate = when (venue) {
             ElectricityImportParser.VENUE_WORK -> 0.0
             else -> if (rawPeriodKwh > 0.0) rawPeriodCost / rawPeriodKwh else 0.0
         }
-        targetState.periodLogs.add(
-            PeriodChargingLogItem(
-                session = session,
-                attributedKwh = rawPeriodKwh * multiplier,
-                attributedCost = if (venue == ElectricityImportParser.VENUE_WORK) 0.0 else rawPeriodCost * multiplier,
-                effectiveRate = effectiveRate,
-                isEstimatedRate = if (venue == ElectricityImportParser.VENUE_HOME) anyDayEstimated else false,
-                isSharedSplit = isSharedSplit,
-                isProratedSummary = overlapDays < totalDays,
-                avoidedHomeCost = if (venue == ElectricityImportParser.VENUE_WORK) rawPeriodAvoidedCost * multiplier else 0.0
-            )
+        appendPeriodLog(
+            session = session,
+            venue = venue,
+            targetState = targetState,
+            context = context,
+            rawKwh = rawPeriodKwh,
+            rawCost = rawPeriodCost,
+            rawAvoidedCost = rawPeriodAvoidedCost,
+            effectiveRate = effectiveRate,
+            isEstimatedRate = if (venue == ElectricityImportParser.VENUE_HOME) anyDayEstimated else false,
+            isProratedSummary = overlapDays < totalDays
         )
     }
 
@@ -200,80 +137,92 @@ internal object ElectricitySessionSlicer {
         venue: String,
         targetState: VenueSliceState,
         midMs: Long,
-        car1Id: String?,
-        car2Id: String?,
-        utilityBills: List<UtilityBillEntity>,
-        defaultElectricityRate: Float,
-        useCustomElectricityRate: Boolean,
-        attributionForSelectedCar: (String?) -> Pair<Double, Boolean>?,
-        zoneId: ZoneId
+        context: SessionSlicingContext
     ) {
-        targetState.recordSessionCounts(session.carId, car1Id, car2Id)
-        when (venue) {
-            ElectricityImportParser.VENUE_PUBLIC -> {
-                val rawCost = session.directCost ?: 0.0
-                targetState.slices.add(EnergySlice(session.kwh, rawCost, session.carId, venue, null))
-                val (multiplier, isSharedSplit) = attributionForSelectedCar(session.carId) ?: return
-                val effectiveRate = if (session.kwh > 0.0) rawCost / session.kwh else 0.0
-                targetState.periodLogs.add(
-                    PeriodChargingLogItem(
-                        session = session,
-                        attributedKwh = session.kwh * multiplier,
-                        attributedCost = rawCost * multiplier,
-                        effectiveRate = effectiveRate,
-                        isEstimatedRate = false,
-                        isSharedSplit = isSharedSplit,
-                        isProratedSummary = false
-                    )
-                )
-            }
-            ElectricityImportParser.VENUE_WORK -> {
-                val resolved = UtilityRateResolver.resolveRateForTimestamp(
-                    targetMs = midMs,
-                    utilityBills = utilityBills,
-                    defaultElectricityRate = defaultElectricityRate,
-                    useCustomElectricityRate = useCustomElectricityRate,
-                    zoneId = zoneId
-                )
-                val rawAvoidedCost = session.kwh * resolved.rate
-                targetState.slices.add(EnergySlice(session.kwh, rawAvoidedCost, session.carId, venue, resolved))
-                val (multiplier, isSharedSplit) = attributionForSelectedCar(session.carId) ?: return
-                targetState.periodLogs.add(
-                    PeriodChargingLogItem(
-                        session = session,
-                        attributedKwh = session.kwh * multiplier,
-                        attributedCost = 0.0,
-                        effectiveRate = 0.0,
-                        isEstimatedRate = false,
-                        isSharedSplit = isSharedSplit,
-                        isProratedSummary = false,
-                        avoidedHomeCost = rawAvoidedCost * multiplier
-                    )
-                )
-            }
-            else -> {
-                val resolved = UtilityRateResolver.resolveRateForTimestamp(
-                    targetMs = midMs,
-                    utilityBills = utilityBills,
-                    defaultElectricityRate = defaultElectricityRate,
-                    useCustomElectricityRate = useCustomElectricityRate,
-                    zoneId = zoneId
-                )
-                val rawCost = session.kwh * resolved.rate
-                targetState.slices.add(EnergySlice(session.kwh, rawCost, session.carId, venue, resolved))
-                val (multiplier, isSharedSplit) = attributionForSelectedCar(session.carId) ?: return
-                targetState.periodLogs.add(
-                    PeriodChargingLogItem(
-                        session = session,
-                        attributedKwh = session.kwh * multiplier,
-                        attributedCost = rawCost * multiplier,
-                        effectiveRate = resolved.rate,
-                        isEstimatedRate = resolved.isEstimated,
-                        isSharedSplit = isSharedSplit,
-                        isProratedSummary = false
-                    )
-                )
-            }
+        targetState.recordSessionCounts(session.carId, context.car1Id, context.car2Id)
+        val slice = buildVenueSlice(
+            session = session,
+            venue = venue,
+            kwh = session.kwh,
+            directCost = session.directCost ?: 0.0,
+            rateTimestampMs = midMs,
+            rateConfig = context.rateConfig
+        )
+        targetState.slices.add(slice)
+
+        val rawCost = if (venue == ElectricityImportParser.VENUE_WORK) 0.0 else slice.cost
+        val rawAvoidedCost = if (venue == ElectricityImportParser.VENUE_WORK) slice.cost else 0.0
+        val effectiveRate = when (venue) {
+            ElectricityImportParser.VENUE_PUBLIC -> if (session.kwh > 0.0) rawCost / session.kwh else 0.0
+            ElectricityImportParser.VENUE_WORK -> 0.0
+            else -> slice.resolvedRate?.rate ?: 0.0
         }
+        appendPeriodLog(
+            session = session,
+            venue = venue,
+            targetState = targetState,
+            context = context,
+            rawKwh = session.kwh,
+            rawCost = rawCost,
+            rawAvoidedCost = rawAvoidedCost,
+            effectiveRate = effectiveRate,
+            isEstimatedRate = if (venue == ElectricityImportParser.VENUE_HOME) slice.resolvedRate?.isEstimated == true else false,
+            isProratedSummary = false
+        )
+    }
+
+    private fun buildVenueSlice(
+        session: ChargingSessionEntity,
+        venue: String,
+        kwh: Double,
+        directCost: Double,
+        rateTimestampMs: Long,
+        rateConfig: ElectricityRateConfig
+    ): EnergySlice = when (venue) {
+        ElectricityImportParser.VENUE_PUBLIC -> EnergySlice(
+            kwh = kwh,
+            cost = directCost,
+            carId = session.carId,
+            venue = venue,
+            resolvedRate = null
+        )
+        else -> {
+            // For WORK, slice.cost carries avoided home cost for attribution; actual work spend is $0.00.
+            val resolved = rateConfig.resolveRate(rateTimestampMs)
+            EnergySlice(
+                kwh = kwh,
+                cost = kwh * resolved.rate,
+                carId = session.carId,
+                venue = venue,
+                resolvedRate = resolved
+            )
+        }
+    }
+
+    private fun appendPeriodLog(
+        session: ChargingSessionEntity,
+        venue: String,
+        targetState: VenueSliceState,
+        context: SessionSlicingContext,
+        rawKwh: Double,
+        rawCost: Double,
+        rawAvoidedCost: Double,
+        effectiveRate: Double,
+        isEstimatedRate: Boolean,
+        isProratedSummary: Boolean
+    ) {
+        val (multiplier, isSharedSplit) = context.attributionForSelectedCar(session.carId) ?: return
+        targetState.periodLogs.add(
+            PeriodChargingLogItem(
+                session = session,
+                attributedKwh = rawKwh * multiplier,
+                attributedCost = if (venue == ElectricityImportParser.VENUE_WORK) 0.0 else rawCost * multiplier,
+                effectiveRate = effectiveRate,
+                isEstimatedRate = isEstimatedRate,
+                isSharedSplit = isSharedSplit,
+                isProratedSummary = isProratedSummary,
+                avoidedHomeCost = if (venue == ElectricityImportParser.VENUE_WORK) rawAvoidedCost * multiplier else 0.0
+            )
+        )
     }
 }

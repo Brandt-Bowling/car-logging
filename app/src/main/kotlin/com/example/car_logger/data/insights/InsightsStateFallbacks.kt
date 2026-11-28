@@ -1,11 +1,8 @@
 package com.example.car_logger.data.insights
 
-import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.local.entity.OdometerLogEntity
-import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.model.Car
 import java.time.Instant
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -36,111 +33,74 @@ internal object InsightsStateFallbacks {
     }
 
     fun buildInsufficientLogsState(
-        activeCars: List<Car>,
+        input: InsightsCalculationInput,
         car1: Car?,
         car2: Car?,
         car1Logs: List<OdometerLogEntity>,
         car2Logs: List<OdometerLogEntity>,
-        telemetryLogs: List<OdometerLogEntity>,
-        granularity: InsightsTimeGranularity,
-        selectedCarId: String?,
-        gasPrice: Float,
-        baselineMpg: Float,
-        periodOffset: Int,
-        nowMs: Long,
-        intervals: List<DateInterval>,
-        utilityBills: List<UtilityBillEntity>,
-        chargingSessions: List<ChargingSessionEntity>,
-        sortedBills: List<UtilityBillEntity>,
-        sortedSessions: List<ChargingSessionEntity>,
-        defaultElectricityRate: Float,
-        useCustomElectricityRate: Boolean,
-        zoneId: ZoneId
+        telemetryLogs: List<OdometerLogEntity>
     ): InsightsUiState {
-        val relevantLogs = when (selectedCarId) {
+        val relevantLogs = when (input.selectedCarId) {
             null -> telemetryLogs
             car1?.id -> car1Logs
             car2?.id -> car2Logs
             else -> telemetryLogs
         }
-        val singleTs = relevantLogs.firstOrNull()?.timestamp ?: nowMs
-        val singleDateStr = Instant.ofEpochMilli(singleTs).atZone(zoneId).toLocalDate().format(shortDateFormatter)
+        val singleTs = relevantLogs.firstOrNull()?.timestamp ?: input.nowMs
+        val singleDateStr = Instant.ofEpochMilli(singleTs)
+            .atZone(input.rateConfig.zoneId)
+            .toLocalDate()
+            .format(shortDateFormatter)
         val windowMsg = if (relevantLogs.isEmpty()) {
             "No telemetry readings logged yet (waiting for first vehicle sync)"
         } else {
             "Initial sync logged on $singleDateStr (more readings needed to compute driving activity)"
         }
         return buildEmptyOrInsufficientState(
-            activeCars = activeCars,
+            input = input,
             car1 = car1,
             car2 = car2,
             car1Name = car1?.model?.ifBlank { car1.displayName } ?: "",
             car2Name = car2?.model?.ifBlank { car2.displayName } ?: "",
-            observationWindowText = windowMsg,
-            granularity = granularity,
-            selectedCarId = selectedCarId,
-            gasPrice = gasPrice,
-            baselineMpg = baselineMpg,
-            periodOffset = periodOffset,
-            intervals = intervals,
-            utilityBills = utilityBills,
-            chargingSessions = chargingSessions,
-            sortedBills = sortedBills,
-            sortedSessions = sortedSessions,
-            defaultElectricityRate = defaultElectricityRate,
-            useCustomElectricityRate = useCustomElectricityRate,
-            zoneId = zoneId
+            observationWindowText = windowMsg
         )
     }
 
     fun buildEmptyOrInsufficientState(
-        activeCars: List<Car>,
+        input: InsightsCalculationInput,
         car1: Car?,
         car2: Car?,
         car1Name: String,
         car2Name: String,
-        observationWindowText: String,
-        granularity: InsightsTimeGranularity,
-        selectedCarId: String?,
-        gasPrice: Float,
-        baselineMpg: Float,
-        periodOffset: Int,
-        intervals: List<DateInterval>,
-        utilityBills: List<UtilityBillEntity>,
-        chargingSessions: List<ChargingSessionEntity>,
-        sortedBills: List<UtilityBillEntity>,
-        sortedSessions: List<ChargingSessionEntity>,
-        defaultElectricityRate: Float,
-        useCustomElectricityRate: Boolean,
-        zoneId: ZoneId
+        observationWindowText: String
     ): InsightsUiState {
         val elecResult = ElectricityCostCalculator.computeElectricityCost(
-            activeCars = activeCars, car1 = car1, car2 = car2, car1Miles = 0, car2Miles = 0,
-            selectedCarId = selectedCarId, intervals = intervals, utilityBills = utilityBills,
-            chargingSessions = chargingSessions, defaultElectricityRate = defaultElectricityRate,
-            useCustomElectricityRate = useCustomElectricityRate, zoneId = zoneId
+            input.toElectricityContext(car1 = car1, car2 = car2)
         )
-        val earliestSessionMs = chargingSessions.minOfOrNull { it.startDateMs }
-        val hasElectricityHistory = chargingSessions.isNotEmpty() || utilityBills.isNotEmpty()
+        val earliestSessionMs = input.chargingSessions.minOfOrNull { it.startDateMs }
+        val hasElectricityHistory =
+            input.chargingSessions.isNotEmpty() || input.rateConfig.utilityBills.isNotEmpty()
         return InsightsUiState(
-            selectedCarId = selectedCarId,
-            granularity = granularity,
+            selectedCarId = input.selectedCarId,
+            granularity = input.granularity,
             car1Id = car1?.id,
             car1Name = car1Name,
             car2Id = car2?.id,
             car2Name = car2Name,
-            gasPrice = gasPrice,
-            baselineMpg = baselineMpg,
+            gasPrice = input.gasPrice,
+            baselineMpg = input.baselineMpg,
             hasOdometerData = false,
             observationWindowText = observationWindowText,
-            canGoPrevious = earliestSessionMs != null && intervals.isNotEmpty() && earliestSessionMs < intervals.first().startMs,
-            canGoNext = hasElectricityHistory && periodOffset < 0,
-            periodOffset = periodOffset,
+            canGoPrevious = earliestSessionMs != null &&
+                input.intervals.isNotEmpty() &&
+                earliestSessionMs < input.intervals.first().startMs,
+            canGoNext = hasElectricityHistory && input.periodOffset < 0,
+            periodOffset = input.periodOffset,
             electricityCost = elecResult,
-            defaultElectricityRate = defaultElectricityRate,
-            useCustomElectricityRate = useCustomElectricityRate,
-            utilityBills = sortedBills,
-            chargingSessions = sortedSessions
+            defaultElectricityRate = input.rateConfig.defaultElectricityRate,
+            useCustomElectricityRate = input.rateConfig.useCustomElectricityRate,
+            utilityBills = input.sortedBills,
+            chargingSessions = input.sortedSessions
         )
     }
 }
