@@ -2,6 +2,8 @@ package android.net
 
 import android.os.Parcel
 import java.net.URI
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 
 fun testUri(raw: String): Uri = TestUri(raw)
 
@@ -48,6 +50,22 @@ private class TestUri(private val raw: String) : Uri() {
     }
 
     override fun getLastPathSegment(): String? = getPathSegments().lastOrNull()
+
+    override fun getQueryParameter(key: String?): String? {
+        if (key == null) return null
+        val rawQuery = parsed.rawQuery ?: return null
+        for (pair in rawQuery.split('&')) {
+            if (pair.isEmpty()) continue
+            val idx = pair.indexOf('=')
+            val rawName = if (idx >= 0) pair.substring(0, idx) else pair
+            val decodedName = URLDecoder.decode(rawName, StandardCharsets.UTF_8.name())
+            if (decodedName == key) {
+                val rawValue = if (idx >= 0) pair.substring(idx + 1) else ""
+                return URLDecoder.decode(rawValue, StandardCharsets.UTF_8.name())
+            }
+        }
+        return null
+    }
 
     override fun buildUpon(): Builder {
         throw UnsupportedOperationException("TestUri.buildUpon() is not supported on pure JVM")

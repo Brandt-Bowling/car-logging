@@ -101,12 +101,24 @@ class OdometerSyncService(
     suspend fun getEffectiveSmartcarCredentials(): Pair<String?, String?> = smartcarAuthClient.getEffectiveSmartcarCredentials()
     suspend fun getEffectiveTeslaCredentials(): Pair<String?, String?> = teslaAuthClient.getEffectiveTeslaCredentials()
 
-    suspend fun handleOAuthCallback(uri: Uri): Boolean =
-        smartcarAuthClient.handleSmartcarCallback(uri) ?: run {
-            val code = uri.getQueryParameter("code") ?: return@run false
-            val path = uri.path.orEmpty()
-            if (path.contains("tesla", ignoreCase = true)) teslaAuthClient.exchangeTeslaCode(code) else false
+    suspend fun handleOAuthCallback(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        val error = uri.getQueryParameter("error")
+        if (!error.isNullOrBlank()) {
+            val errorDesc = uri.getQueryParameter("error_description") ?: error
+            stateSink.setMessage("OAuth failed: $errorDesc")
+            return@withContext false
         }
+        val path = uri.path.orEmpty()
+        if (path.contains("smartcar", ignoreCase = true)) {
+            return@withContext smartcarAuthClient.handleSmartcarCallback(uri)
+        }
+        val code = uri.getQueryParameter("code") ?: return@withContext false
+        if (path.contains("tesla", ignoreCase = true)) {
+            teslaAuthClient.exchangeTeslaCode(code)
+        } else {
+            false
+        }
+    }
 
     suspend fun syncAllEligibleVehicles(cars: List<Car>, isPostDrive: Boolean = false): List<OdometerSyncResult> =
         withContext(Dispatchers.IO) {
