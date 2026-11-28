@@ -25,7 +25,6 @@ import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.MaintenanceRecord
 import com.example.car_logger.data.vehicle.VehicleImageRepository
 import com.example.car_logger.services.GeminiAiService
-import com.example.car_logger.services.GoogleDriveService
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.ParsedChargerImportResult
 import com.example.car_logger.services.ParsedUtilityBillDraft
@@ -49,14 +48,13 @@ class HomeViewModel(
     private val carDao: CarDao,
     private val recordDao: MaintenanceRecordDao,
     private val tireDao: TireDao,
-    val odometerLogDao: OdometerLogDao,
-    val utilityBillDao: UtilityBillDao,
-    val chargingSessionDao: ChargingSessionDao,
-    val preferencesManager: PreferencesManager,
-    val googleDriveService: GoogleDriveService,
-    val odometerSyncService: OdometerSyncService,
-    val vehicleImageRepository: VehicleImageRepository,
-    val geminiAiService: GeminiAiService,
+    internal val odometerLogDao: OdometerLogDao,
+    internal val utilityBillDao: UtilityBillDao,
+    internal val chargingSessionDao: ChargingSessionDao,
+    internal val preferencesManager: PreferencesManager,
+    internal val odometerSyncService: OdometerSyncService,
+    internal val vehicleImageRepository: VehicleImageRepository,
+    internal val geminiAiService: GeminiAiService,
     private val uriContentReader: UriContentReader
 ) : ViewModel() {
 

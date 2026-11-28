@@ -131,7 +131,6 @@ class AppViewModelFactoriesTest {
         val settingsVm = AppViewModelFactories.settings(container).create(SettingsViewModel::class.java)
 
         assertSame(container.preferencesManager, homeVm.preferencesManager)
-        assertSame(container.googleDriveService, homeVm.googleDriveService)
         assertSame(container.odometerSyncService, homeVm.odometerSyncService)
         assertSame(container.vehicleImageRepository, homeVm.vehicleImageRepository)
         assertSame(container.geminiAiService, homeVm.geminiAiService)

@@ -9,6 +9,98 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 
+private data class SettingsSyncSectionsSnapshot(
+    val vehicleSync: VehicleSyncSettingsState,
+    val homeCharging: HomeChargingSettingsState,
+    val workCharging: WorkChargingSettingsState,
+    val publicCharging: PublicChargingSettingsState
+)
+
+private data class GeneralBackupPrimarySnapshot(
+    val garageName: String,
+    val isDriveConnected: Boolean,
+    val driveEmail: String,
+    val geminiKey: String
+)
+
+private data class GeneralBackupProviderSnapshot(
+    val autoDevKey: String,
+    val smartcarConnected: Boolean,
+    val teslaConnected: Boolean
+)
+
+private data class VehicleSyncPolicySnapshot(
+    val cars: List<Car>,
+    val wakePolicy: WakeProtectionPolicy,
+    val cooldownHours: Int,
+    val smartcarConnected: Boolean
+)
+
+private data class VehicleSyncPollSnapshot(
+    val teslaConnected: Boolean,
+    val dailyPollEnabled: Boolean,
+    val lastDailyPollTime: Long,
+    val lastDailyPollStatus: String?
+)
+
+private data class HomeChargingConfigSnapshot(
+    val cars: List<Car>,
+    val teslaConnected: Boolean,
+    val wallConnectorGen3CarId: String?,
+    val wallConnectorUniversalCarId: String?
+)
+
+private data class HomeChargingScheduleSnapshot(
+    val chargerSyncEnabled: Boolean,
+    val chargerSyncHour: Int,
+    val chargerSyncMinute: Int,
+    val lastChargerSyncTime: Long,
+    val lastChargerSyncStatus: String?
+)
+
+private data class WorkChargingFlagsSnapshot(
+    val cars: List<Car>,
+    val teslaConnected: Boolean,
+    val teslaAccessToken: String?,
+    val workChargingSyncEnabled: Boolean,
+    val workChargingWeekdaysOnly: Boolean
+)
+
+private data class WorkChargingWindowSnapshot(
+    val startHour: Int,
+    val startMinute: Int,
+    val endHour: Int,
+    val endMinute: Int
+)
+
+private data class WorkChargingGeoSnapshot(
+    val lastSyncTime: Long,
+    val lastSyncStatus: String?,
+    val workLocationLat: Double?,
+    val workLocationLng: Double?,
+    val workLocationRadiusMeters: Int
+)
+
+private data class PublicChargingAuthSnapshot(
+    val cars: List<Car>,
+    val teslaConnected: Boolean,
+    val smartcarConnected: Boolean,
+    val teslaAccessToken: String?
+)
+
+private data class PublicChargingSuperchargerSnapshot(
+    val enabled: Boolean,
+    val lastSyncTime: Long,
+    val lastSyncStatus: String?
+)
+
+private data class PublicChargingSmartcarDcSnapshot(
+    val enabled: Boolean,
+    val capability: String,
+    val lastSyncTime: Long,
+    val lastSyncStatus: String?
+)
+
 internal fun buildSettingsUiStateFlow(
     carsFlow: Flow<List<Car>>,
     preferencesManager: PreferencesManager,
@@ -23,17 +115,23 @@ internal fun buildSettingsUiStateFlow(
 
     return combine(
         generalBackupFlow,
-        combine(vehicleSyncFlow, homeChargingFlow, workChargingFlow, publicChargingFlow) { v, h, w, p ->
-            arrayOf(v, h, w, p)
+        combine(vehicleSyncFlow, homeChargingFlow, workChargingFlow, publicChargingFlow) {
+            vehicleSync, homeCharging, workCharging, publicCharging ->
+            SettingsSyncSectionsSnapshot(
+                vehicleSync = vehicleSync,
+                homeCharging = homeCharging,
+                workCharging = workCharging,
+                publicCharging = publicCharging
+            )
         },
         dialogState
     ) { general, sections, dialog ->
         SettingsUiState(
             generalBackup = general,
-            vehicleSync = sections[0] as VehicleSyncSettingsState,
-            homeCharging = sections[1] as HomeChargingSettingsState,
-            workCharging = sections[2] as WorkChargingSettingsState,
-            publicCharging = sections[3] as PublicChargingSettingsState,
+            vehicleSync = sections.vehicleSync,
+            homeCharging = sections.homeCharging,
+            workCharging = sections.workCharging,
+            publicCharging = sections.publicCharging,
             dialog = dialog
         )
     }
@@ -48,28 +146,36 @@ private fun buildGeneralBackupFlow(
         googleDriveService.currentUser,
         preferencesManager.geminiApiKeyFlow
     ) { garageName, user, geminiKey ->
-        Triple(garageName, user, geminiKey.orEmpty())
+        GeneralBackupPrimarySnapshot(
+            garageName = garageName,
+            isDriveConnected = user != null,
+            driveEmail = user?.email.orEmpty(),
+            geminiKey = geminiKey.orEmpty()
+        )
     },
     combine(
         preferencesManager.autoDevApiKeyFlow,
         preferencesManager.smartcarConnectedFlow,
         preferencesManager.teslaConnectedFlow
     ) { autoDevKey, smartcarConnected, teslaConnected ->
-        Triple(autoDevKey.orEmpty(), smartcarConnected, teslaConnected)
+        GeneralBackupProviderSnapshot(
+            autoDevKey = autoDevKey.orEmpty(),
+            smartcarConnected = smartcarConnected,
+            teslaConnected = teslaConnected
+        )
     }
-) { left, right ->
+) { primary, providers ->
     GeneralBackupSettingsState(
-        garageName = left.first,
-        isDriveConnected = left.second != null,
-        driveEmail = left.second?.email.orEmpty(),
-        geminiKey = left.third,
-        autoDevKey = right.first,
-        smartcarConnected = right.second,
-        teslaConnected = right.third
+        garageName = primary.garageName,
+        isDriveConnected = primary.isDriveConnected,
+        driveEmail = primary.driveEmail,
+        geminiKey = primary.geminiKey,
+        autoDevKey = providers.autoDevKey,
+        smartcarConnected = providers.smartcarConnected,
+        teslaConnected = providers.teslaConnected
     )
 }
 
-@Suppress("UNCHECKED_CAST")
 private fun buildVehicleSyncFlow(
     carsFlow: Flow<List<Car>>,
     preferencesManager: PreferencesManager
@@ -80,7 +186,12 @@ private fun buildVehicleSyncFlow(
         preferencesManager.syncCooldownHoursFlow,
         preferencesManager.smartcarConnectedFlow
     ) { cars, wakePolicy, cooldownHours, smartcarConnected ->
-        arrayOf(cars, wakePolicy, cooldownHours, smartcarConnected)
+        VehicleSyncPolicySnapshot(
+            cars = cars,
+            wakePolicy = wakePolicy,
+            cooldownHours = cooldownHours,
+            smartcarConnected = smartcarConnected
+        )
     },
     combine(
         preferencesManager.teslaConnectedFlow,
@@ -88,22 +199,26 @@ private fun buildVehicleSyncFlow(
         preferencesManager.lastDailyPollTimeFlow,
         preferencesManager.lastDailyPollStatusFlow
     ) { teslaConnected, dailyPollEnabled, lastPollTime, lastPollStatus ->
-        arrayOf<Any?>(teslaConnected, dailyPollEnabled, lastPollTime, lastPollStatus)
+        VehicleSyncPollSnapshot(
+            teslaConnected = teslaConnected,
+            dailyPollEnabled = dailyPollEnabled,
+            lastDailyPollTime = lastPollTime,
+            lastDailyPollStatus = lastPollStatus
+        )
     }
-) { left, right ->
+) { policy, poll ->
     VehicleSyncSettingsState(
-        cars = left[0] as List<Car>,
-        wakePolicy = left[1] as WakeProtectionPolicy,
-        cooldownHours = left[2] as Int,
-        smartcarConnected = left[3] as Boolean,
-        teslaConnected = right[0] as Boolean,
-        dailyPollEnabled = right[1] as Boolean,
-        lastDailyPollTime = right[2] as Long,
-        lastDailyPollStatus = right[3] as String?
+        cars = policy.cars,
+        wakePolicy = policy.wakePolicy,
+        cooldownHours = policy.cooldownHours,
+        smartcarConnected = policy.smartcarConnected,
+        teslaConnected = poll.teslaConnected,
+        dailyPollEnabled = poll.dailyPollEnabled,
+        lastDailyPollTime = poll.lastDailyPollTime,
+        lastDailyPollStatus = poll.lastDailyPollStatus
     )
 }
 
-@Suppress("UNCHECKED_CAST")
 private fun buildHomeChargingFlow(
     carsFlow: Flow<List<Car>>,
     preferencesManager: PreferencesManager
@@ -114,7 +229,12 @@ private fun buildHomeChargingFlow(
         preferencesManager.wallConnectorGen3CarIdFlow,
         preferencesManager.wallConnectorUniversalCarIdFlow
     ) { cars, teslaConnected, gen3Id, universalId ->
-        arrayOf(cars, teslaConnected, gen3Id, universalId)
+        HomeChargingConfigSnapshot(
+            cars = cars,
+            teslaConnected = teslaConnected,
+            wallConnectorGen3CarId = gen3Id,
+            wallConnectorUniversalCarId = universalId
+        )
     },
     combine(
         preferencesManager.chargerSyncEnabledFlow,
@@ -123,23 +243,28 @@ private fun buildHomeChargingFlow(
         preferencesManager.lastChargerSyncTimeFlow,
         preferencesManager.lastChargerSyncStatusFlow
     ) { enabled, hour, minute, lastTime, lastStatus ->
-        arrayOf<Any?>(enabled, hour, minute, lastTime, lastStatus)
+        HomeChargingScheduleSnapshot(
+            chargerSyncEnabled = enabled,
+            chargerSyncHour = hour,
+            chargerSyncMinute = minute,
+            lastChargerSyncTime = lastTime,
+            lastChargerSyncStatus = lastStatus
+        )
     }
-) { left, right ->
+) { config, schedule ->
     HomeChargingSettingsState(
-        cars = left[0] as List<Car>,
-        teslaConnected = left[1] as Boolean,
-        wallConnectorGen3CarId = left[2] as String?,
-        wallConnectorUniversalCarId = left[3] as String?,
-        chargerSyncEnabled = right[0] as Boolean,
-        chargerSyncHour = right[1] as Int,
-        chargerSyncMinute = right[2] as Int,
-        lastChargerSyncTime = right[3] as Long,
-        lastChargerSyncStatus = right[4] as String?
+        cars = config.cars,
+        teslaConnected = config.teslaConnected,
+        wallConnectorGen3CarId = config.wallConnectorGen3CarId,
+        wallConnectorUniversalCarId = config.wallConnectorUniversalCarId,
+        chargerSyncEnabled = schedule.chargerSyncEnabled,
+        chargerSyncHour = schedule.chargerSyncHour,
+        chargerSyncMinute = schedule.chargerSyncMinute,
+        lastChargerSyncTime = schedule.lastChargerSyncTime,
+        lastChargerSyncStatus = schedule.lastChargerSyncStatus
     )
 }
 
-@Suppress("UNCHECKED_CAST")
 private fun buildWorkChargingFlow(
     carsFlow: Flow<List<Car>>,
     preferencesManager: PreferencesManager
@@ -151,7 +276,13 @@ private fun buildWorkChargingFlow(
         preferencesManager.workChargingSyncEnabledFlow,
         preferencesManager.workChargingWeekdaysOnlyFlow
     ) { cars, teslaConnected, token, enabled, weekdaysOnly ->
-        arrayOf(cars, teslaConnected, token, enabled, weekdaysOnly)
+        WorkChargingFlagsSnapshot(
+            cars = cars,
+            teslaConnected = teslaConnected,
+            teslaAccessToken = token,
+            workChargingSyncEnabled = enabled,
+            workChargingWeekdaysOnly = weekdaysOnly
+        )
     },
     combine(
         preferencesManager.workChargingWindowStartHourFlow,
@@ -159,7 +290,12 @@ private fun buildWorkChargingFlow(
         preferencesManager.workChargingWindowEndHourFlow,
         preferencesManager.workChargingWindowEndMinuteFlow
     ) { startH, startM, endH, endM ->
-        intArrayOf(startH, startM, endH, endM)
+        WorkChargingWindowSnapshot(
+            startHour = startH,
+            startMinute = startM,
+            endHour = endH,
+            endMinute = endM
+        )
     },
     combine(
         preferencesManager.lastWorkChargingSyncTimeFlow,
@@ -168,30 +304,35 @@ private fun buildWorkChargingFlow(
         preferencesManager.workLocationLngFlow,
         preferencesManager.workLocationRadiusMetersFlow
     ) { lastTime, lastStatus, lat, lng, radius ->
-        arrayOf<Any?>(lastTime, lastStatus, lat, lng, radius)
+        WorkChargingGeoSnapshot(
+            lastSyncTime = lastTime,
+            lastSyncStatus = lastStatus,
+            workLocationLat = lat,
+            workLocationLng = lng,
+            workLocationRadiusMeters = radius
+        )
     }
 ) { flags, window, geo ->
-    val token = flags[2] as String?
+    val token = flags.teslaAccessToken
     WorkChargingSettingsState(
-        cars = flags[0] as List<Car>,
-        teslaConnected = flags[1] as Boolean,
+        cars = flags.cars,
+        teslaConnected = flags.teslaConnected,
         hasTeslaLocationScope = OdometerSyncService.hasTeslaLocationScope(token),
         hasTeslaChargingHistoryScope = OdometerSyncService.hasTeslaChargingHistoryScope(token),
-        workChargingSyncEnabled = flags[3] as Boolean,
-        workChargingWeekdaysOnly = flags[4] as Boolean,
-        workWindowStartHour = window[0],
-        workWindowStartMinute = window[1],
-        workWindowEndHour = window[2],
-        workWindowEndMinute = window[3],
-        lastWorkChargingSyncTime = geo[0] as Long,
-        lastWorkChargingSyncStatus = geo[1] as String?,
-        workLocationLat = geo[2] as Double?,
-        workLocationLng = geo[3] as Double?,
-        workLocationRadiusMeters = geo[4] as Int
+        workChargingSyncEnabled = flags.workChargingSyncEnabled,
+        workChargingWeekdaysOnly = flags.workChargingWeekdaysOnly,
+        workWindowStartHour = window.startHour,
+        workWindowStartMinute = window.startMinute,
+        workWindowEndHour = window.endHour,
+        workWindowEndMinute = window.endMinute,
+        lastWorkChargingSyncTime = geo.lastSyncTime,
+        lastWorkChargingSyncStatus = geo.lastSyncStatus,
+        workLocationLat = geo.workLocationLat,
+        workLocationLng = geo.workLocationLng,
+        workLocationRadiusMeters = geo.workLocationRadiusMeters
     )
 }
 
-@Suppress("UNCHECKED_CAST")
 private fun buildPublicChargingFlow(
     carsFlow: Flow<List<Car>>,
     preferencesManager: PreferencesManager
@@ -202,14 +343,23 @@ private fun buildPublicChargingFlow(
         preferencesManager.smartcarConnectedFlow,
         preferencesManager.teslaAccessTokenFlow
     ) { cars, teslaConnected, smartcarConnected, token ->
-        arrayOf(cars, teslaConnected, smartcarConnected, token)
+        PublicChargingAuthSnapshot(
+            cars = cars,
+            teslaConnected = teslaConnected,
+            smartcarConnected = smartcarConnected,
+            teslaAccessToken = token
+        )
     },
     combine(
         preferencesManager.superchargerSyncEnabledFlow,
         preferencesManager.lastSuperchargerSyncTimeFlow,
         preferencesManager.lastSuperchargerSyncStatusFlow
     ) { scEnabled, scLastTime, scLastStatus ->
-        Triple(scEnabled, scLastTime, scLastStatus)
+        PublicChargingSuperchargerSnapshot(
+            enabled = scEnabled,
+            lastSyncTime = scLastTime,
+            lastSyncStatus = scLastStatus
+        )
     },
     combine(
         preferencesManager.smartcarDcSyncEnabledFlow,
@@ -217,22 +367,27 @@ private fun buildPublicChargingFlow(
         preferencesManager.lastSmartcarDcSyncTimeFlow,
         preferencesManager.lastSmartcarDcSyncStatusFlow
     ) { dcEnabled, dcCap, dcLastTime, dcLastStatus ->
-        arrayOf<Any?>(dcEnabled, dcCap, dcLastTime, dcLastStatus)
+        PublicChargingSmartcarDcSnapshot(
+            enabled = dcEnabled,
+            capability = dcCap,
+            lastSyncTime = dcLastTime,
+            lastSyncStatus = dcLastStatus
+        )
     }
-) { auth, sc, dc ->
-    val token = auth[3] as String?
+) { auth, supercharger, smartcarDc ->
+    val token = auth.teslaAccessToken
     PublicChargingSettingsState(
-        cars = auth[0] as List<Car>,
-        teslaConnected = auth[1] as Boolean,
-        smartcarConnected = auth[2] as Boolean,
+        cars = auth.cars,
+        teslaConnected = auth.teslaConnected,
+        smartcarConnected = auth.smartcarConnected,
         hasTeslaLocationScope = OdometerSyncService.hasTeslaLocationScope(token),
         hasTeslaChargingHistoryScope = OdometerSyncService.hasTeslaChargingHistoryScope(token),
-        superchargerSyncEnabled = sc.first,
-        lastSuperchargerSyncTime = sc.second,
-        lastSuperchargerSyncStatus = sc.third,
-        smartcarDcSyncEnabled = dc[0] as Boolean,
-        smartcarDcCapability = dc[1] as String,
-        lastSmartcarDcSyncTime = dc[2] as Long,
-        lastSmartcarDcSyncStatus = dc[3] as String?
+        superchargerSyncEnabled = supercharger.enabled,
+        lastSuperchargerSyncTime = supercharger.lastSyncTime,
+        lastSuperchargerSyncStatus = supercharger.lastSyncStatus,
+        smartcarDcSyncEnabled = smartcarDc.enabled,
+        smartcarDcCapability = smartcarDc.capability,
+        lastSmartcarDcSyncTime = smartcarDc.lastSyncTime,
+        lastSmartcarDcSyncStatus = smartcarDc.lastSyncStatus
     )
 }

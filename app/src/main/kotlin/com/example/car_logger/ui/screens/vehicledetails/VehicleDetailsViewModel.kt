@@ -56,10 +56,10 @@ class VehicleDetailsViewModel(
     private val chargingSessionDao: ChargingSessionDao,
     private val preferencesManager: PreferencesManager,
     private val googleDriveService: GoogleDriveService,
-    val odometerSyncService: OdometerSyncService,
-    val vehicleImageRepository: VehicleImageRepository,
-    val geminiAiService: GeminiAiService,
-    val driveReceiptSyncUseCase: DriveReceiptSyncUseCase
+    internal val odometerSyncService: OdometerSyncService,
+    internal val vehicleImageRepository: VehicleImageRepository,
+    internal val geminiAiService: GeminiAiService,
+    internal val driveReceiptSyncUseCase: DriveReceiptSyncUseCase
 ) : ViewModel() {
 
     val isSyncingOdometer: StateFlow<Boolean> = odometerSyncService.isSyncing

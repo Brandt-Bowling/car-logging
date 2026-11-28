@@ -23,7 +23,6 @@ object AppViewModelFactories {
                         utilityBillDao = container.utilityBillDao,
                         chargingSessionDao = container.chargingSessionDao,
                         preferencesManager = container.preferencesManager,
-                        googleDriveService = container.googleDriveService,
                         odometerSyncService = container.odometerSyncService,
                         vehicleImageRepository = container.vehicleImageRepository,
                         geminiAiService = container.geminiAiService,

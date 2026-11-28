@@ -213,7 +213,7 @@ class MainActivity : ComponentActivity() {
                             recordTitle = rec.title,
                             driveFileId = rec.driveFileId,
                             receiptUrl = rec.receiptUrl,
-                            googleDriveService = homeViewModel.googleDriveService,
+                            googleDriveService = appContainer.googleDriveService,
                             onDismissRequest = {
                                 coroutineScope.launch {
                                     attachmentSheetState.hide()

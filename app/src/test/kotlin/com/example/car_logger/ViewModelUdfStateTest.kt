@@ -169,7 +169,6 @@ class ViewModelUdfStateTest {
                 utilityBillDao = NoOpUtilityBillDao(),
                 chargingSessionDao = chargingSessionDao,
                 preferencesManager = prefs,
-                googleDriveService = GoogleDriveService(initialUser = null),
                 odometerSyncService = OdometerSyncService(prefs, carDao, odometerLogDao, chargingSessionDao),
                 vehicleImageRepository = VehicleImageRepository(
                     imagesDir = tempFolder.newFolder("home_images"),
@@ -265,7 +264,6 @@ class ViewModelUdfStateTest {
                 utilityBillDao = NoOpUtilityBillDao(),
                 chargingSessionDao = chargingSessionDao,
                 preferencesManager = prefs,
-                googleDriveService = GoogleDriveService(initialUser = null),
                 odometerSyncService = OdometerSyncService(prefs, carDao, odometerLogDao, chargingSessionDao),
                 vehicleImageRepository = VehicleImageRepository(
                     imagesDir = tempFolder.newFolder("home_delete_images"),
