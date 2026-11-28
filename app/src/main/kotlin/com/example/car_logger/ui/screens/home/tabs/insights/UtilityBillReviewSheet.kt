@@ -26,6 +26,7 @@ import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.services.ParsedUtilityBillDraft
 import com.example.car_logger.ui.screens.home.tabs.insights.review.BillBreakdownCard
 import com.example.car_logger.ui.screens.home.tabs.insights.review.UtilityBillActionRow
+import com.example.car_logger.ui.screens.home.tabs.insights.review.UtilityBillBreakdownState
 import com.example.car_logger.ui.screens.home.tabs.insights.review.UtilityBillCoreFieldsSection
 import com.example.car_logger.ui.screens.home.tabs.insights.review.UtilityBillEffectiveRateCard
 import com.example.car_logger.ui.screens.home.tabs.insights.review.UtilityBillHeaderSection
@@ -113,17 +114,19 @@ private fun UtilityBillSheetContent(
 
         if (initialDraft != null || state.parsedAmount > 0.0 || state.parsedKwh > 0.0) {
             BillBreakdownCard(
-                breakdownItems = initialDraft?.breakdownItems.orEmpty(),
-                offPeakKwh = initialDraft?.offPeakKwh,
-                onPeakKwh = initialDraft?.onPeakKwh,
-                offPeakSupplyRate = state.parsedSupplyComponent ?: initialDraft?.offPeakSupplyRate,
-                onPeakSupplyRate = initialDraft?.onPeakSupplyRate,
-                distributionRatePerKwh = state.parsedDistComponent ?: initialDraft?.distributionRatePerKwh,
-                totalAmount = state.parsedAmount,
-                fixedCharges = state.parsedFixed,
-                totalKwh = state.parsedKwh,
-                calculatedBlendedRate = state.calculatedRate,
-                useTouRate = state.useOverrideRate
+                state = UtilityBillBreakdownState(
+                    breakdownItems = initialDraft?.breakdownItems.orEmpty(),
+                    offPeakKwh = initialDraft?.offPeakKwh,
+                    onPeakKwh = initialDraft?.onPeakKwh,
+                    offPeakSupplyRate = state.parsedSupplyComponent ?: initialDraft?.offPeakSupplyRate,
+                    onPeakSupplyRate = initialDraft?.onPeakSupplyRate,
+                    distributionRatePerKwh = state.parsedDistComponent ?: initialDraft?.distributionRatePerKwh,
+                    totalAmount = state.parsedAmount,
+                    fixedCharges = state.parsedFixed,
+                    totalKwh = state.parsedKwh,
+                    calculatedEffectiveRate = state.calculatedRate,
+                    useTouRate = state.useOverrideRate
+                )
             )
         }
 

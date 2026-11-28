@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,40 +33,45 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+@Immutable
+data class UtilityBillBreakdownState(
+    val breakdownItems: List<ParsedBillLineItem>,
+    val offPeakKwh: Double?,
+    val onPeakKwh: Double?,
+    val offPeakSupplyRate: Double?,
+    val onPeakSupplyRate: Double?,
+    val distributionRatePerKwh: Double?,
+    val totalAmount: Double,
+    val fixedCharges: Double,
+    val totalKwh: Double,
+    val calculatedEffectiveRate: Double,
+    val useTouRate: Boolean
+)
+
 @Composable
 fun BillBreakdownCard(
-    breakdownItems: List<ParsedBillLineItem>,
-    offPeakKwh: Double?,
-    onPeakKwh: Double?,
-    offPeakSupplyRate: Double?,
-    onPeakSupplyRate: Double?,
-    distributionRatePerKwh: Double?,
-    totalAmount: Double,
-    fixedCharges: Double,
-    totalKwh: Double,
-    calculatedBlendedRate: Double,
-    useTouRate: Boolean,
+    state: UtilityBillBreakdownState,
     modifier: Modifier = Modifier
 ) {
-    var expanded by remember(breakdownItems) { mutableStateOf(false) }
+    var expanded by remember(state.breakdownItems) { mutableStateOf(false) }
 
-    val touKwhTotal = ((offPeakKwh ?: 0.0) + (onPeakKwh ?: 0.0)).takeIf { it > 0.0 }
-    val offPeakSharePct = if (offPeakKwh != null && touKwhTotal != null) {
-        ((offPeakKwh / touKwhTotal) * 100.0).roundToInt().coerceIn(0, 100)
+    val touKwhTotal = ((state.offPeakKwh ?: 0.0) + (state.onPeakKwh ?: 0.0)).takeIf { it > 0.0 }
+    val offPeakSharePct = if (state.offPeakKwh != null && touKwhTotal != null) {
+        ((state.offPeakKwh / touKwhTotal) * 100.0).roundToInt().coerceIn(0, 100)
     } else {
         null
     }
 
     val subtitle = buildString {
-        if (breakdownItems.isNotEmpty()) {
-            append("${breakdownItems.size} ${if (breakdownItems.size == 1) "line item" else "line items"}")
+        if (state.breakdownItems.isNotEmpty()) {
+            append("${state.breakdownItems.size} ${if (state.breakdownItems.size == 1) "line item" else "line items"}")
         } else {
             append("Rate calculation")
         }
         if (offPeakSharePct != null) {
             append(" · $offPeakSharePct% off-peak")
-        } else if (fixedCharges > 0.0 && totalAmount > 0.0) {
-            append(" · $${String.format(Locale.US, "%.2f", fixedCharges)} fixed excluded")
+        } else if (state.fixedCharges > 0.0 && state.totalAmount > 0.0) {
+            append(" · $${String.format(Locale.US, "%.2f", state.fixedCharges)} fixed excluded")
         }
     }
 
@@ -82,18 +88,8 @@ fun BillBreakdownCard(
 
             AnimatedVisibility(visible = expanded) {
                 BreakdownExpandedContent(
-                    breakdownItems = breakdownItems,
-                    offPeakKwh = offPeakKwh,
-                    onPeakKwh = onPeakKwh,
-                    offPeakSharePct = offPeakSharePct,
-                    offPeakSupplyRate = offPeakSupplyRate,
-                    onPeakSupplyRate = onPeakSupplyRate,
-                    distributionRatePerKwh = distributionRatePerKwh,
-                    totalAmount = totalAmount,
-                    fixedCharges = fixedCharges,
-                    totalKwh = totalKwh,
-                    calculatedBlendedRate = calculatedBlendedRate,
-                    useTouRate = useTouRate
+                    state = state,
+                    offPeakSharePct = offPeakSharePct
                 )
             }
         }
@@ -131,18 +127,8 @@ private fun BreakdownCardHeader(subtitle: String, expanded: Boolean) {
 
 @Composable
 private fun BreakdownExpandedContent(
-    breakdownItems: List<ParsedBillLineItem>,
-    offPeakKwh: Double?,
-    onPeakKwh: Double?,
-    offPeakSharePct: Int?,
-    offPeakSupplyRate: Double?,
-    onPeakSupplyRate: Double?,
-    distributionRatePerKwh: Double?,
-    totalAmount: Double,
-    fixedCharges: Double,
-    totalKwh: Double,
-    calculatedBlendedRate: Double,
-    useTouRate: Boolean
+    state: UtilityBillBreakdownState,
+    offPeakSharePct: Int?
 ) {
     Column(
         modifier = Modifier
@@ -152,27 +138,22 @@ private fun BreakdownExpandedContent(
     ) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
-        if (offPeakKwh != null || onPeakKwh != null) {
-            TouKwhSplitPill(offPeakKwh = offPeakKwh, onPeakKwh = onPeakKwh, offPeakSharePct = offPeakSharePct)
+        if (state.offPeakKwh != null || state.onPeakKwh != null) {
+            TouKwhSplitPill(
+                offPeakKwh = state.offPeakKwh,
+                onPeakKwh = state.onPeakKwh,
+                offPeakSharePct = offPeakSharePct
+            )
         }
 
-        if (breakdownItems.isNotEmpty()) {
+        if (state.breakdownItems.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                breakdownItems.forEach { item -> BreakdownLineItemRow(item = item) }
+                state.breakdownItems.forEach { item -> BreakdownLineItemRow(item = item) }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
         }
 
-        BreakdownSummaryFooter(
-            offPeakSupplyRate = offPeakSupplyRate,
-            onPeakSupplyRate = onPeakSupplyRate,
-            distributionRatePerKwh = distributionRatePerKwh,
-            totalAmount = totalAmount,
-            fixedCharges = fixedCharges,
-            totalKwh = totalKwh,
-            calculatedBlendedRate = calculatedBlendedRate,
-            useTouRate = useTouRate
-        )
+        BreakdownSummaryFooter(state = state)
     }
 }
 
@@ -258,25 +239,16 @@ private fun BreakdownLineItemRow(item: ParsedBillLineItem) {
 }
 
 @Composable
-private fun BreakdownSummaryFooter(
-    offPeakSupplyRate: Double?,
-    onPeakSupplyRate: Double?,
-    distributionRatePerKwh: Double?,
-    totalAmount: Double,
-    fixedCharges: Double,
-    totalKwh: Double,
-    calculatedBlendedRate: Double,
-    useTouRate: Boolean
-) {
+private fun BreakdownSummaryFooter(state: UtilityBillBreakdownState) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (useTouRate && offPeakSupplyRate != null) {
-            val dist = (distributionRatePerKwh ?: 0.0).coerceAtLeast(0.0)
+        if (state.useTouRate && state.offPeakSupplyRate != null) {
+            val dist = (state.distributionRatePerKwh ?: 0.0).coerceAtLeast(0.0)
             Text(
-                text = "Off-peak EV rate: $${formatRateForInput(offPeakSupplyRate)} supply + $${formatRateForInput(dist)} delivery = $${formatRateForInput(offPeakSupplyRate + dist)}/kWh",
+                text = "Off-peak EV rate: $${formatRateForInput(state.offPeakSupplyRate)} supply + $${formatRateForInput(dist)} delivery = $${formatRateForInput(state.offPeakSupplyRate + dist)}/kWh",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary
             )
-            onPeakSupplyRate?.let { onPeak ->
+            state.onPeakSupplyRate?.let { onPeak ->
                 Text(
                     text = "On-peak supply (excluded): $${formatRateForInput(onPeak)}/kWh",
                     style = MaterialTheme.typography.labelSmall,
@@ -285,10 +257,10 @@ private fun BreakdownSummaryFooter(
             }
         }
 
-        val usageAmount = (totalAmount - fixedCharges).coerceAtLeast(0.0)
-        if (totalAmount > 0.0 && totalKwh > 0.0) {
+        val usageAmount = (state.totalAmount - state.fixedCharges).coerceAtLeast(0.0)
+        if (state.totalAmount > 0.0 && state.totalKwh > 0.0) {
             Text(
-                text = "Blended rate: ($${String.format(Locale.US, "%.2f", totalAmount)} − $${String.format(Locale.US, "%.2f", fixedCharges)} fixed = $${String.format(Locale.US, "%.2f", usageAmount)}) ÷ ${String.format(Locale.US, "%,.1f", totalKwh)} kWh = $${formatRateForInput(calculatedBlendedRate)}/kWh",
+                text = "Effective rate: ($${String.format(Locale.US, "%.2f", state.totalAmount)} − $${String.format(Locale.US, "%.2f", state.fixedCharges)} fixed = $${String.format(Locale.US, "%.2f", usageAmount)}) ÷ ${String.format(Locale.US, "%,.1f", state.totalKwh)} kWh = $${formatRateForInput(state.calculatedEffectiveRate)}/kWh",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
