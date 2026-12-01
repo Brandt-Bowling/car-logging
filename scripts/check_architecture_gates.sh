@@ -7,6 +7,7 @@ cd "$ROOT_DIR"
 python3 - <<'PYEOF'
 import pathlib
 import re
+import subprocess
 import sys
 
 failures: list[str] = []
@@ -26,7 +27,7 @@ def scan_pattern(
 
 main_files = sorted(pathlib.Path("app/src/main/kotlin").rglob("*.kt"))
 
-# Structural & safety architecture invariants (Gates 1-6)
+# Structural & safety architecture invariants (Gates 1-8)
 main_rules = [
     (
         "Gate 1",
@@ -58,6 +59,12 @@ main_rules = [
         lambda rel: "/ui/theme/" not in rel,
         lambda m: f"duplicates savings hex literal {m.group(0)}. Use ExpressiveThemeTokens.",
     ),
+    (
+        "Gate 7",
+        re.compile(r"(?m)^\s*import\s+android\.content\.Context\b"),
+        lambda rel: rel.endswith("ViewModel.kt"),
+        lambda _m: "imports android.content.Context in a ViewModel. Inject platform seams via AppContainer instead.",
+    ),
 ]
 
 for path in main_files:
@@ -88,6 +95,43 @@ for root_name in ("app", "gradle"):
             text,
             lambda _m: "references deprecated com.google.ai.client.generativeai.",
         )
+
+# Gate 8: Repo doc/script pointers in AGENTS.md must exist and be tracked by git
+agents_md = pathlib.Path("AGENTS.md")
+if agents_md.exists():
+    agents_text = agents_md.read_text(encoding="utf-8")
+    pointer_re = re.compile(r"`((?:docs|scripts)/[^\s`*?]+|CODING_STANDARDS\.md|GLOSSARY\.md)`")
+    git_ok = (
+        subprocess.run(
+            ["git", "rev-parse", "--is-inside-work-tree"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        ).returncode
+        == 0
+    )
+    seen_refs: set[str] = set()
+    for m in pointer_re.finditer(agents_text):
+        ref = m.group(1)
+        if ref in seen_refs:
+            continue
+        seen_refs.add(ref)
+        line_no = agents_text[:m.start()].count("\n") + 1
+        fs_target = ref.rstrip("/")
+        if not pathlib.Path(fs_target).exists():
+            failures.append(f"[Gate 8] AGENTS.md:{line_no} references missing path '{ref}'.")
+        elif git_ok:
+            tracked = (
+                subprocess.run(
+                    ["git", "ls-files", "--error-unmatch", fs_target],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                ).returncode
+                == 0
+            )
+            if not tracked:
+                failures.append(
+                    f"[Gate 8] AGENTS.md:{line_no} references untracked path '{ref}'. Commit it or update AGENTS.md."
+                )
 
 if failures:
     print(f"\nArchitecture gate check FAILED ({len(failures)} violation(s)):", file=sys.stderr)
