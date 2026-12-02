@@ -39,4 +39,7 @@ interface OdometerLogDao {
 
     @Query("DELETE FROM odometer_logs WHERE carId = :carId")
     suspend fun deleteLogsForCar(carId: String)
+
+    @Query("DELETE FROM odometer_logs")
+    suspend fun deleteAllLogs()
 }

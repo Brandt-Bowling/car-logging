@@ -25,6 +25,9 @@ interface ChargingSessionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSession(session: ChargingSessionEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun replaceSessions(sessions: List<ChargingSessionEntity>)
+
     @Query("DELETE FROM charging_sessions WHERE id = :id")
     suspend fun deleteSessionById(id: String)
 
@@ -33,4 +36,7 @@ interface ChargingSessionDao {
 
     @Query("DELETE FROM charging_sessions WHERE uploadBatchId = :batchId")
     suspend fun deleteSessionsByBatchId(batchId: String)
+
+    @Query("DELETE FROM charging_sessions")
+    suspend fun deleteAllSessions()
 }

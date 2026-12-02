@@ -5,6 +5,7 @@ import android.util.Log
 import com.example.car_logger.data.local.AppDatabase
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.migration.FlutterDataMigrator
+import com.example.car_logger.data.mock.MockDataSeeder
 import com.example.car_logger.services.ChargerSyncScheduler
 import com.example.car_logger.services.DailyPollScheduler
 import com.example.car_logger.services.WorkChargingSyncScheduler
@@ -36,6 +37,14 @@ class CarLoggerApplication : Application() {
                 FlutterDataMigrator.cleanupCorruptedOdometerLogs(database)
             } catch (e: Exception) {
                 Log.e("CarLoggerApplication", "Migration error: ${e.message}", e)
+            }
+
+            if (BuildConfig.DEBUG) {
+                try {
+                    MockDataSeeder.seedIfFirstLaunch(database, preferencesManager)
+                } catch (e: Exception) {
+                    Log.e("CarLoggerApplication", "Mock seed error: ${e.message}", e)
+                }
             }
 
             try {
