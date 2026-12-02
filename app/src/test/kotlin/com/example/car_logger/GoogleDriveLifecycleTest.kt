@@ -125,6 +125,32 @@ class GoogleDriveLifecycleTest {
         }
 
     @Test
+    fun `restoreAuthorizationSilently recovers when Play Services returns server-revoked cached token`() =
+        withTestPreferences("restore_server_revoked") { prefs ->
+            prefs.setDriveAccount("revoked_cached@example.com", "Revoked Cached")
+            val sender = newTestIntentSender()
+            val authClient = RecordingAuthClient(
+                authorizeResponses = ArrayDeque(
+                    listOf(
+                        PlatformDriveAuthResult.Authorized("ya29.revoked_cached"),
+                        PlatformDriveAuthResult.NeedsResolution(sender)
+                    )
+                )
+            )
+            val apiClient = RecordingApiClient(
+                failUnauthorizedOnToken = "ya29.revoked_cached"
+            )
+            val service = GoogleDriveService(authClient, apiClient, prefs, RecordingTokenRevoker())
+
+            val state = service.restoreAuthorizationSilently()
+
+            assertEquals(listOf("ya29.revoked_cached"), authClient.clearedTokens)
+            assertTrue(state is DriveAuthState.ReauthorizationRequired)
+            assertSame(sender, (state as DriveAuthState.ReauthorizationRequired).intentSender)
+            assertNull(service.currentUser.value)
+        }
+
+    @Test
     fun `expired token clears cache, silently refreshes, and retries Drive operation once`() =
         withTestPreferences("refresh_retry") { prefs ->
             val authClient = RecordingAuthClient(
@@ -276,7 +302,12 @@ class GoogleDriveLifecycleTest {
     ) : DriveApiClient {
         val foldersTokensSeen = mutableListOf<String>()
 
-        override suspend fun fetchUserProfile(accessToken: String): DriveAccount? = profile
+        override suspend fun fetchUserProfile(accessToken: String): DriveAccount? {
+            if (accessToken == failUnauthorizedOnToken) {
+                throw DriveUnauthorizedException("401 Unauthorized")
+            }
+            return profile
+        }
 
         override suspend fun listFolders(
             accessToken: String,

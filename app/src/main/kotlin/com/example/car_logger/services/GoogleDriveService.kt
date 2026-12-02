@@ -2,6 +2,7 @@ package com.example.car_logger.services
 
 import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.util.Log
 import com.example.car_logger.data.local.PreferencesManager
 import com.google.api.services.drive.DriveScopes
@@ -69,19 +70,22 @@ class GoogleDriveService internal constructor(
         )
         return when (val result = authClient.authorize(accountEmail = savedEmail)) {
             is PlatformDriveAuthResult.Authorized -> {
-                completeSignIn(result.accessToken)
-                _authState.value
+                try {
+                    completeSignIn(result.accessToken, throwOnUnauthorized = true)
+                    _authState.value
+                } catch (_: DriveUnauthorizedException) {
+                    recoverAndRetry(
+                        staleToken = result.accessToken,
+                        operationName = "restoreAuthorizationSilently",
+                        fallback = _authState.value
+                    ) { refreshedToken ->
+                        completeSignIn(refreshedToken, throwOnUnauthorized = true)
+                        _authState.value
+                    }
+                    _authState.value
+                }
             }
-            is PlatformDriveAuthResult.NeedsResolution -> {
-                transitionToReauthorization(savedAccount, result.intentSender)
-            }
-            PlatformDriveAuthResult.Cancelled -> {
-                transitionToReauthorization(savedAccount, intentSender = null)
-            }
-            is PlatformDriveAuthResult.Failed -> {
-                Log.w(TAG, "Silent Drive restore failed: ${result.message}")
-                transitionToReauthorization(savedAccount, intentSender = null, message = result.message)
-            }
+            else -> transitionFromAuthFailure(savedAccount, result)
         }
     }
 
@@ -120,12 +124,19 @@ class GoogleDriveService internal constructor(
         }
     }
 
-    private suspend fun completeSignIn(accessToken: String): DriveAccount {
+    private suspend fun completeSignIn(
+        accessToken: String,
+        throwOnUnauthorized: Boolean = false
+    ): DriveAccount {
         activeAccessToken = accessToken
         val savedEmail = preferencesManager?.getDriveAccountEmail()
         val savedName = preferencesManager?.getDriveAccountName()
         val fetchedProfile = try {
             apiClient.fetchUserProfile(accessToken)
+        } catch (e: DriveUnauthorizedException) {
+            if (throwOnUnauthorized) throw e
+            Log.w(TAG, "Drive profile fetch unauthorized: ${e.message}")
+            null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -144,9 +155,27 @@ class GoogleDriveService internal constructor(
         return account
     }
 
+    private fun transitionFromAuthFailure(
+        account: DriveAccount?,
+        result: PlatformDriveAuthResult
+    ): DriveAuthState.ReauthorizationRequired {
+        return when (result) {
+            is PlatformDriveAuthResult.NeedsResolution ->
+                transitionToReauthorization(account, result.intentSender)
+            PlatformDriveAuthResult.Cancelled ->
+                transitionToReauthorization(account, intentSender = null)
+            is PlatformDriveAuthResult.Failed -> {
+                Log.w(TAG, "Drive authorization failure: ${result.message}")
+                transitionToReauthorization(account, intentSender = null, message = result.message)
+            }
+            is PlatformDriveAuthResult.Authorized ->
+                transitionToReauthorization(account, intentSender = null)
+        }
+    }
+
     private fun transitionToReauthorization(
         account: DriveAccount?,
-        intentSender: android.content.IntentSender?,
+        intentSender: IntentSender?,
         message: String = "Google Drive access expired. Sign in again to continue."
     ): DriveAuthState.ReauthorizationRequired {
         activeAccessToken = null
@@ -160,6 +189,16 @@ class GoogleDriveService internal constructor(
         return state
     }
 
+    private suspend inline fun runBestEffort(actionName: String, crossinline block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "$actionName failed: ${e.message}")
+        }
+    }
+
     suspend fun disconnect(): Unit = withContext(Dispatchers.IO) {
         val tokenToRevoke = activeAccessToken
         activeAccessToken = null
@@ -168,25 +207,9 @@ class GoogleDriveService internal constructor(
         preferencesManager?.clearDriveAccount()
 
         if (!tokenToRevoke.isNullOrBlank()) {
-            try {
-                tokenRevoker.revoke(tokenToRevoke)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Best-effort Drive token revocation failed: ${e.message}")
-            }
-            try {
-                authClient.clearCachedToken(tokenToRevoke)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Best-effort Drive cached token clear failed: ${e.message}")
-            }
+            runBestEffort("Drive token revocation") { tokenRevoker.revoke(tokenToRevoke) }
+            runBestEffort("Drive cached token clear") { authClient.clearCachedToken(tokenToRevoke) }
         }
-    }
-
-    suspend fun signOut() {
-        disconnect()
     }
 
     private suspend fun <T> executeAuthenticated(
@@ -228,20 +251,14 @@ class GoogleDriveService internal constructor(
             DriveAccount(it, preferencesManager.getDriveAccountName())
         }
         activeAccessToken = null
-        try {
-            authClient.clearCachedToken(staleToken)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed clearing stale Drive token: ${e.message}")
-        }
+        runBestEffort("Clear stale Drive token") { authClient.clearCachedToken(staleToken) }
 
         return when (val refresh = authClient.authorize(accountEmail = lastAccount?.email)) {
             is PlatformDriveAuthResult.Authorized -> {
-                completeSignIn(refresh.accessToken)
                 try {
+                    completeSignIn(refresh.accessToken, throwOnUnauthorized = true)
                     block(refresh.accessToken)
-                } catch (e: DriveUnauthorizedException) {
+                } catch (_: DriveUnauthorizedException) {
                     transitionToReauthorization(lastAccount, intentSender = null)
                     fallback
                 } catch (e: CancellationException) {
@@ -251,16 +268,8 @@ class GoogleDriveService internal constructor(
                     fallback
                 }
             }
-            is PlatformDriveAuthResult.NeedsResolution -> {
-                transitionToReauthorization(lastAccount, refresh.intentSender)
-                fallback
-            }
-            PlatformDriveAuthResult.Cancelled -> {
-                transitionToReauthorization(lastAccount, intentSender = null)
-                fallback
-            }
-            is PlatformDriveAuthResult.Failed -> {
-                transitionToReauthorization(lastAccount, intentSender = null, message = refresh.message)
+            else -> {
+                transitionFromAuthFailure(lastAccount, refresh)
                 fallback
             }
         }

@@ -8,7 +8,7 @@ class ArchitectureGateTest {
 
     private val forbiddenPatterns = listOf(
         "com.google.android.gms.auth.api.signin" to Regex("""com\.google\.android\.gms\.auth\.api\.signin"""),
-        "GoogleSignIn*" to Regex("""\bGoogleSignIn(?:Account|Client|Options|StatusCodes)?\b"""),
+        "GoogleSignIn*" to Regex("""\bGoogleSignIn\w*\b"""),
         "toGoogleSignInAccount" to Regex("""\btoGoogleSignInAccount\b"""),
         "GoogleAccountCredential" to Regex("""\bGoogleAccountCredential\b""")
     )
@@ -25,22 +25,27 @@ class ArchitectureGateTest {
         return violations
     }
 
-    private fun resolveMainSourceDir(): File {
-        val candidates = listOf(File("src/main"), File("app/src/main"))
+    private fun resolveAppSrcDir(): File {
+        val candidates = listOf(File("src"), File("app/src"))
         return candidates.firstOrNull { it.isDirectory }
-            ?: error("Could not locate app/src/main from ${File(".").absolutePath}")
+            ?: error("Could not locate app/src from ${File(".").absolutePath}")
     }
 
     @Test
-    fun `production sources contain zero legacy GoogleSignIn or GoogleAccountCredential references`() {
-        val mainDir = resolveMainSourceDir()
-        val sourceFiles = mainDir.walkTopDown()
-            .filter { it.isFile && (it.extension == "kt" || it.extension == "java") }
+    fun `app sources contain zero legacy GoogleSignIn or GoogleAccountCredential references`() {
+        val srcDir = resolveAppSrcDir()
+        val scannableExtensions = setOf("kt", "java", "xml")
+        val sourceFiles = srcDir.walkTopDown()
+            .filter {
+                it.isFile &&
+                    it.extension in scannableExtensions &&
+                    it.name != "ArchitectureGateTest.kt"
+            }
             .toList()
-        assertTrue("Expected non-empty production source tree under ${mainDir.path}", sourceFiles.isNotEmpty())
+        assertTrue("Expected non-empty source tree under ${srcDir.path}", sourceFiles.isNotEmpty())
 
         val violations = sourceFiles.flatMap { file ->
-            findForbiddenUsages(file.relativeTo(mainDir).path, file.readText())
+            findForbiddenUsages(file.relativeTo(srcDir).path, file.readText())
         }
         assertTrue(
             "Legacy GoogleSignIn references are forbidden:\n${violations.joinToString("\n")}",
@@ -55,6 +60,7 @@ class ArchitectureGateTest {
             "val acct: GoogleSignInAccount? = null",
             "val client: GoogleSignInClient",
             "val opts = GoogleSignInOptions.DEFAULT_SIGN_IN",
+            "val result: GoogleSignInResult",
             "val gsa = result.toGoogleSignInAccount()",
             "val cred = GoogleAccountCredential.usingOAuth2(ctx, scopes)"
         )
