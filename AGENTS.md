@@ -1,20 +1,18 @@
 # Agent Guidelines & Project Memory
 
-## Git Worktrees: Required Setup (`google-services.json` & `local.properties`)
+## Workspace & Verification
 
-Both `app/google-services.json` and `local.properties` are gitignored and are not copied automatically when a new `git worktree` is created. Without them, `./gradlew` builds fail (`com.google.gms.google-services` requires `app/google-services.json` and Android Gradle Plugin requires `sdk.dir` in `local.properties`).
-
-Whenever working in a new `git worktree`, run:
-```bash
-./scripts/setup_worktree.sh
-```
-Or copy them manually from the primary repository:
-```bash
-cp /Users/bbowling/Developer/car-logging/app/google-services.json app/google-services.json
-cp /Users/bbowling/Developer/car-logging/local.properties local.properties
-```
-
-## CLI & Tooling Notes
-
+- **Worktree setup**: `.git/hooks/post-checkout` automatically copies gitignored `app/google-services.json` and `local.properties` into new worktrees. If either is missing and Gradle fails, run `./scripts/setup_worktree.sh`.
 - **GitHub CLI (`gh`)**: Installed at `/opt/homebrew/bin/gh`.
-- **Verification**: Always run `./gradlew testDebugUnitTest assembleDebug` before opening or merging a PR.
+- **Verification**: Run `./gradlew check assembleDebug` (unit tests, Android/Compose lint via `app/lint.xml`, architecture gates via `scripts/check_architecture_gates.sh`, and debug APK build) before opening or merging a PR.
+
+## Standards & Guardrails
+
+- **Automated checks**: Structural invariants live in `scripts/check_architecture_gates.sh` and Compose/Lifecycle lint errors live in `app/lint.xml` (both run under `./gradlew check`).
+- **Code review standards**: Read `CODING_STANDARDS.md` during review for architecture, Compose ergonomics, and modularity judgement calls.
+
+## Agent skills
+
+- **Issue tracker**: Track issues and specs in GitHub Issues (`Brandt-Bowling/car-logging`) via `gh`. See `docs/agents/issue-tracker.md`.
+- **Triage labels**: Use the five-role triage label vocabulary mapped in `docs/agents/triage-labels.md`.
+- **Domain docs**: Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root). Read `docs/agents/domain.md` before exploring domain logic.

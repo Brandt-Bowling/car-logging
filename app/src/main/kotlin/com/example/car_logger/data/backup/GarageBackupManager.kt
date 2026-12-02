@@ -13,6 +13,7 @@ import com.example.car_logger.data.local.entity.MaintenanceRecordEntity
 import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.local.entity.TireEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
+import com.example.car_logger.data.mock.MockDataSeeder
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -564,4 +565,48 @@ object GarageBackupManager {
         database.chargingSessionDao().deleteAllSessions()
         database.carDao().deleteAllCars()
     }
+}
+
+interface GarageBackupController {
+    suspend fun exportBackup(uri: Uri): BackupSummary
+    suspend fun importBackup(uri: Uri): BackupSummary
+    suspend fun loadMockData(): BackupSummary
+    suspend fun resetDatabase()
+}
+
+class AndroidGarageBackupController(
+    context: Context,
+    private val database: AppDatabase,
+    private val preferencesManager: PreferencesManager
+) : GarageBackupController {
+
+    private val appContext: Context = context.applicationContext ?: context
+
+    override suspend fun exportBackup(uri: Uri): BackupSummary =
+        GarageBackupManager.exportToUri(
+            context = appContext,
+            uri = uri,
+            database = database,
+            preferencesManager = preferencesManager
+        )
+
+    override suspend fun importBackup(uri: Uri): BackupSummary =
+        GarageBackupManager.importFromUri(
+            context = appContext,
+            uri = uri,
+            database = database,
+            preferencesManager = preferencesManager
+        )
+
+    override suspend fun loadMockData(): BackupSummary =
+        MockDataSeeder.seedMockData(
+            database = database,
+            preferencesManager = preferencesManager
+        )
+
+    override suspend fun resetDatabase() =
+        GarageBackupManager.clearAllData(
+            database = database,
+            preferencesManager = preferencesManager
+        )
 }

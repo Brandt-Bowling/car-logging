@@ -87,6 +87,11 @@ android {
         unitTests.isReturnDefaultValues = true
     }
 
+    lint {
+        abortOnError = true
+        lintConfig = file("lint.xml")
+    }
+
     packaging {
         resources {
             excludes += listOf(
@@ -143,9 +148,6 @@ dependencies {
     implementation(libs.google.api.services.drive)
     implementation(libs.google.auth.library.oauth2.http)
 
-    // Gemini AI
-    implementation(libs.google.generativeai)
-
     // Coil for Compose
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
@@ -168,4 +170,7 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+
+    // Compose Lint
+    lintChecks(libs.compose.lint.checks)
 }

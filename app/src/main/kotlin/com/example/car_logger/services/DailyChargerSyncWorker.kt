@@ -5,8 +5,7 @@ import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.ListenableWorker.Result
 import androidx.work.WorkerParameters
-import com.example.car_logger.data.local.AppDatabase
-import com.example.car_logger.data.local.PreferencesManager
+import com.example.car_logger.di.AppContainer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -39,12 +38,10 @@ class DailyChargerSyncWorker(
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val prefs = PreferencesManager(applicationContext)
-        val database = AppDatabase.getInstance(applicationContext)
-        val carDao = database.carDao()
-        val odometerLogDao = database.odometerLogDao()
-        val chargingSessionDao = database.chargingSessionDao()
-        val syncService = OdometerSyncService(prefs, carDao, odometerLogDao, chargingSessionDao)
+        val container = AppContainer.from(applicationContext)
+        val prefs = container.preferencesManager
+        val carDao = container.carDao
+        val syncService = container.odometerSyncService
 
         executeSyncLogic(
             isChargerSyncEnabled = prefs.getChargerSyncEnabled()
