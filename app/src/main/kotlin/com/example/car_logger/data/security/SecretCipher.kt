@@ -3,7 +3,6 @@ package com.example.car_logger.data.security
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.security.GeneralSecurityException
-import java.security.InvalidKeyException
 import java.security.KeyStore
 import java.util.Base64
 import javax.crypto.Cipher
@@ -67,7 +66,7 @@ class AesGcmSecretCipher(
     override fun encrypt(plaintext: String, associatedData: String): String {
         return try {
             encryptWithKey(keyProvider.getOrCreateKey(), plaintext, associatedData)
-        } catch (_: InvalidKeyException) {
+        } catch (_: GeneralSecurityException) {
             encryptWithKey(keyProvider.resetKey(), plaintext, associatedData)
         }
     }
@@ -148,11 +147,12 @@ class AndroidKeystoreSecretKeyProvider(
     @Synchronized
     override fun getOrCreateKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        val existing = keyStore.getKey(keyAlias, null) as? SecretKey
-        if (existing != null) {
-            return existing
+        val existing = try {
+            keyStore.getKey(keyAlias, null) as? SecretKey
+        } catch (_: GeneralSecurityException) {
+            return resetKey()
         }
-        return generateKey()
+        return existing ?: generateKey()
     }
 
     @Synchronized

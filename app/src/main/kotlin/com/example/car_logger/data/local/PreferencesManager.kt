@@ -146,11 +146,18 @@ class PreferencesManager internal constructor(
         KEY_AUTO_DEV_API_KEY
     )
 
-    private fun decodeSecret(raw: String?, key: Preferences.Key<String>): String? {
+    private fun decodeSecret(
+        raw: String?,
+        key: Preferences.Key<String>,
+        onLegacyPlaintext: (String) -> Unit = {}
+    ): String? {
         if (raw.isNullOrBlank()) return null
         return when (val result = secretCipher.decrypt(raw, associatedData = key.name)) {
             is DecryptResult.Success -> result.plaintext.takeIf { it.isNotBlank() }
-            DecryptResult.LegacyPlaintext -> raw.trim().takeIf { it.isNotEmpty() }
+            DecryptResult.LegacyPlaintext -> {
+                onLegacyPlaintext(raw)
+                raw.trim().takeIf { it.isNotEmpty() }
+            }
             is DecryptResult.Corrupted -> {
                 Log.w(TAG, "Failed to decrypt ${key.name}: ${result.reason}")
                 null
@@ -166,39 +173,35 @@ class PreferencesManager internal constructor(
         }
     }
 
+    private fun computeLegacyTransition(raw: String, key: Preferences.Key<String>): String? {
+        val trimmed = raw.trim()
+        return if (trimmed.isEmpty()) null else secretCipher.encrypt(trimmed, associatedData = key.name)
+    }
+
+    private fun MutablePreferences.applyLegacyUpgrade(
+        key: Preferences.Key<String>,
+        expectedRaw: String,
+        encryptedValue: String?
+    ) {
+        if (this[key] == expectedRaw) {
+            if (encryptedValue == null) remove(key) else this[key] = encryptedValue
+        }
+    }
+
     private suspend fun readSecretWithMigration(key: Preferences.Key<String>): String? {
         val raw = dataStore.data.first()[key] ?: return null
-        if (raw.isBlank()) return null
-        return when (val result = secretCipher.decrypt(raw, associatedData = key.name)) {
-            is DecryptResult.Success -> result.plaintext.takeIf { it.isNotBlank() }
-            DecryptResult.LegacyPlaintext -> {
-                val trimmed = raw.trim()
-                if (trimmed.isEmpty()) {
-                    try {
-                        dataStore.edit { prefs ->
-                            if (prefs[key] == raw) prefs.remove(key)
-                        }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Failed to clear blank ${key.name}: ${e.message}")
-                    }
-                    null
-                } else {
-                    try {
-                        val encrypted = secretCipher.encrypt(trimmed, associatedData = key.name)
-                        dataStore.edit { prefs ->
-                            if (prefs[key] == raw) prefs[key] = encrypted
-                        }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Failed to migrate ${key.name}: ${e.message}")
-                    }
-                    trimmed
-                }
-            }
-            is DecryptResult.Corrupted -> {
-                Log.w(TAG, "Failed to decrypt ${key.name}: ${result.reason}")
-                null
+        var legacyRawToMigrate: String? = null
+        val plaintext = decodeSecret(raw, key) { legacyRawToMigrate = it }
+        val legacyRaw = legacyRawToMigrate
+        if (legacyRaw != null) {
+            try {
+                val encrypted = computeLegacyTransition(legacyRaw, key)
+                dataStore.edit { prefs -> prefs.applyLegacyUpgrade(key, legacyRaw, encrypted) }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to migrate ${key.name}: ${e.message}")
             }
         }
+        return plaintext
     }
 
     suspend fun migrateLegacySecrets() {
@@ -207,22 +210,13 @@ class PreferencesManager internal constructor(
         for (key in secretPreferenceKeys) {
             val raw = snapshot[key] ?: continue
             if (!secretCipher.isEncrypted(raw)) {
-                val trimmed = raw.trim()
-                val encrypted = if (trimmed.isEmpty()) {
-                    null
-                } else {
-                    secretCipher.encrypt(trimmed, associatedData = key.name)
-                }
-                upgrades[key] = raw to encrypted
+                upgrades[key] = raw to computeLegacyTransition(raw, key)
             }
         }
         if (upgrades.isEmpty()) return
         dataStore.edit { prefs ->
             for ((key, transition) in upgrades) {
-                val (expectedRaw, encrypted) = transition
-                if (prefs[key] == expectedRaw) {
-                    if (encrypted == null) prefs.remove(key) else prefs[key] = encrypted
-                }
+                prefs.applyLegacyUpgrade(key, transition.first, transition.second)
             }
         }
     }
