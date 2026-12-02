@@ -51,6 +51,8 @@ class PreferencesManager internal constructor(
         val KEY_GARAGE_NAME = stringPreferencesKey("garage_name")
         val KEY_SYNC_FOLDER_ID = stringPreferencesKey("sync_folder_id")
         val KEY_SYNC_FOLDER_NAME = stringPreferencesKey("sync_folder_name")
+        val KEY_DRIVE_ACCOUNT_EMAIL = stringPreferencesKey("drive_account_email")
+        val KEY_DRIVE_ACCOUNT_NAME = stringPreferencesKey("drive_account_name")
         val KEY_GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
         val KEY_AUTO_DEV_API_KEY = stringPreferencesKey("auto_dev_api_key")
         val KEY_IMPORTED_FILE_IDS = stringSetPreferencesKey("imported_file_ids")
@@ -357,6 +359,10 @@ class PreferencesManager internal constructor(
         prefs[KEY_SYNC_FOLDER_NAME]
     }
 
+    val driveAccountEmailFlow: Flow<String?> = dataStore.data.map { prefs ->
+        prefs[KEY_DRIVE_ACCOUNT_EMAIL]
+    }
+
     val geminiApiKeyFlow: Flow<String?> = dataStore.data.map { prefs ->
         decodeSecret(prefs[KEY_GEMINI_API_KEY], KEY_GEMINI_API_KEY)
     }
@@ -384,6 +390,33 @@ class PreferencesManager internal constructor(
     suspend fun getGarageName(): String = garageNameFlow.first()
     suspend fun getSyncFolderId(): String? = syncFolderIdFlow.first()
     suspend fun getSyncFolderName(): String? = syncFolderNameFlow.first()
+    suspend fun getDriveAccountEmail(): String? = driveAccountEmailFlow.first()
+    suspend fun getDriveAccountName(): String? = dataStore.data.map { it[KEY_DRIVE_ACCOUNT_NAME] }.first()
+
+    suspend fun setDriveAccount(email: String?, displayName: String?) {
+        dataStore.edit { prefs ->
+            val trimmedEmail = email?.trim().orEmpty()
+            if (trimmedEmail.isEmpty()) {
+                prefs.remove(KEY_DRIVE_ACCOUNT_EMAIL)
+                prefs.remove(KEY_DRIVE_ACCOUNT_NAME)
+            } else {
+                prefs[KEY_DRIVE_ACCOUNT_EMAIL] = trimmedEmail
+                val trimmedName = displayName?.trim().orEmpty()
+                if (trimmedName.isEmpty()) {
+                    prefs.remove(KEY_DRIVE_ACCOUNT_NAME)
+                } else {
+                    prefs[KEY_DRIVE_ACCOUNT_NAME] = trimmedName
+                }
+            }
+        }
+    }
+
+    suspend fun clearDriveAccount() {
+        dataStore.edit { prefs ->
+            prefs.remove(KEY_DRIVE_ACCOUNT_EMAIL)
+            prefs.remove(KEY_DRIVE_ACCOUNT_NAME)
+        }
+    }
     suspend fun getGeminiApiKey(): String? = readSecretWithMigration(KEY_GEMINI_API_KEY)
     suspend fun getAutoDevApiKey(): String? = readSecretWithMigration(KEY_AUTO_DEV_API_KEY)
     suspend fun getImportedFileIds(): Set<String> = importedFileIdsFlow.first()

@@ -57,6 +57,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.Glovebox
+import com.example.car_logger.services.DriveAccount
+import com.example.car_logger.services.DriveAuthState
 import com.example.car_logger.services.GoogleDriveService
 import com.example.car_logger.ui.theme.expressiveBounceClick
 import com.example.car_logger.services.OdometerSyncService
@@ -77,6 +79,7 @@ fun GloveboxTab(
 ) {
     val context = LocalContext.current
     val currentUser by googleDriveService.currentUser.collectAsState()
+    val driveAuthState by googleDriveService.authState.collectAsState()
     var showEditOdometerDialog by remember { mutableStateOf(false) }
 
     // File pickers
@@ -180,6 +183,8 @@ fun GloveboxTab(
 
         // Google Drive Sync Card (Per-Car)
         item {
+            val isDriveConnected = driveAuthState is DriveAuthState.Connected || currentUser != null
+            val accountLabel = formatGloveboxDriveAccountLabel(driveAuthState, currentUser)
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -191,9 +196,9 @@ fun GloveboxTab(
                 Column(modifier = Modifier.padding(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = if (currentUser != null) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
+                            imageVector = if (isDriveConnected) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
                             contentDescription = null,
-                            tint = if (currentUser != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                            tint = if (isDriveConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text("Google Drive sync", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -201,7 +206,15 @@ fun GloveboxTab(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    if (currentUser != null) {
+                    if (isDriveConnected) {
+                        if (accountLabel != null) {
+                            Text(
+                                text = accountLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                        }
                         val folderLabel = car.driveFolderName ?: "No folder selected"
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -362,4 +375,16 @@ fun DocumentCard(
             }
         }
     }
+}
+
+internal fun formatGloveboxDriveAccountLabel(
+    authState: DriveAuthState,
+    currentUser: DriveAccount?
+): String? = when (authState) {
+    is DriveAuthState.Connected -> "Connected as ${authState.account.email}"
+    is DriveAuthState.ReauthorizationRequired -> {
+        val email = authState.account?.email ?: currentUser?.email
+        if (!email.isNullOrBlank()) "Reconnect required ($email)" else "Reconnect required"
+    }
+    DriveAuthState.Disconnected -> currentUser?.email?.let { "Connected as $it" }
 }

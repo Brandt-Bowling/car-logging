@@ -6,6 +6,7 @@ import android.net.Uri
 import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -104,13 +105,15 @@ import com.example.car_logger.data.local.WakeProtectionPolicy
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.ChargerSyncScheduler
 import com.example.car_logger.services.DailyPollScheduler
+import com.example.car_logger.services.DriveAccount
+import com.example.car_logger.services.DriveAuthState
+import com.example.car_logger.services.DriveAuthorizationRequestResult
 import com.example.car_logger.services.GoogleDriveService
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.WallConnectorType
 import com.example.car_logger.services.WorkChargingSyncResult
 import com.example.car_logger.services.WorkChargingSyncScheduler
 import com.example.car_logger.services.WorkLocationCaptureResult
-import com.google.android.gms.auth.api.signin.GoogleSignIn
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -132,6 +135,7 @@ fun SettingsTab(
     val geminiKey by preferencesManager.geminiApiKeyFlow.collectAsState(initial = null)
     val autoDevKey by preferencesManager.autoDevApiKeyFlow.collectAsState(initial = null)
     val currentUser by googleDriveService.currentUser.collectAsState()
+    val driveAuthState by googleDriveService.authState.collectAsState()
 
     val wakePolicy by preferencesManager.wakePolicyFlow.collectAsState(initial = WakeProtectionPolicy.AWAKE_ONLY)
     val cooldownHours by preferencesManager.syncCooldownHoursFlow.collectAsState(initial = PreferencesManager.DEFAULT_COOLDOWN_HOURS)
@@ -258,13 +262,17 @@ fun SettingsTab(
     }
 
     val signInLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
+        contract = ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
-        val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
-        try {
-            val account = task.result
-            googleDriveService.handleSignInResult(account)
-        } catch (_: Exception) {}
+        coroutineScope.launch {
+            val authResult = googleDriveService.handleAuthorizationActivityResult(
+                resultCode = result.resultCode,
+                data = result.data
+            )
+            if (authResult is DriveAuthorizationRequestResult.Failed) {
+                Toast.makeText(context, authResult.message, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     // Rename Garage Dialog
@@ -978,13 +986,13 @@ fun SettingsTab(
             SettingsSectionHeader(title = "Backup")
             Spacer(modifier = Modifier.height(6.dp))
             SettingsGroupCard {
-                val isConnected = currentUser != null
+                val isConnected = driveAuthState is DriveAuthState.Connected || currentUser != null
                 SettingsRowItem(
                     icon = if (isConnected) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
                     iconContainerColor = if (isConnected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                     iconTint = if (isConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                     title = "Google Drive sync",
-                    subtitle = if (isConnected) currentUser?.email.orEmpty() else "Back up and import service receipts",
+                    subtitle = formatGoogleDriveSettingsSubtitle(driveAuthState, currentUser),
                     trailing = {
                         if (isConnected) {
                             OutlinedButton(
@@ -999,7 +1007,19 @@ fun SettingsTab(
                         } else {
                             Button(
                                 onClick = {
-                                    signInLauncher.launch(googleDriveService.getSignInIntent())
+                                    coroutineScope.launch {
+                                        when (val authResult = googleDriveService.requestAuthorization()) {
+                                            is DriveAuthorizationRequestResult.ResolutionRequired -> {
+                                                signInLauncher.launch(
+                                                    IntentSenderRequest.Builder(authResult.intentSender).build()
+                                                )
+                                            }
+                                            is DriveAuthorizationRequestResult.Failed -> {
+                                                Toast.makeText(context, authResult.message, Toast.LENGTH_LONG).show()
+                                            }
+                                            else -> Unit
+                                        }
+                                    }
                                 }
                             ) {
                                 Text("Sign in")
@@ -2727,5 +2747,23 @@ internal fun formatSmartcarDcSubtitle(
                 "Tap Check / Sync to probe vehicle DC charging support"
             }
         }
+    }
+}
+
+internal fun formatGoogleDriveSettingsSubtitle(
+    authState: DriveAuthState,
+    currentUser: DriveAccount?
+): String = when (authState) {
+    is DriveAuthState.Connected -> authState.account.email
+    is DriveAuthState.ReauthorizationRequired -> {
+        val email = authState.account?.email ?: currentUser?.email
+        if (!email.isNullOrBlank()) {
+            "$email • Reconnect required"
+        } else {
+            authState.message
+        }
+    }
+    DriveAuthState.Disconnected -> {
+        currentUser?.email ?: "Back up and import service receipts"
     }
 }

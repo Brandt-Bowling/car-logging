@@ -62,7 +62,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     val utilityBillDao = database.utilityBillDao()
     val chargingSessionDao = database.chargingSessionDao()
     val preferencesManager = PreferencesManager(application)
-    val googleDriveService = GoogleDriveService(application)
+    val googleDriveService = GoogleDriveService(application, preferencesManager)
     val odometerSyncService = OdometerSyncService(preferencesManager, carDao, odometerLogDao, chargingSessionDao)
     val vehicleImageRepository = VehicleImageRepository(application, carDao)
     val geminiAiService = GeminiAiService(preferencesManager)
