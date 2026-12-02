@@ -1,7 +1,9 @@
 package com.example.car_logger.data.local
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
@@ -12,6 +14,10 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.car_logger.data.security.AesGcmSecretCipher
+import com.example.car_logger.data.security.AndroidKeystoreSecretKeyProvider
+import com.example.car_logger.data.security.DecryptResult
+import com.example.car_logger.data.security.SecretCipher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -29,11 +35,19 @@ enum class WakeProtectionPolicy(val key: String, val label: String) {
 
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "car_logger_preferences")
 
-class PreferencesManager internal constructor(private val dataStore: DataStore<Preferences>) {
+class PreferencesManager internal constructor(
+    private val dataStore: DataStore<Preferences>,
+    private val secretCipher: SecretCipher = AesGcmSecretCipher.createInMemory()
+) {
 
-    constructor(context: Context) : this(context.dataStore)
+    constructor(context: Context) : this(context.dataStore, defaultAndroidSecretCipher)
 
     companion object {
+        private const val TAG = "PreferencesManager"
+
+        private val defaultAndroidSecretCipher: SecretCipher by lazy {
+            AesGcmSecretCipher(AndroidKeystoreSecretKeyProvider())
+        }
         val KEY_GARAGE_NAME = stringPreferencesKey("garage_name")
         val KEY_SYNC_FOLDER_ID = stringPreferencesKey("sync_folder_id")
         val KEY_SYNC_FOLDER_NAME = stringPreferencesKey("sync_folder_name")
@@ -127,6 +141,92 @@ class PreferencesManager internal constructor(private val dataStore: DataStore<P
         const val SMARTCAR_CAPABILITY_UNSUPPORTED = "UNSUPPORTED"
     }
 
+    private val secretPreferenceKeys = listOf(
+        KEY_GEMINI_API_KEY,
+        KEY_AUTO_DEV_API_KEY
+    )
+
+    private fun decodeSecret(raw: String?, key: Preferences.Key<String>): String? {
+        if (raw.isNullOrBlank()) return null
+        return when (val result = secretCipher.decrypt(raw, associatedData = key.name)) {
+            is DecryptResult.Success -> result.plaintext.takeIf { it.isNotBlank() }
+            DecryptResult.LegacyPlaintext -> raw.trim().takeIf { it.isNotEmpty() }
+            is DecryptResult.Corrupted -> {
+                Log.w(TAG, "Failed to decrypt ${key.name}: ${result.reason}")
+                null
+            }
+        }
+    }
+
+    private fun MutablePreferences.setEncryptedSecret(key: Preferences.Key<String>, value: String?) {
+        if (value.isNullOrBlank()) {
+            remove(key)
+        } else {
+            this[key] = secretCipher.encrypt(value.trim(), associatedData = key.name)
+        }
+    }
+
+    private suspend fun readSecretWithMigration(key: Preferences.Key<String>): String? {
+        val raw = dataStore.data.first()[key] ?: return null
+        if (raw.isBlank()) return null
+        return when (val result = secretCipher.decrypt(raw, associatedData = key.name)) {
+            is DecryptResult.Success -> result.plaintext.takeIf { it.isNotBlank() }
+            DecryptResult.LegacyPlaintext -> {
+                val trimmed = raw.trim()
+                if (trimmed.isEmpty()) {
+                    try {
+                        dataStore.edit { prefs ->
+                            if (prefs[key] == raw) prefs.remove(key)
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Failed to clear blank ${key.name}: ${e.message}")
+                    }
+                    null
+                } else {
+                    try {
+                        val encrypted = secretCipher.encrypt(trimmed, associatedData = key.name)
+                        dataStore.edit { prefs ->
+                            if (prefs[key] == raw) prefs[key] = encrypted
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Failed to migrate ${key.name}: ${e.message}")
+                    }
+                    trimmed
+                }
+            }
+            is DecryptResult.Corrupted -> {
+                Log.w(TAG, "Failed to decrypt ${key.name}: ${result.reason}")
+                null
+            }
+        }
+    }
+
+    suspend fun migrateLegacySecrets() {
+        val snapshot = dataStore.data.first()
+        val upgrades = mutableMapOf<Preferences.Key<String>, Pair<String, String?>>()
+        for (key in secretPreferenceKeys) {
+            val raw = snapshot[key] ?: continue
+            if (!secretCipher.isEncrypted(raw)) {
+                val trimmed = raw.trim()
+                val encrypted = if (trimmed.isEmpty()) {
+                    null
+                } else {
+                    secretCipher.encrypt(trimmed, associatedData = key.name)
+                }
+                upgrades[key] = raw to encrypted
+            }
+        }
+        if (upgrades.isEmpty()) return
+        dataStore.edit { prefs ->
+            for ((key, transition) in upgrades) {
+                val (expectedRaw, encrypted) = transition
+                if (prefs[key] == expectedRaw) {
+                    if (encrypted == null) prefs.remove(key) else prefs[key] = encrypted
+                }
+            }
+        }
+    }
+
     val gasPriceFlow: Flow<Float> = dataStore.data.map { prefs ->
         prefs[KEY_GAS_PRICE] ?: DEFAULT_GAS_PRICE
     }
@@ -156,11 +256,11 @@ class PreferencesManager internal constructor(private val dataStore: DataStore<P
     }
 
     val geminiApiKeyFlow: Flow<String?> = dataStore.data.map { prefs ->
-        prefs[KEY_GEMINI_API_KEY]
+        decodeSecret(prefs[KEY_GEMINI_API_KEY], KEY_GEMINI_API_KEY)
     }
 
     val autoDevApiKeyFlow: Flow<String?> = dataStore.data.map { prefs ->
-        prefs[KEY_AUTO_DEV_API_KEY]
+        decodeSecret(prefs[KEY_AUTO_DEV_API_KEY], KEY_AUTO_DEV_API_KEY)
     }
 
     val importedFileIdsFlow: Flow<Set<String>> = dataStore.data.map { prefs ->
@@ -182,8 +282,8 @@ class PreferencesManager internal constructor(private val dataStore: DataStore<P
     suspend fun getGarageName(): String = garageNameFlow.first()
     suspend fun getSyncFolderId(): String? = syncFolderIdFlow.first()
     suspend fun getSyncFolderName(): String? = syncFolderNameFlow.first()
-    suspend fun getGeminiApiKey(): String? = geminiApiKeyFlow.first()
-    suspend fun getAutoDevApiKey(): String? = autoDevApiKeyFlow.first()
+    suspend fun getGeminiApiKey(): String? = readSecretWithMigration(KEY_GEMINI_API_KEY)
+    suspend fun getAutoDevApiKey(): String? = readSecretWithMigration(KEY_AUTO_DEV_API_KEY)
     suspend fun getImportedFileIds(): Set<String> = importedFileIdsFlow.first()
     suspend fun isMigrationComplete(): Boolean = isMigrationCompleteFlow.first()
     suspend fun isMigrationV2Complete(): Boolean = isMigrationV2CompleteFlow.first()
@@ -214,21 +314,13 @@ class PreferencesManager internal constructor(private val dataStore: DataStore<P
 
     suspend fun setGeminiApiKey(key: String?) {
         dataStore.edit { prefs ->
-            if (key.isNullOrBlank()) {
-                prefs.remove(KEY_GEMINI_API_KEY)
-            } else {
-                prefs[KEY_GEMINI_API_KEY] = key.trim()
-            }
+            prefs.setEncryptedSecret(KEY_GEMINI_API_KEY, key)
         }
     }
 
     suspend fun setAutoDevApiKey(key: String?) {
         dataStore.edit { prefs ->
-            if (key.isNullOrBlank()) {
-                prefs.remove(KEY_AUTO_DEV_API_KEY)
-            } else {
-                prefs[KEY_AUTO_DEV_API_KEY] = key.trim()
-            }
+            prefs.setEncryptedSecret(KEY_AUTO_DEV_API_KEY, key)
         }
     }
 

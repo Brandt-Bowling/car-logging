@@ -39,6 +39,12 @@ class CarLoggerApplication : Application() {
             }
 
             try {
+                preferencesManager.migrateLegacySecrets()
+            } catch (e: Exception) {
+                Log.e("CarLoggerApplication", "Secret migration error: ${e.message}", e)
+            }
+
+            try {
                 if (preferencesManager.getDailyPollEnabled()) {
                     DailyPollScheduler.schedule(this@CarLoggerApplication)
                 }
