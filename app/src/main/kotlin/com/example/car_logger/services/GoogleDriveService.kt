@@ -40,10 +40,7 @@ class GoogleDriveService internal constructor(
     companion object {
         private const val TAG = "GoogleDriveService"
         private const val FALLBACK_ACCOUNT_EMAIL = "Connected Google account"
-        val SCOPES = listOf(
-            DriveScopes.DRIVE_READONLY,
-            "email"
-        )
+        val SCOPES = listOf(DriveScopes.DRIVE_READONLY)
     }
 
     private val _currentUser = MutableStateFlow<DriveAccount?>(null)
@@ -121,40 +118,34 @@ class GoogleDriveService internal constructor(
         preferencesManager?.clearDriveAccount()
     }
 
+    private suspend fun <T> runAuthenticatedCall(
+        operationName: String,
+        fallback: T,
+        block: suspend (String) -> T
+    ): T = withContext(Dispatchers.IO) {
+        val token = activeAccessToken ?: return@withContext fallback
+        try {
+            block(token)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "$operationName error: ${e.message}", e)
+            fallback
+        }
+    }
+
     suspend fun listFolders(parentId: String = "root", searchName: String? = null): List<DriveFileItem> =
-        withContext(Dispatchers.IO) {
-            val token = activeAccessToken ?: return@withContext emptyList()
-            try {
-                apiClient.listFolders(token, parentId = parentId, searchName = searchName)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "listFolders error: ${e.message}", e)
-                emptyList()
-            }
+        runAuthenticatedCall("listFolders", emptyList()) { token ->
+            apiClient.listFolders(token, parentId = parentId, searchName = searchName)
         }
 
-    suspend fun listFiles(folderId: String): List<DriveFileItem> = withContext(Dispatchers.IO) {
-        val token = activeAccessToken ?: return@withContext emptyList()
-        try {
+    suspend fun listFiles(folderId: String): List<DriveFileItem> =
+        runAuthenticatedCall("listFiles", emptyList()) { token ->
             apiClient.listFiles(token, folderId = folderId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "listFiles error: ${e.message}", e)
-            emptyList()
         }
-    }
 
-    suspend fun downloadFileBytes(fileId: String): ByteArray? = withContext(Dispatchers.IO) {
-        val token = activeAccessToken ?: return@withContext null
-        try {
+    suspend fun downloadFileBytes(fileId: String): ByteArray? =
+        runAuthenticatedCall("downloadFileBytes", null) { token ->
             apiClient.downloadFileBytes(token, fileId = fileId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "downloadFileBytes error: ${e.message}", e)
-            null
         }
-    }
 }

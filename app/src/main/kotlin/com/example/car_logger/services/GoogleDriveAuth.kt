@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Scope
@@ -47,10 +48,7 @@ sealed interface DriveAuthorizationRequestResult {
 }
 
 sealed interface PlatformDriveAuthResult {
-    data class Authorized(
-        val accessToken: String,
-        val grantedScopes: List<String> = emptyList()
-    ) : PlatformDriveAuthResult
+    data class Authorized(val accessToken: String) : PlatformDriveAuthResult
     data class NeedsResolution(val intentSender: IntentSender?) : PlatformDriveAuthResult
     data object Cancelled : PlatformDriveAuthResult
     data class Failed(val message: String, val cause: Throwable? = null) : PlatformDriveAuthResult
@@ -92,15 +90,7 @@ class PlayServicesDriveAuthorizationClient(
             if (result.hasResolution()) {
                 PlatformDriveAuthResult.NeedsResolution(result.pendingIntent?.intentSender)
             } else {
-                val token = result.accessToken
-                if (token.isNullOrBlank()) {
-                    PlatformDriveAuthResult.Failed("Google Drive authorization returned no access token")
-                } else {
-                    PlatformDriveAuthResult.Authorized(
-                        accessToken = token,
-                        grantedScopes = result.grantedScopes.orEmpty()
-                    )
-                }
+                toAuthorizedOrFailed(result)
             }
         } catch (e: CancellationException) {
             throw e
@@ -114,20 +104,20 @@ class PlayServicesDriveAuthorizationClient(
             return PlatformDriveAuthResult.Cancelled
         }
         return try {
-            val result = client.getAuthorizationResultFromIntent(data)
-            val token = result.accessToken
-            if (token.isNullOrBlank()) {
-                PlatformDriveAuthResult.Failed("Google Drive authorization returned no access token")
-            } else {
-                PlatformDriveAuthResult.Authorized(
-                    accessToken = token,
-                    grantedScopes = result.grantedScopes.orEmpty()
-                )
-            }
+            toAuthorizedOrFailed(client.getAuthorizationResultFromIntent(data))
         } catch (e: ApiException) {
             PlatformDriveAuthResult.Failed(e.message ?: "Google Drive authorization failed (${e.statusCode})", e)
         } catch (e: Exception) {
             PlatformDriveAuthResult.Failed(e.message ?: "Google Drive authorization failed", e)
+        }
+    }
+
+    private fun toAuthorizedOrFailed(result: AuthorizationResult): PlatformDriveAuthResult {
+        val token = result.accessToken
+        return if (token.isNullOrBlank()) {
+            PlatformDriveAuthResult.Failed("Google Drive authorization returned no access token")
+        } else {
+            PlatformDriveAuthResult.Authorized(accessToken = token)
         }
     }
 
@@ -155,66 +145,78 @@ class GoogleDriveApiClient : DriveApiClient {
             is HttpResponseException -> e.statusCode
             else -> null
         }
-        if (statusCode == 401 || statusCode == 403) {
+        val isAuth403 = statusCode == 403 && when (e) {
+            is GoogleJsonResponseException -> {
+                val reasons = e.details?.errors?.mapNotNull { it.reason }.orEmpty()
+                reasons.any {
+                    it.equals("insufficientPermissions", ignoreCase = true) ||
+                        it.equals("authError", ignoreCase = true)
+                }
+            }
+            else -> false
+        }
+        if (statusCode == 401 || isAuth403) {
             throw DriveUnauthorizedException("Google Drive authorization error ($statusCode)", e)
         }
     }
 
-    override suspend fun fetchUserProfile(accessToken: String): DriveAccount? = withContext(Dispatchers.IO) {
+    private suspend fun <T> runDriveCall(
+        accessToken: String,
+        fallback: T,
+        block: (Drive) -> T
+    ): T = withContext(Dispatchers.IO) {
         try {
-            val about = buildDrive(accessToken).about().get()
-                .setFields("user(emailAddress,displayName)")
-                .execute()
-            val email = about.user?.emailAddress?.trim()?.takeIf { it.isNotEmpty() } ?: return@withContext null
-            val displayName = about.user?.displayName?.trim()?.takeIf { it.isNotEmpty() }
-            DriveAccount(email = email, displayName = displayName)
+            block(buildDrive(accessToken))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             rethrowIfUnauthorized(e)
-            null
+            fallback
         }
     }
+
+    override suspend fun fetchUserProfile(accessToken: String): DriveAccount? =
+        runDriveCall(accessToken, fallback = null) { drive ->
+            val about = drive.about().get()
+                .setFields("user(emailAddress,displayName)")
+                .execute()
+            val email = about.user?.emailAddress?.trim()?.takeIf { it.isNotEmpty() } ?: return@runDriveCall null
+            val displayName = about.user?.displayName?.trim()?.takeIf { it.isNotEmpty() }
+            DriveAccount(email = email, displayName = displayName)
+        }
 
     override suspend fun listFolders(
         accessToken: String,
         parentId: String,
         searchName: String?
-    ): List<DriveFileItem> = withContext(Dispatchers.IO) {
-        try {
-            val query = if (!searchName.isNullOrBlank()) {
-                val escaped = searchName.replace("'", "\\'")
-                "mimeType = 'application/vnd.google-apps.folder' and name contains '$escaped' and trashed = false"
-            } else {
-                "mimeType = 'application/vnd.google-apps.folder' and '$parentId' in parents and trashed = false"
-            }
-            val result = buildDrive(accessToken).files().list()
-                .setQ(query)
-                .setSpaces("drive")
-                .setPageSize(100)
-                .setFields("files(id, name, mimeType)")
-                .execute()
-
-            result.files?.map { file ->
-                DriveFileItem(
-                    id = file.id,
-                    name = file.name,
-                    mimeType = file.mimeType,
-                    isFolder = true
-                )
-            } ?: emptyList()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            rethrowIfUnauthorized(e)
-            emptyList()
+    ): List<DriveFileItem> = runDriveCall(accessToken, fallback = emptyList()) { drive ->
+        val query = if (!searchName.isNullOrBlank()) {
+            val escaped = searchName.replace("'", "\\'")
+            "mimeType = 'application/vnd.google-apps.folder' and name contains '$escaped' and trashed = false"
+        } else {
+            "mimeType = 'application/vnd.google-apps.folder' and '$parentId' in parents and trashed = false"
         }
+        val result = drive.files().list()
+            .setQ(query)
+            .setSpaces("drive")
+            .setPageSize(100)
+            .setFields("files(id, name, mimeType)")
+            .execute()
+
+        result.files?.map { file ->
+            DriveFileItem(
+                id = file.id,
+                name = file.name,
+                mimeType = file.mimeType,
+                isFolder = true
+            )
+        } ?: emptyList()
     }
 
-    override suspend fun listFiles(accessToken: String, folderId: String): List<DriveFileItem> = withContext(Dispatchers.IO) {
-        try {
+    override suspend fun listFiles(accessToken: String, folderId: String): List<DriveFileItem> =
+        runDriveCall(accessToken, fallback = emptyList()) { drive ->
             val query = "'$folderId' in parents and mimeType != 'application/vnd.google-apps.folder' and trashed = false"
-            val result = buildDrive(accessToken).files().list()
+            val result = drive.files().list()
                 .setQ(query)
                 .setSpaces("drive")
                 .setPageSize(200)
@@ -232,24 +234,12 @@ class GoogleDriveApiClient : DriveApiClient {
                     isFolder = false
                 )
             } ?: emptyList()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            rethrowIfUnauthorized(e)
-            emptyList()
         }
-    }
 
-    override suspend fun downloadFileBytes(accessToken: String, fileId: String): ByteArray? = withContext(Dispatchers.IO) {
-        try {
+    override suspend fun downloadFileBytes(accessToken: String, fileId: String): ByteArray? =
+        runDriveCall(accessToken, fallback = null) { drive ->
             val outputStream = ByteArrayOutputStream()
-            buildDrive(accessToken).files().get(fileId).executeMediaAndDownloadTo(outputStream)
+            drive.files().get(fileId).executeMediaAndDownloadTo(outputStream)
             outputStream.toByteArray()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            rethrowIfUnauthorized(e)
-            null
         }
-    }
 }
