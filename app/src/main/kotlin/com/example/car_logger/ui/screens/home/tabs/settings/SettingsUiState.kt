@@ -1,5 +1,6 @@
 package com.example.car_logger.ui.screens.home.tabs.settings
 
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.WakeProtectionPolicy
@@ -112,6 +113,9 @@ sealed interface SettingsDialogState {
     data object WorkChargeWakeConfirm : SettingsDialogState
     data class ChargerSyncTimePicker(val hour: Int, val minute: Int) : SettingsDialogState
     data class WorkWindowTimePicker(val isStart: Boolean, val hour: Int, val minute: Int) : SettingsDialogState
+    data class ConfirmImportBackup(val uri: Uri) : SettingsDialogState
+    data object ConfirmLoadMockData : SettingsDialogState
+    data object ConfirmResetDatabase : SettingsDialogState
 }
 
 sealed interface SettingsUiEvent {
@@ -153,7 +157,9 @@ internal data class SettingsListCallbacks(
     val onOpenGeminiDialog: () -> Unit,
     val onOpenAutoDevDialog: () -> Unit,
     val onOpenSmartcarDialog: () -> Unit,
-    val onOpenTeslaDialog: () -> Unit
+    val onOpenTeslaDialog: () -> Unit,
+    val onOpenLoadMockData: () -> Unit = {},
+    val onOpenResetDatabase: () -> Unit = {}
 )
 
 internal fun SettingsViewModel.buildListCallbacks(
@@ -195,7 +201,9 @@ internal fun SettingsViewModel.buildListCallbacks(
     onOpenGeminiDialog = ::openGeminiKeyDialog,
     onOpenAutoDevDialog = ::openAutoDevKeyDialog,
     onOpenSmartcarDialog = ::openSmartcarDialog,
-    onOpenTeslaDialog = ::openTeslaDialog
+    onOpenTeslaDialog = ::openTeslaDialog,
+    onOpenLoadMockData = ::openLoadMockDataDialog,
+    onOpenResetDatabase = ::openResetDatabaseDialog
 )
 
 internal fun SettingsViewModel.buildDialogCallbacks(
@@ -222,5 +230,8 @@ internal fun SettingsViewModel.buildDialogCallbacks(
     onConfirmWakeWorkLocation = { captureWorkLocation(forceWake = true) },
     onConfirmWakeWorkCharge = { syncWorkCharging(forceWake = true) },
     onSaveChargerSyncTime = { h, m -> saveChargerSyncTime(h, m) },
-    onSaveWorkWindowTime = { isStart, h, m -> saveWorkChargingWindow(isStart, h, m) }
+    onSaveWorkWindowTime = { isStart, h, m -> saveWorkChargingWindow(isStart, h, m) },
+    onConfirmImportBackup = ::confirmImportBackup,
+    onConfirmLoadMockData = ::confirmLoadMockData,
+    onConfirmResetDatabase = ::confirmResetDatabase
 )

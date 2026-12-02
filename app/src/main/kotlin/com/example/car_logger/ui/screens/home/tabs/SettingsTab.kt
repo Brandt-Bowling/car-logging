@@ -22,9 +22,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.car_logger.BuildConfig
+import com.example.car_logger.data.backup.GarageBackupManager
 import com.example.car_logger.ui.screens.home.tabs.settings.AboutSettingsSection
 import com.example.car_logger.ui.screens.home.tabs.settings.ApiKeysSettingsSection
 import com.example.car_logger.ui.screens.home.tabs.settings.BackupSettingsSection
+import com.example.car_logger.ui.screens.home.tabs.settings.BetaToolsSettingsSection
 import com.example.car_logger.ui.screens.home.tabs.settings.GeneralSettingsSection
 import com.example.car_logger.ui.screens.home.tabs.settings.HomeChargingSettingsSection
 import com.example.car_logger.ui.screens.home.tabs.settings.PublicChargingSettingsSection
@@ -62,6 +65,22 @@ fun SettingsTab(
         } catch (_: Exception) {}
     }
 
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportBackup(uri)
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.requestImportBackup(uri)
+        }
+    }
+
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
@@ -87,7 +106,13 @@ fun SettingsTab(
             is24Hour = is24Hour,
             callbacks = viewModel.buildListCallbacks(
                 hasPublicLocationScope = uiState.publicCharging.hasTeslaLocationScope
-            )
+            ),
+            onExportBackupClick = {
+                exportBackupLauncher.launch(GarageBackupManager.defaultBackupFileName())
+            },
+            onImportBackupClick = {
+                importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            }
         )
         SettingsActiveDialogHost(
             dialog = uiState.dialog,
@@ -104,6 +129,8 @@ private fun SettingsContentList(
     uiState: SettingsUiState,
     is24Hour: Boolean,
     callbacks: SettingsListCallbacks,
+    onExportBackupClick: () -> Unit,
+    onImportBackupClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -117,7 +144,9 @@ private fun SettingsContentList(
                 isDriveConnected = uiState.generalBackup.isDriveConnected,
                 driveEmail = uiState.generalBackup.driveEmail,
                 onSignInClick = callbacks.onSignInDrive,
-                onDisconnectClick = callbacks.onDisconnectDrive
+                onDisconnectClick = callbacks.onDisconnectDrive,
+                onExportBackupClick = onExportBackupClick,
+                onImportBackupClick = onImportBackupClick
             )
         }
         item {
@@ -175,6 +204,14 @@ private fun SettingsContentList(
                 onOpenSmartcarDialog = callbacks.onOpenSmartcarDialog,
                 onOpenTeslaDialog = callbacks.onOpenTeslaDialog
             )
+        }
+        if (BuildConfig.DEBUG) {
+            item {
+                BetaToolsSettingsSection(
+                    onLoadMockDataClick = callbacks.onOpenLoadMockData,
+                    onResetDatabaseClick = callbacks.onOpenResetDatabase
+                )
+            }
         }
         item { AboutSettingsSection() }
         item { Spacer(modifier = Modifier.height(80.dp)) }

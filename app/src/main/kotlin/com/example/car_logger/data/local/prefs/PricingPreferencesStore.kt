@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import com.example.car_logger.data.local.PreferencesManager
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 internal class PricingPreferencesStore(private val dataStore: DataStore<Preferences>) {
@@ -24,6 +25,11 @@ internal class PricingPreferencesStore(private val dataStore: DataStore<Preferen
     val useCustomElectricityRateFlow: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[PreferencesManager.KEY_USE_CUSTOM_ELECTRICITY_RATE] ?: false
     }
+
+    suspend fun getGasPrice(): Float = gasPriceFlow.first()
+    suspend fun getBaselineMpg(): Float = baselineMpgFlow.first()
+    suspend fun getDefaultElectricityRate(): Float = defaultElectricityRateFlow.first()
+    suspend fun getUseCustomElectricityRate(): Boolean = useCustomElectricityRateFlow.first()
 
     suspend fun setGasPrice(price: Float) {
         dataStore.edit { prefs ->

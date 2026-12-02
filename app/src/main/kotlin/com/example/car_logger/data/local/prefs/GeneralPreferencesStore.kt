@@ -46,6 +46,10 @@ internal class GeneralPreferencesStore(private val dataStore: DataStore<Preferen
         prefs[PreferencesManager.KEY_MIGRATION_V3_COMPLETE] ?: false
     }
 
+    val isMockSeedInitializedFlow: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[PreferencesManager.KEY_MOCK_SEED_INITIALIZED] ?: false
+    }
+
     suspend fun getGarageName(): String = garageNameFlow.first()
     suspend fun getSyncFolderId(): String? = syncFolderIdFlow.first()
     suspend fun getSyncFolderName(): String? = syncFolderNameFlow.first()
@@ -55,6 +59,7 @@ internal class GeneralPreferencesStore(private val dataStore: DataStore<Preferen
     suspend fun isMigrationComplete(): Boolean = isMigrationCompleteFlow.first()
     suspend fun isMigrationV2Complete(): Boolean = isMigrationV2CompleteFlow.first()
     suspend fun isMigrationV3Complete(): Boolean = isMigrationV3CompleteFlow.first()
+    suspend fun isMockSeedInitialized(): Boolean = isMockSeedInitializedFlow.first()
 
     suspend fun setGarageName(name: String) {
         val trimmed = name.trim()
@@ -137,6 +142,12 @@ internal class GeneralPreferencesStore(private val dataStore: DataStore<Preferen
     suspend fun setMigrationV3Complete(complete: Boolean = true) {
         dataStore.edit { prefs ->
             prefs[PreferencesManager.KEY_MIGRATION_V3_COMPLETE] = complete
+        }
+    }
+
+    suspend fun setMockSeedInitialized(initialized: Boolean = true) {
+        dataStore.edit { prefs ->
+            prefs[PreferencesManager.KEY_MOCK_SEED_INITIALIZED] = initialized
         }
     }
 }

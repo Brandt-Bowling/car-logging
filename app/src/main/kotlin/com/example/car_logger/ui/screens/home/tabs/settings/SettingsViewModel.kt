@@ -1,8 +1,11 @@
 package com.example.car_logger.ui.screens.home.tabs.settings
 
 import android.content.Intent
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.car_logger.BuildConfig
+import com.example.car_logger.data.backup.GarageBackupController
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.WakeProtectionPolicy
 import com.example.car_logger.data.local.dao.CarDao
@@ -28,7 +31,8 @@ class SettingsViewModel(
     private val preferencesManager: PreferencesManager,
     private val googleDriveService: GoogleDriveService,
     private val odometerSyncService: OdometerSyncService,
-    private val syncSchedulerController: SyncSchedulerController
+    private val syncSchedulerController: SyncSchedulerController,
+    private val garageBackupController: GarageBackupController? = null
 ) : ViewModel() {
 
     private val _dialogState = MutableStateFlow<SettingsDialogState>(SettingsDialogState.None)
@@ -344,6 +348,73 @@ class SettingsViewModel(
 
     fun openExternalUrl(url: String) {
         _events.tryEmit(SettingsUiEvent.OpenExternalUrl(url))
+    }
+
+    fun exportBackup(uri: Uri) {
+        val controller = garageBackupController ?: return
+        viewModelScope.launch {
+            try {
+                val summary = controller.exportBackup(uri)
+                _events.emit(SettingsUiEvent.ShowToast("Exported backup (${summary.formatSummary()})"))
+            } catch (e: Exception) {
+                _events.emit(SettingsUiEvent.ShowToast(e.message ?: "Couldn't export backup"))
+            }
+        }
+    }
+
+    fun requestImportBackup(uri: Uri) {
+        _dialogState.value = SettingsDialogState.ConfirmImportBackup(uri)
+    }
+
+    fun confirmImportBackup(uri: Uri) {
+        val controller = garageBackupController ?: return
+        _dialogState.value = SettingsDialogState.None
+        viewModelScope.launch {
+            try {
+                val summary = controller.importBackup(uri)
+                _events.emit(SettingsUiEvent.ShowToast("Restored backup (${summary.formatSummary()})"))
+            } catch (e: Exception) {
+                _events.emit(SettingsUiEvent.ShowToast(e.message ?: "Couldn't import backup"))
+            }
+        }
+    }
+
+    fun openLoadMockDataDialog() {
+        if (!BuildConfig.DEBUG) return
+        _dialogState.value = SettingsDialogState.ConfirmLoadMockData
+    }
+
+    fun confirmLoadMockData() {
+        if (!BuildConfig.DEBUG) return
+        val controller = garageBackupController ?: return
+        _dialogState.value = SettingsDialogState.None
+        viewModelScope.launch {
+            try {
+                val summary = controller.loadMockData()
+                _events.emit(SettingsUiEvent.ShowToast("Loaded mock garage (${summary.formatSummary()})"))
+            } catch (e: Exception) {
+                _events.emit(SettingsUiEvent.ShowToast(e.message ?: "Couldn't load mock data"))
+            }
+        }
+    }
+
+    fun openResetDatabaseDialog() {
+        if (!BuildConfig.DEBUG) return
+        _dialogState.value = SettingsDialogState.ConfirmResetDatabase
+    }
+
+    fun confirmResetDatabase() {
+        if (!BuildConfig.DEBUG) return
+        val controller = garageBackupController ?: return
+        _dialogState.value = SettingsDialogState.None
+        viewModelScope.launch {
+            try {
+                controller.resetDatabase()
+                _events.emit(SettingsUiEvent.ShowToast("Cleared beta database"))
+            } catch (e: Exception) {
+                _events.emit(SettingsUiEvent.ShowToast(e.message ?: "Couldn't reset database"))
+            }
+        }
     }
 
     private suspend fun currentCars(): List<Car> =

@@ -1,5 +1,6 @@
 package com.example.car_logger.ui.screens.home.tabs.settings
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
@@ -27,7 +28,10 @@ internal data class SettingsDialogCallbacks(
     val onConfirmWakeWorkLocation: () -> Unit,
     val onConfirmWakeWorkCharge: () -> Unit,
     val onSaveChargerSyncTime: (Int, Int) -> Unit,
-    val onSaveWorkWindowTime: (Boolean, Int, Int) -> Unit
+    val onSaveWorkWindowTime: (Boolean, Int, Int) -> Unit,
+    val onConfirmImportBackup: (Uri) -> Unit = {},
+    val onConfirmLoadMockData: () -> Unit = {},
+    val onConfirmResetDatabase: () -> Unit = {}
 )
 
 @Composable
@@ -107,6 +111,18 @@ internal fun SettingsActiveDialogHost(
             is24Hour = is24Hour,
             onDismiss = callbacks.onDismiss,
             onConfirm = { h, m -> callbacks.onSaveWorkWindowTime(dialog.isStart, h, m) }
+        )
+        is SettingsDialogState.ConfirmImportBackup -> ConfirmBackupImportDialog(
+            onDismiss = callbacks.onDismiss,
+            onConfirm = { callbacks.onConfirmImportBackup(dialog.uri) }
+        )
+        SettingsDialogState.ConfirmLoadMockData -> ConfirmLoadMockDataDialog(
+            onDismiss = callbacks.onDismiss,
+            onConfirm = callbacks.onConfirmLoadMockData
+        )
+        SettingsDialogState.ConfirmResetDatabase -> ConfirmResetDatabaseDialog(
+            onDismiss = callbacks.onDismiss,
+            onConfirm = callbacks.onConfirmResetDatabase
         )
     }
 }
@@ -193,6 +209,68 @@ private fun WorkChargeWakeDialog(
         confirmButton = {
             TextButton(onClick = onConfirm) {
                 Text("Wake & sync", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun ConfirmBackupImportDialog(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Import backup?") },
+        text = {
+            Text(
+                "Importing a JSON backup replaces your current vehicles, service logs, tires, utility bills, and charging sessions on this app."
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text("Import") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun ConfirmLoadMockDataDialog(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Load mock garage?") },
+        text = {
+            Text(
+                "This replaces current beta data with sample vehicles, service logs, odometer history, utility bills, and charging sessions."
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text("Load mock data") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun ConfirmResetDatabaseDialog(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Reset beta database?") },
+        text = {
+            Text(
+                "This removes all vehicles, maintenance logs, odometer history, utility bills, and charging sessions from this beta app."
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("Reset", color = MaterialTheme.colorScheme.error)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }

@@ -7,10 +7,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,6 +61,8 @@ internal fun BackupSettingsSection(
     driveEmail: String,
     onSignInClick: () -> Unit,
     onDisconnectClick: () -> Unit,
+    onExportBackupClick: () -> Unit = {},
+    onImportBackupClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -78,6 +84,24 @@ internal fun BackupSettingsSection(
                         Button(onClick = onSignInClick) { Text("Sign in") }
                     }
                 }
+            )
+            SettingsItemDivider()
+            SettingsRowItem(
+                icon = Icons.Filled.Upload,
+                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                title = "Export backup",
+                subtitle = "Save vehicles, logs & charging data to JSON",
+                onClick = onExportBackupClick
+            )
+            SettingsItemDivider()
+            SettingsRowItem(
+                icon = Icons.Filled.Download,
+                iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                title = "Import backup",
+                subtitle = "Restore garage data from a JSON backup",
+                onClick = onImportBackupClick
             )
         }
     }
@@ -152,6 +176,39 @@ internal fun ApiKeysSettingsSection(
                         Icon(Icons.Filled.Key, contentDescription = "Configure Tesla credentials")
                     }
                 }
+            )
+        }
+    }
+}
+
+@Composable
+internal fun BetaToolsSettingsSection(
+    onLoadMockDataClick: () -> Unit,
+    onResetDatabaseClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        SettingsSectionHeader(title = "Beta tools")
+        SettingsGroupCard {
+            SettingsRowItem(
+                icon = Icons.Filled.Science,
+                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                iconTint = MaterialTheme.colorScheme.primary,
+                title = "Load mock garage",
+                subtitle = "Populate sample EVs, logs, bills & charging",
+                onClick = onLoadMockDataClick
+            )
+            SettingsItemDivider()
+            SettingsRowItem(
+                icon = Icons.Filled.DeleteOutline,
+                iconContainerColor = MaterialTheme.colorScheme.errorContainer,
+                iconTint = MaterialTheme.colorScheme.onErrorContainer,
+                title = "Reset database",
+                subtitle = "Clear all data in this beta app",
+                onClick = onResetDatabaseClick
             )
         }
     }

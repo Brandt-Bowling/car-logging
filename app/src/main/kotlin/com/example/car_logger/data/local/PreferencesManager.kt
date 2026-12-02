@@ -49,6 +49,7 @@ class PreferencesManager internal constructor(private val dataStore: DataStore<P
         val KEY_MIGRATION_V1_COMPLETE = booleanPreferencesKey("migration_from_flutter_v1_complete")
         val KEY_MIGRATION_V2_COMPLETE = booleanPreferencesKey("migration_from_flutter_v2_complete")
         val KEY_MIGRATION_V3_COMPLETE = booleanPreferencesKey("migration_from_flutter_v3_complete")
+        val KEY_MOCK_SEED_INITIALIZED = booleanPreferencesKey("beta_mock_seed_initialized")
 
         // Telemetry & Wake Protection
         val KEY_WAKE_POLICY = stringPreferencesKey("telemetry_wake_policy")
@@ -138,6 +139,10 @@ class PreferencesManager internal constructor(private val dataStore: DataStore<P
     val baselineMpgFlow: Flow<Float> get() = pricingStore.baselineMpgFlow
     val defaultElectricityRateFlow: Flow<Float> get() = pricingStore.defaultElectricityRateFlow
     val useCustomElectricityRateFlow: Flow<Boolean> get() = pricingStore.useCustomElectricityRateFlow
+    suspend fun getGasPrice(): Float = pricingStore.getGasPrice()
+    suspend fun getBaselineMpg(): Float = pricingStore.getBaselineMpg()
+    suspend fun getDefaultElectricityRate(): Float = pricingStore.getDefaultElectricityRate()
+    suspend fun getUseCustomElectricityRate(): Boolean = pricingStore.getUseCustomElectricityRate()
     suspend fun setGasPrice(price: Float) = pricingStore.setGasPrice(price)
     suspend fun setBaselineMpg(mpg: Float) = pricingStore.setBaselineMpg(mpg)
     suspend fun setDefaultElectricityRate(rate: Float) = pricingStore.setDefaultElectricityRate(rate)
@@ -163,6 +168,7 @@ class PreferencesManager internal constructor(private val dataStore: DataStore<P
     suspend fun isMigrationComplete(): Boolean = generalStore.isMigrationComplete()
     suspend fun isMigrationV2Complete(): Boolean = generalStore.isMigrationV2Complete()
     suspend fun isMigrationV3Complete(): Boolean = generalStore.isMigrationV3Complete()
+    suspend fun isMockSeedInitialized(): Boolean = generalStore.isMockSeedInitialized()
     suspend fun setGarageName(name: String) = generalStore.setGarageName(name)
     suspend fun setSyncFolder(folderId: String?, folderName: String?) = generalStore.setSyncFolder(folderId, folderName)
     suspend fun setGeminiApiKey(key: String?) = generalStore.setGeminiApiKey(key)
@@ -173,6 +179,7 @@ class PreferencesManager internal constructor(private val dataStore: DataStore<P
     suspend fun setMigrationComplete(complete: Boolean = true) = generalStore.setMigrationComplete(complete)
     suspend fun setMigrationV2Complete(complete: Boolean = true) = generalStore.setMigrationV2Complete(complete)
     suspend fun setMigrationV3Complete(complete: Boolean = true) = generalStore.setMigrationV3Complete(complete)
+    suspend fun setMockSeedInitialized(initialized: Boolean = true) = generalStore.setMockSeedInitialized(initialized)
 
     // Telemetry & OAuth
     val wakePolicyFlow: Flow<WakeProtectionPolicy> get() = telemetryStore.wakePolicyFlow

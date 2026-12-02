@@ -92,6 +92,7 @@ internal object TelemetryTestFixtures {
         override suspend fun updateDriveFolder(carId: String, folderId: String?, folderName: String?) {}
         override suspend fun deleteCar(car: CarEntity) { cars.remove(car.id) }
         override suspend fun deleteCarById(carId: String) { cars.remove(carId) }
+        override suspend fun deleteAllCars() { cars.clear() }
         override suspend fun getCarCount(): Int = cars.size
     }
 
@@ -115,6 +116,9 @@ internal object TelemetryTestFixtures {
         }
         override suspend fun deleteLogsForCar(carId: String) {
             logs.removeAll { it.carId == carId }
+        }
+        override suspend fun deleteAllLogs() {
+            logs.clear()
         }
         override suspend fun deleteNonTelemetryLogs() {
             logs.removeAll {
@@ -143,10 +147,16 @@ internal object TelemetryTestFixtures {
             sessions.removeAll { it.id == session.id }
             sessions.add(session)
         }
+        override suspend fun replaceSessions(sessions: List<ChargingSessionEntity>) {
+            sessions.forEach { insertSession(it) }
+        }
         override suspend fun deleteSessionById(id: String) { sessions.removeAll { it.id == id } }
         override suspend fun deleteSessionsByIds(ids: List<String>) { sessions.removeAll { it.id in ids } }
         override suspend fun deleteSessionsByBatchId(batchId: String) {
             sessions.removeAll { it.uploadBatchId == batchId }
+        }
+        override suspend fun deleteAllSessions() {
+            sessions.clear()
         }
     }
 }

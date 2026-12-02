@@ -399,6 +399,7 @@ class ViewModelUdfStateTest {
         override suspend fun updateDriveFolder(carId: String, folderId: String?, folderName: String?) = Unit
         override suspend fun deleteCar(car: CarEntity) = Unit
         override suspend fun deleteCarById(carId: String) = Unit
+        override suspend fun deleteAllCars() { carsFlow.value = emptyList() }
         override suspend fun getCarCount(): Int = carsFlow.value.size
     }
 
@@ -420,21 +421,28 @@ class ViewModelUdfStateTest {
             recordsFlow.value = recordsFlow.value.filterNot { it.id == id }
         }
         override suspend fun deleteRecordsForCar(carId: String) = Unit
+        override suspend fun deleteAllRecords() { recordsFlow.value = emptyList() }
     }
 
     private class NoOpTireDao : TireDao {
         override fun getActiveTireForCar(carId: String): Flow<TireEntity?> = flowOf(null)
         override fun getAllTiresForCar(carId: String): Flow<List<TireEntity>> = flowOf(emptyList())
         override fun getAllTires(): Flow<List<TireEntity>> = flowOf(emptyList())
+        override suspend fun getAllTiresList(): List<TireEntity> = emptyList()
         override suspend fun insertTire(tire: TireEntity) = Unit
+        override suspend fun insertTires(tires: List<TireEntity>) = Unit
         override suspend fun updateTire(tire: TireEntity) = Unit
         override suspend fun deleteTire(tire: TireEntity) = Unit
+        override suspend fun deleteAllTires() = Unit
     }
 
     private class NoOpGloveboxDao : GloveboxDao {
         override fun getGloveboxForCar(carId: String): Flow<GloveboxEntity?> = flowOf(null)
         override suspend fun getGloveboxDirect(carId: String): GloveboxEntity? = null
+        override suspend fun getAllGloveboxesList(): List<GloveboxEntity> = emptyList()
         override suspend fun upsertGlovebox(glovebox: GloveboxEntity) = Unit
+        override suspend fun upsertGloveboxes(gloveboxes: List<GloveboxEntity>) = Unit
+        override suspend fun deleteAllGloveboxes() = Unit
     }
 
     private class NoOpOdometerLogDao : OdometerLogDao {
@@ -448,6 +456,7 @@ class ViewModelUdfStateTest {
         override suspend fun insertLog(log: OdometerLogEntity) = Unit
         override suspend fun insertLogs(logs: List<OdometerLogEntity>) = Unit
         override suspend fun deleteLogsForCar(carId: String) = Unit
+        override suspend fun deleteAllLogs() = Unit
     }
 
     private class NoOpUtilityBillDao : UtilityBillDao {
@@ -455,7 +464,9 @@ class ViewModelUdfStateTest {
         override suspend fun getAllBillsList(): List<UtilityBillEntity> = emptyList()
         override suspend fun findByPeriod(startDateMs: Long, endDateMs: Long): UtilityBillEntity? = null
         override suspend fun insertBill(bill: UtilityBillEntity) = Unit
+        override suspend fun insertBills(bills: List<UtilityBillEntity>) = Unit
         override suspend fun deleteBillById(id: String) = Unit
+        override suspend fun deleteAllBills() = Unit
     }
 
     private class NoOpChargingSessionDao : ChargingSessionDao {
@@ -464,9 +475,11 @@ class ViewModelUdfStateTest {
         override suspend fun getAllFingerprints(): List<String> = emptyList()
         override suspend fun insertSessions(sessions: List<ChargingSessionEntity>) = Unit
         override suspend fun insertSession(session: ChargingSessionEntity) = Unit
+        override suspend fun replaceSessions(sessions: List<ChargingSessionEntity>) = Unit
         override suspend fun deleteSessionById(id: String) = Unit
         override suspend fun deleteSessionsByIds(ids: List<String>) = Unit
         override suspend fun deleteSessionsByBatchId(batchId: String) = Unit
+        override suspend fun deleteAllSessions() = Unit
     }
 
     private class NoOpUriContentReader : UriContentReader {

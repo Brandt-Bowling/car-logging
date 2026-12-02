@@ -436,8 +436,14 @@ class ElectricityImportControllerTest {
             bills.removeAll { it.id == bill.id }
             bills.add(bill)
         }
+        override suspend fun insertBills(bills: List<UtilityBillEntity>) {
+            bills.forEach { insertBill(it) }
+        }
         override suspend fun deleteBillById(id: String) {
             bills.removeAll { it.id == id }
+        }
+        override suspend fun deleteAllBills() {
+            bills.clear()
         }
     }
 }

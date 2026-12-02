@@ -2,6 +2,9 @@ package com.example.car_logger.di
 
 import android.content.Context
 import com.example.car_logger.CarLoggerApplication
+import com.example.car_logger.data.backup.AndroidGarageBackupController
+import com.example.car_logger.data.backup.BackupSummary
+import com.example.car_logger.data.backup.GarageBackupController
 import com.example.car_logger.data.local.AndroidUriContentReader
 import com.example.car_logger.data.local.AppDatabase
 import com.example.car_logger.data.local.PreferencesManager
@@ -38,7 +41,8 @@ class AppContainer private constructor(
     utilityBillDaoOverride: UtilityBillDao? = null,
     chargingSessionDaoOverride: ChargingSessionDao? = null,
     vehicleImageRepositoryOverride: VehicleImageRepository? = null,
-    driveReceiptSyncUseCaseOverride: DriveReceiptSyncUseCase? = null
+    driveReceiptSyncUseCaseOverride: DriveReceiptSyncUseCase? = null,
+    garageBackupControllerOverride: GarageBackupController? = null
 ) {
     constructor(context: Context) : this(context = context, preferencesManagerOverride = null)
 
@@ -138,6 +142,14 @@ class AppContainer private constructor(
         )
     }
 
+    val garageBackupController: GarageBackupController by lazy {
+        garageBackupControllerOverride ?: AndroidGarageBackupController(
+            context = requireAppContext(),
+            database = database,
+            preferencesManager = preferencesManager
+        )
+    }
+
     companion object {
         const val CONNECT_TIMEOUT_SECONDS = 20L
         const val READ_TIMEOUT_SECONDS = 60L
@@ -180,7 +192,8 @@ class AppContainer private constructor(
             uriContentReader: UriContentReader,
             syncSchedulerController: SyncSchedulerController,
             googleDriveService: GoogleDriveService,
-            vehicleImageRepository: VehicleImageRepository
+            vehicleImageRepository: VehicleImageRepository,
+            garageBackupController: GarageBackupController? = null
         ): AppContainer = AppContainer(
             context = null,
             preferencesManagerOverride = preferencesManager,
@@ -194,7 +207,16 @@ class AppContainer private constructor(
             odometerLogDaoOverride = odometerLogDao,
             utilityBillDaoOverride = utilityBillDao,
             chargingSessionDaoOverride = chargingSessionDao,
-            vehicleImageRepositoryOverride = vehicleImageRepository
+            vehicleImageRepositoryOverride = vehicleImageRepository,
+            garageBackupControllerOverride = garageBackupController ?: object : GarageBackupController {
+                override suspend fun exportBackup(uri: android.net.Uri): BackupSummary =
+                    BackupSummary(0, 0, 0, 0, 0, 0, 0)
+                override suspend fun importBackup(uri: android.net.Uri): BackupSummary =
+                    BackupSummary(0, 0, 0, 0, 0, 0, 0)
+                override suspend fun loadMockData(): BackupSummary =
+                    BackupSummary(0, 0, 0, 0, 0, 0, 0)
+                override suspend fun resetDatabase() = Unit
+            }
         )
     }
 }

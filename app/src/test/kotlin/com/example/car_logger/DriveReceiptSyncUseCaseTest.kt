@@ -304,5 +304,6 @@ class DriveReceiptSyncUseCaseTest {
         override suspend fun deleteRecord(record: MaintenanceRecordEntity) = Unit
         override suspend fun deleteRecordById(id: String) = Unit
         override suspend fun deleteRecordsForCar(carId: String) = Unit
+        override suspend fun deleteAllRecords() { inserted.clear() }
     }
 }
