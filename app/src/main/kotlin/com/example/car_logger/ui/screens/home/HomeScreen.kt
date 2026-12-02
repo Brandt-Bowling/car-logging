@@ -404,6 +404,7 @@ private fun buildInsightsActions(viewModel: HomeViewModel) = InsightsActions(
     onUndoAndRetagChargingUpload = { viewModel.undoLastChargingUpload(reopenForRetag = true) },
     onDeleteUtilityBill = viewModel::deleteUtilityBill,
     onDeleteChargingSession = viewModel::deleteChargingSession,
+    onReassignChargingSession = viewModel::reassignChargingSessionVenue,
     onUpdateChargingSessionCost = viewModel::updateChargingSessionDirectCost,
     onUpdateDefaultElectricityRate = viewModel::updateDefaultElectricityRate,
     onUseSavedBillRate = viewModel::useSavedBillRate,

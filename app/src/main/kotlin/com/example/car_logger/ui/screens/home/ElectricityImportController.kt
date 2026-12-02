@@ -8,6 +8,7 @@ import com.example.car_logger.data.local.dao.ChargingSessionDao
 import com.example.car_logger.data.local.dao.UtilityBillDao
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
+import com.example.car_logger.services.ChargingSessionReassigner
 import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.services.GeminiAiService
 import com.example.car_logger.services.ParsedChargerImportResult
@@ -267,6 +268,27 @@ internal class ElectricityImportController(
         scope.launch {
             withContext(Dispatchers.IO) { chargingSessionDao.deleteSessionById(sessionId) }
             emitToast("Deleted charging session")
+        }
+    }
+
+    fun reassignChargingSessionVenue(sessionId: String, targetVenue: ChargingVenue) {
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val all = chargingSessionDao.getAllSessionsList()
+                val existing = all.firstOrNull { it.id == sessionId } ?: return@withContext null
+                ChargingSessionReassigner.reassign(existing, targetVenue, all)?.also {
+                    chargingSessionDao.insertSession(it.updated)
+                }
+            } ?: return@launch
+            val duplicate = result.likelyDuplicate
+            emitToast(
+                if (duplicate == null) {
+                    "Moved session to ${targetVenue.shortLabel}"
+                } else {
+                    "Moved to ${targetVenue.shortLabel} · may duplicate a " +
+                        "${String.format(Locale.US, "%.1f", duplicate.kwh)} kWh session — delete one if so"
+                }
+            )
         }
     }
 

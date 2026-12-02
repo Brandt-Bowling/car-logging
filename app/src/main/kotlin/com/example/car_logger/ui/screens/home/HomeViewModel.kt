@@ -205,6 +205,8 @@ class HomeViewModel(
 
     fun deleteUtilityBill(billId: String) = electricityImportController.deleteUtilityBill(billId)
     fun deleteChargingSession(sessionId: String) = electricityImportController.deleteChargingSession(sessionId)
+    fun reassignChargingSessionVenue(sessionId: String, venue: ChargingVenue) =
+        electricityImportController.reassignChargingSessionVenue(sessionId, venue)
     fun updateDefaultElectricityRate(rate: Float) = electricityImportController.updateDefaultElectricityRate(rate)
     fun useSavedBillRate() = electricityImportController.useSavedBillRate()
     fun updateChargingSessionDirectCost(sessionId: String, newCost: Double) =

@@ -40,6 +40,7 @@ data class InsightsActions(
     val onUndoAndRetagChargingUpload: () -> Unit = {},
     val onDeleteUtilityBill: (String) -> Unit = {},
     val onDeleteChargingSession: (String) -> Unit = {},
+    val onReassignChargingSession: (String, ChargingVenue) -> Unit = { _, _ -> },
     val onUpdateChargingSessionCost: (String, Double) -> Unit = { _, _ -> },
     val onUpdateDefaultElectricityRate: (Float) -> Unit = {},
     val onUseSavedBillRate: () -> Unit = {},

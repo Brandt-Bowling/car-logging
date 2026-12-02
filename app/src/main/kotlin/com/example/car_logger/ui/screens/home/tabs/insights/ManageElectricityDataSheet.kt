@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.ElectricBolt
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.car_logger.data.insights.ChargingVenue
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.model.Car
@@ -76,6 +78,7 @@ fun ManageElectricityDataSheet(
     onUpdateDefaultRate: (Float) -> Unit,
     onDeleteBill: (String) -> Unit,
     onDeleteSession: (String) -> Unit,
+    onReassignSession: (String, ChargingVenue) -> Unit = { _, _ -> },
     onUndoLastChargerUpload: () -> Unit = {},
     onUndoAndRetagLastChargerUpload: () -> Unit = {},
     onOpenAddBill: () -> Unit,
@@ -108,6 +111,18 @@ fun ManageElectricityDataSheet(
     }
     val lastUploadBatch = remember(chargingSessions) {
         ElectricityImportParser.resolveLastUploadBatch(chargingSessions)
+    }
+
+    var sessionPendingReassign by remember { mutableStateOf<ChargingSessionEntity?>(null) }
+    sessionPendingReassign?.let { target ->
+        ReassignChargingVenueDialog(
+            session = target,
+            onReassign = { newVenue ->
+                onReassignSession(target.id, newVenue)
+                sessionPendingReassign = null
+            },
+            onDismiss = { sessionPendingReassign = null }
+        )
     }
 
     ModalBottomSheet(
@@ -481,6 +496,13 @@ fun ManageElectricityDataSheet(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    IconButton(onClick = { sessionPendingReassign = session }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SwapHoriz,
+                                            contentDescription = "Move to another charging category",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                     IconButton(onClick = { onDeleteSession(session.id) }) {
