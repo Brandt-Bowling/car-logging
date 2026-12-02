@@ -5,6 +5,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
+import android.util.Log
+import com.google.android.gms.auth.GoogleAuthUtil
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
@@ -23,7 +25,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import okhttp3.FormBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.TimeUnit
 
 data class DriveAccount(
     val email: String,
@@ -70,6 +76,46 @@ interface DriveApiClient {
     suspend fun listFolders(accessToken: String, parentId: String = "root", searchName: String? = null): List<DriveFileItem>
     suspend fun listFiles(accessToken: String, folderId: String): List<DriveFileItem>
     suspend fun downloadFileBytes(accessToken: String, fileId: String): ByteArray?
+}
+
+interface DriveTokenRevoker {
+    suspend fun revoke(accessToken: String): Boolean
+}
+
+internal object NoOpDriveTokenRevoker : DriveTokenRevoker {
+    override suspend fun revoke(accessToken: String): Boolean = true
+}
+
+class GoogleOAuthTokenRevoker(
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .build()
+) : DriveTokenRevoker {
+
+    override suspend fun revoke(accessToken: String): Boolean = withContext(Dispatchers.IO) {
+        if (accessToken.isBlank()) return@withContext false
+        val body = FormBody.Builder()
+            .add("token", accessToken)
+            .build()
+        val request = Request.Builder()
+            .url(REVOKE_ENDPOINT)
+            .post(body)
+            .build()
+        try {
+            client.newCall(request).execute().use { resp -> resp.isSuccessful }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Drive OAuth token revoke failed: ${e.message}")
+            false
+        }
+    }
+
+    companion object {
+        private const val TAG = "GoogleOAuthTokenRevoker"
+        private const val REVOKE_ENDPOINT = "https://oauth2.googleapis.com/revoke"
+    }
 }
 
 class PlayServicesDriveAuthorizationClient(
@@ -121,7 +167,19 @@ class PlayServicesDriveAuthorizationClient(
         }
     }
 
+    override suspend fun clearCachedToken(accessToken: String) = withContext(Dispatchers.IO) {
+        if (accessToken.isBlank()) return@withContext
+        try {
+            GoogleAuthUtil.clearToken(context, accessToken)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to clear cached Drive token: ${e.message}")
+        }
+    }
+
     companion object {
+        private const val TAG = "PlayServicesDriveAuth"
         private const val GOOGLE_ACCOUNT_TYPE = "com.google"
     }
 }

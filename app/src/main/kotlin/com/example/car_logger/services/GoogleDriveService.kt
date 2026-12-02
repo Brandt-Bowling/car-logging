@@ -25,7 +25,8 @@ data class DriveFileItem(
 class GoogleDriveService internal constructor(
     private val authClient: DriveAuthorizationClient,
     private val apiClient: DriveApiClient,
-    private val preferencesManager: PreferencesManager? = null
+    private val preferencesManager: PreferencesManager? = null,
+    private val tokenRevoker: DriveTokenRevoker = NoOpDriveTokenRevoker
 ) {
 
     constructor(
@@ -34,7 +35,8 @@ class GoogleDriveService internal constructor(
     ) : this(
         authClient = PlayServicesDriveAuthorizationClient(context.applicationContext),
         apiClient = GoogleDriveApiClient(),
-        preferencesManager = preferencesManager
+        preferencesManager = preferencesManager,
+        tokenRevoker = GoogleOAuthTokenRevoker()
     )
 
     companion object {
@@ -51,6 +53,37 @@ class GoogleDriveService internal constructor(
 
     @Volatile
     private var activeAccessToken: String? = null
+
+    suspend fun restoreAuthorizationSilently(): DriveAuthState {
+        val savedEmail = preferencesManager?.getDriveAccountEmail()?.trim()?.takeIf { it.isNotEmpty() }
+        if (savedEmail == null) {
+            activeAccessToken = null
+            _currentUser.value = null
+            _authState.value = DriveAuthState.Disconnected
+            return DriveAuthState.Disconnected
+        }
+
+        val savedAccount = DriveAccount(
+            email = savedEmail,
+            displayName = preferencesManager?.getDriveAccountName()
+        )
+        return when (val result = authClient.authorize(accountEmail = savedEmail)) {
+            is PlatformDriveAuthResult.Authorized -> {
+                completeSignIn(result.accessToken)
+                _authState.value
+            }
+            is PlatformDriveAuthResult.NeedsResolution -> {
+                transitionToReauthorization(savedAccount, result.intentSender)
+            }
+            PlatformDriveAuthResult.Cancelled -> {
+                transitionToReauthorization(savedAccount, intentSender = null)
+            }
+            is PlatformDriveAuthResult.Failed -> {
+                Log.w(TAG, "Silent Drive restore failed: ${result.message}")
+                transitionToReauthorization(savedAccount, intentSender = null, message = result.message)
+            }
+        }
+    }
 
     suspend fun requestAuthorization(): DriveAuthorizationRequestResult {
         val savedEmail = preferencesManager?.getDriveAccountEmail()
@@ -111,21 +144,72 @@ class GoogleDriveService internal constructor(
         return account
     }
 
-    suspend fun signOut(): Unit = withContext(Dispatchers.IO) {
+    private fun transitionToReauthorization(
+        account: DriveAccount?,
+        intentSender: android.content.IntentSender?,
+        message: String = "Google Drive access expired. Sign in again to continue."
+    ): DriveAuthState.ReauthorizationRequired {
+        activeAccessToken = null
+        _currentUser.value = null
+        val state = DriveAuthState.ReauthorizationRequired(
+            account = account,
+            intentSender = intentSender,
+            message = message
+        )
+        _authState.value = state
+        return state
+    }
+
+    suspend fun disconnect(): Unit = withContext(Dispatchers.IO) {
+        val tokenToRevoke = activeAccessToken
         activeAccessToken = null
         _currentUser.value = null
         _authState.value = DriveAuthState.Disconnected
         preferencesManager?.clearDriveAccount()
+
+        if (!tokenToRevoke.isNullOrBlank()) {
+            try {
+                tokenRevoker.revoke(tokenToRevoke)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Best-effort Drive token revocation failed: ${e.message}")
+            }
+            try {
+                authClient.clearCachedToken(tokenToRevoke)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Best-effort Drive cached token clear failed: ${e.message}")
+            }
+        }
     }
 
-    private suspend fun <T> runAuthenticatedCall(
+    suspend fun signOut() {
+        disconnect()
+    }
+
+    private suspend fun <T> executeAuthenticated(
         operationName: String,
         fallback: T,
         block: suspend (String) -> T
     ): T = withContext(Dispatchers.IO) {
-        val token = activeAccessToken ?: return@withContext fallback
+        var token = activeAccessToken
+        if (token.isNullOrBlank()) {
+            if (_authState.value is DriveAuthState.Disconnected &&
+                !preferencesManager?.getDriveAccountEmail().isNullOrBlank()
+            ) {
+                restoreAuthorizationSilently()
+                token = activeAccessToken
+            }
+        }
+        val currentToken = token ?: return@withContext fallback
+
         try {
-            block(token)
+            block(currentToken)
+        } catch (e: DriveUnauthorizedException) {
+            Log.w(TAG, "$operationName unauthorized, attempting silent re-authorization: ${e.message}")
+            recoverAndRetry(currentToken, operationName, fallback, block)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -134,18 +218,66 @@ class GoogleDriveService internal constructor(
         }
     }
 
+    private suspend fun <T> recoverAndRetry(
+        staleToken: String,
+        operationName: String,
+        fallback: T,
+        block: suspend (String) -> T
+    ): T {
+        val lastAccount = _currentUser.value ?: preferencesManager?.getDriveAccountEmail()?.let {
+            DriveAccount(it, preferencesManager.getDriveAccountName())
+        }
+        activeAccessToken = null
+        try {
+            authClient.clearCachedToken(staleToken)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed clearing stale Drive token: ${e.message}")
+        }
+
+        return when (val refresh = authClient.authorize(accountEmail = lastAccount?.email)) {
+            is PlatformDriveAuthResult.Authorized -> {
+                completeSignIn(refresh.accessToken)
+                try {
+                    block(refresh.accessToken)
+                } catch (e: DriveUnauthorizedException) {
+                    transitionToReauthorization(lastAccount, intentSender = null)
+                    fallback
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "$operationName retry error: ${e.message}", e)
+                    fallback
+                }
+            }
+            is PlatformDriveAuthResult.NeedsResolution -> {
+                transitionToReauthorization(lastAccount, refresh.intentSender)
+                fallback
+            }
+            PlatformDriveAuthResult.Cancelled -> {
+                transitionToReauthorization(lastAccount, intentSender = null)
+                fallback
+            }
+            is PlatformDriveAuthResult.Failed -> {
+                transitionToReauthorization(lastAccount, intentSender = null, message = refresh.message)
+                fallback
+            }
+        }
+    }
+
     suspend fun listFolders(parentId: String = "root", searchName: String? = null): List<DriveFileItem> =
-        runAuthenticatedCall("listFolders", emptyList()) { token ->
+        executeAuthenticated("listFolders", emptyList()) { token ->
             apiClient.listFolders(token, parentId = parentId, searchName = searchName)
         }
 
     suspend fun listFiles(folderId: String): List<DriveFileItem> =
-        runAuthenticatedCall("listFiles", emptyList()) { token ->
+        executeAuthenticated("listFiles", emptyList()) { token ->
             apiClient.listFiles(token, folderId = folderId)
         }
 
     suspend fun downloadFileBytes(fileId: String): ByteArray? =
-        runAuthenticatedCall("downloadFileBytes", null) { token ->
+        executeAuthenticated("downloadFileBytes", null) { token ->
             apiClient.downloadFileBytes(token, fileId = fileId)
         }
 }

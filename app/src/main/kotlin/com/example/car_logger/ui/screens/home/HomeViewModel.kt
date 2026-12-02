@@ -68,6 +68,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     val geminiAiService = GeminiAiService(preferencesManager)
     private var initialTelemetryChecked = false
 
+    init {
+        viewModelScope.launch {
+            googleDriveService.restoreAuthorizationSilently()
+        }
+    }
+
     private val _toastMessage = MutableSharedFlow<String>(extraBufferCapacity = 2)
     val toastMessage: SharedFlow<String> = _toastMessage.asSharedFlow()
 

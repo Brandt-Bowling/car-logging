@@ -987,42 +987,91 @@ fun SettingsTab(
             Spacer(modifier = Modifier.height(6.dp))
             SettingsGroupCard {
                 val isConnected = driveAuthState is DriveAuthState.Connected || currentUser != null
+                val reauthState = driveAuthState as? DriveAuthState.ReauthorizationRequired
                 SettingsRowItem(
                     icon = if (isConnected) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
-                    iconContainerColor = if (isConnected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                    iconTint = if (isConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                    iconContainerColor = when {
+                        isConnected -> MaterialTheme.colorScheme.primaryContainer
+                        reauthState != null -> MaterialTheme.colorScheme.errorContainer
+                        else -> MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    iconTint = when {
+                        isConnected -> MaterialTheme.colorScheme.primary
+                        reauthState != null -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.outline
+                    },
                     title = "Google Drive sync",
                     subtitle = formatGoogleDriveSettingsSubtitle(driveAuthState, currentUser),
                     trailing = {
-                        if (isConnected) {
-                            OutlinedButton(
-                                onClick = {
-                                    coroutineScope.launch {
-                                        googleDriveService.signOut()
-                                    }
-                                }
-                            ) {
-                                Text("Disconnect")
-                            }
-                        } else {
-                            Button(
-                                onClick = {
-                                    coroutineScope.launch {
-                                        when (val authResult = googleDriveService.requestAuthorization()) {
-                                            is DriveAuthorizationRequestResult.ResolutionRequired -> {
-                                                signInLauncher.launch(
-                                                    IntentSenderRequest.Builder(authResult.intentSender).build()
-                                                )
-                                            }
-                                            is DriveAuthorizationRequestResult.Failed -> {
-                                                Toast.makeText(context, authResult.message, Toast.LENGTH_LONG).show()
-                                            }
-                                            else -> Unit
+                        when {
+                            isConnected -> {
+                                OutlinedButton(
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            googleDriveService.disconnect()
                                         }
                                     }
+                                ) {
+                                    Text("Disconnect")
                                 }
-                            ) {
-                                Text("Sign in")
+                            }
+                            reauthState != null -> {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(
+                                        onClick = {
+                                            coroutineScope.launch {
+                                                googleDriveService.disconnect()
+                                            }
+                                        }
+                                    ) {
+                                        Text("Disconnect")
+                                    }
+                                    Button(
+                                        onClick = {
+                                            val sender = reauthState.intentSender
+                                            if (sender != null) {
+                                                signInLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                                            } else {
+                                                coroutineScope.launch {
+                                                    when (val authResult = googleDriveService.requestAuthorization()) {
+                                                        is DriveAuthorizationRequestResult.ResolutionRequired -> {
+                                                            signInLauncher.launch(
+                                                                IntentSenderRequest.Builder(authResult.intentSender).build()
+                                                            )
+                                                        }
+                                                        is DriveAuthorizationRequestResult.Failed -> {
+                                                            Toast.makeText(context, authResult.message, Toast.LENGTH_LONG).show()
+                                                        }
+                                                        else -> Unit
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Text("Reconnect")
+                                    }
+                                }
+                            }
+                            else -> {
+                                Button(
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            when (val authResult = googleDriveService.requestAuthorization()) {
+                                                is DriveAuthorizationRequestResult.ResolutionRequired -> {
+                                                    signInLauncher.launch(
+                                                        IntentSenderRequest.Builder(authResult.intentSender).build()
+                                                    )
+                                                }
+                                                is DriveAuthorizationRequestResult.Failed -> {
+                                                    Toast.makeText(context, authResult.message, Toast.LENGTH_LONG).show()
+                                                }
+                                                else -> Unit
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    Text("Sign in")
+                                }
                             }
                         }
                     }

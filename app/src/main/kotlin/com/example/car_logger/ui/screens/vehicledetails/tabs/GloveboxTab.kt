@@ -2,7 +2,9 @@ package com.example.car_logger.ui.screens.vehicledetails.tabs
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +49,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,9 +62,11 @@ import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.Glovebox
 import com.example.car_logger.services.DriveAccount
 import com.example.car_logger.services.DriveAuthState
+import com.example.car_logger.services.DriveAuthorizationRequestResult
 import com.example.car_logger.services.GoogleDriveService
 import com.example.car_logger.ui.theme.expressiveBounceClick
 import com.example.car_logger.services.OdometerSyncService
+import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -78,9 +83,24 @@ fun GloveboxTab(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val currentUser by googleDriveService.currentUser.collectAsState()
     val driveAuthState by googleDriveService.authState.collectAsState()
     var showEditOdometerDialog by remember { mutableStateOf(false) }
+
+    val driveReconnectLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        coroutineScope.launch {
+            val authResult = googleDriveService.handleAuthorizationActivityResult(
+                resultCode = result.resultCode,
+                data = result.data
+            )
+            if (authResult is DriveAuthorizationRequestResult.Failed) {
+                Toast.makeText(context, authResult.message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     // File pickers
     val regPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -184,6 +204,7 @@ fun GloveboxTab(
         // Google Drive Sync Card (Per-Car)
         item {
             val isDriveConnected = driveAuthState is DriveAuthState.Connected || currentUser != null
+            val reauthState = driveAuthState as? DriveAuthState.ReauthorizationRequired
             val accountLabel = formatGloveboxDriveAccountLabel(driveAuthState, currentUser)
             Card(
                 modifier = Modifier
@@ -198,7 +219,11 @@ fun GloveboxTab(
                         Icon(
                             imageVector = if (isDriveConnected) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
                             contentDescription = null,
-                            tint = if (isDriveConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                            tint = when {
+                                isDriveConnected -> MaterialTheme.colorScheme.primary
+                                reauthState != null -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.outline
+                            }
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text("Google Drive sync", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -240,6 +265,37 @@ fun GloveboxTab(
                                     Text(if (isSyncingDrive) "Syncing..." else "Sync now")
                                 }
                             }
+                        }
+                    } else if (reauthState != null) {
+                        Text(
+                            text = accountLabel ?: reauthState.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        FilledTonalButton(
+                            onClick = {
+                                val sender = reauthState.intentSender
+                                if (sender != null) {
+                                    driveReconnectLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                                } else {
+                                    coroutineScope.launch {
+                                        when (val authResult = googleDriveService.requestAuthorization()) {
+                                            is DriveAuthorizationRequestResult.ResolutionRequired -> {
+                                                driveReconnectLauncher.launch(
+                                                    IntentSenderRequest.Builder(authResult.intentSender).build()
+                                                )
+                                            }
+                                            is DriveAuthorizationRequestResult.Failed -> {
+                                                Toast.makeText(context, authResult.message, Toast.LENGTH_LONG).show()
+                                            }
+                                            else -> Unit
+                                        }
+                                    }
+                                }
+                            }
+                        ) {
+                            Text("Reconnect Google Drive")
                         }
                     } else {
                         Text(
