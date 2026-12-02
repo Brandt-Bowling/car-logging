@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EvStation
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material3.AlertDialog
@@ -83,6 +84,7 @@ fun PeriodChargingLogsSheet(
     onPreviousPeriod: () -> Unit,
     onNextPeriod: () -> Unit,
     onDeleteSession: (String) -> Unit,
+    onReassignSession: (String, ChargingVenue) -> Unit = { _, _ -> },
     onUpdateSessionCost: (String, Double) -> Unit = { _, _ -> },
     onOpenAddCharger: () -> Unit,
     onOpenAllHistory: () -> Unit,
@@ -131,6 +133,7 @@ fun PeriodChargingLogsSheet(
     }
 
     var sessionPendingCostEdit by remember { mutableStateOf<ChargingSessionEntity?>(null) }
+    var sessionPendingReassign by remember { mutableStateOf<ChargingSessionEntity?>(null) }
 
     val carNameById = remember(cars) {
         cars.associate { it.id to it.model.ifBlank { it.displayName } }
@@ -206,6 +209,17 @@ fun PeriodChargingLogsSheet(
                     Text("Cancel")
                 }
             }
+        )
+    }
+
+    sessionPendingReassign?.let { target ->
+        ReassignChargingVenueDialog(
+            session = target,
+            onReassign = { newVenue ->
+                onReassignSession(target.id, newVenue)
+                sessionPendingReassign = null
+            },
+            onDismiss = { sessionPendingReassign = null }
         )
     }
 
@@ -439,6 +453,7 @@ fun PeriodChargingLogsSheet(
                             } else {
                                 null
                             },
+                            onReassign = { sessionPendingReassign = item.session },
                             onDelete = { onDeleteSession(item.session.id) }
                         )
                     }
@@ -492,6 +507,7 @@ private fun PeriodChargingLogRow(
     workAccentColor: Color,
     carNameById: Map<String, String>,
     onEditCost: (() -> Unit)?,
+    onReassign: () -> Unit,
     onDelete: () -> Unit
 ) {
     val session = item.session
@@ -603,6 +619,14 @@ private fun PeriodChargingLogRow(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
+            }
+
+            IconButton(onClick = onReassign) {
+                Icon(
+                    imageVector = Icons.Rounded.SwapHoriz,
+                    contentDescription = "Move to another charging category",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             IconButton(onClick = onDelete) {

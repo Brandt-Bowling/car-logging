@@ -350,6 +350,7 @@ private fun InsightsTabSheetsHost(
             onUpdateDefaultRate = actions.onUpdateDefaultElectricityRate,
             onDeleteBill = actions.onDeleteUtilityBill,
             onDeleteSession = actions.onDeleteChargingSession,
+            onReassignSession = actions.onReassignChargingSession,
             onUndoLastChargerUpload = actions.onUndoLastChargingUpload,
             onUndoAndRetagLastChargerUpload = {
                 onDismissManageSheet()
@@ -384,6 +385,7 @@ private fun InsightsTabSheetsHost(
             onPreviousPeriod = actions.onPreviousPeriod,
             onNextPeriod = actions.onNextPeriod,
             onDeleteSession = actions.onDeleteChargingSession,
+            onReassignSession = actions.onReassignChargingSession,
             onUpdateSessionCost = actions.onUpdateChargingSessionCost,
             onOpenAddCharger = {
                 onDismissPeriodLogs()

@@ -112,14 +112,16 @@ internal object TeslaWorkChargeEvaluator {
         if (!verifiedByGps) {
             val windowStart = nowMs - 36L * 3_600_000L
             val windowEnd = nowMs + 3_600_000L
+            // charge_energy_added is battery-side energy while Wall Connector reports wall-side energy.
+            // L2 conversion losses plus winter battery heating can exceed 30%, so the lower bound is wide.
             val matchesRecentHome = existingSessions.any { session ->
                 !session.isSummary &&
                     ElectricityImportParser.normalizeVenue(session.venue) == ElectricityImportParser.VENUE_HOME &&
                     (session.carId == null || targetCarId == null || session.carId == targetCarId) &&
                     maxOf(session.startDateMs, session.endDateMs) in windowStart..windowEnd &&
                     session.kwh > 0.0 &&
-                    energy >= session.kwh * 0.75 &&
-                    energy <= session.kwh * 1.12
+                    energy >= session.kwh * HOME_ECHO_MIN_RATIO &&
+                    energy <= session.kwh * HOME_ECHO_MAX_RATIO
             }
             if (matchesRecentHome) {
                 return WorkChargeDecision.Skip(
@@ -135,6 +137,14 @@ internal object TeslaWorkChargeEvaluator {
 
         val existingToday = existingSessions.firstOrNull { it.id == sessionId }
         if (existingToday != null) {
+            val existingVenue = ElectricityImportParser.normalizeVenue(existingToday.venue)
+            if (existingVenue != ElectricityImportParser.VENUE_WORK) {
+                // The user reassigned today's auto-captured session to another venue; never pull it back to Work.
+                return WorkChargeDecision.Skip(
+                    reason = "Today's session was reassigned to ${existingVenue.lowercase(Locale.US)}",
+                    watermarkVenue = existingVenue
+                )
+            }
             return if (energy > existingToday.kwh + 0.1) {
                 WorkChargeDecision.UpdateExisting(
                     existingSession = existingToday,
@@ -146,16 +156,26 @@ internal object TeslaWorkChargeEvaluator {
             }
         }
 
-        if (stateLower != "charging" &&
+        val matchesWatermark = stateLower != "charging" &&
             lastWatermarkEnergy >= 0.0 &&
             abs(energy - lastWatermarkEnergy) < 0.05 &&
-            !lastWatermarkDateIso.isNullOrBlank() &&
-            lastWatermarkDateIso != todayIso
-        ) {
-            return WorkChargeDecision.Skip(
-                reason = "Previous day's charge already processed",
-                watermarkVenue = lastWatermarkVenue
-            )
+            !lastWatermarkDateIso.isNullOrBlank()
+        if (matchesWatermark) {
+            val classifiedAsWork = lastWatermarkVenue?.trim()?.uppercase(Locale.US) == ElectricityImportParser.VENUE_WORK
+            if (lastWatermarkDateIso != todayIso) {
+                return WorkChargeDecision.Skip(
+                    reason = "Previous day's charge already processed",
+                    watermarkVenue = lastWatermarkVenue
+                )
+            }
+            if (!classifiedAsWork) {
+                // Same reading was already classified as non-Work earlier today (e.g. home charge seen
+                // while still plugged in at home). An unplugged poll later in the day must not flip it to Work.
+                return WorkChargeDecision.Skip(
+                    reason = "Charge already classified earlier today",
+                    watermarkVenue = lastWatermarkVenue
+                )
+            }
         }
 
         return WorkChargeDecision.CaptureNew(
@@ -164,4 +184,7 @@ internal object TeslaWorkChargeEvaluator {
             verifiedByGps = verifiedByGps
         )
     }
+
+    private const val HOME_ECHO_MIN_RATIO = 0.6
+    private const val HOME_ECHO_MAX_RATIO = 1.12
 }
