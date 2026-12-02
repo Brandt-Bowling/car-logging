@@ -311,6 +311,41 @@ class OAuthCredentialEncryptionTest {
             assertFalse(newPrefs.smartcarConnectedFlow.first())
         }
 
+    @Test
+    fun `migrateLegacySecrets upgrades all six Tesla and Smartcar keys in batch`() =
+        withTestDataStore("oauth_batch_migrate") { dataStore ->
+            dataStore.edit {
+                it[PreferencesManager.KEY_SMARTCAR_CLIENT_SECRET] = "sc_sec"
+                it[PreferencesManager.KEY_SMARTCAR_ACCESS_TOKEN] = "sc_acc"
+                it[PreferencesManager.KEY_SMARTCAR_REFRESH_TOKEN] = "sc_ref"
+                it[PreferencesManager.KEY_TESLA_CLIENT_SECRET] = "t_sec"
+                it[PreferencesManager.KEY_TESLA_ACCESS_TOKEN] = "t_acc"
+                it[PreferencesManager.KEY_TESLA_REFRESH_TOKEN] = "t_ref"
+            }
+
+            val prefs = PreferencesManager(dataStore, AesGcmSecretCipher.createInMemory())
+            prefs.migrateLegacySecrets()
+
+            val raw = dataStore.data.first()
+            listOf(
+                PreferencesManager.KEY_SMARTCAR_CLIENT_SECRET,
+                PreferencesManager.KEY_SMARTCAR_ACCESS_TOKEN,
+                PreferencesManager.KEY_SMARTCAR_REFRESH_TOKEN,
+                PreferencesManager.KEY_TESLA_CLIENT_SECRET,
+                PreferencesManager.KEY_TESLA_ACCESS_TOKEN,
+                PreferencesManager.KEY_TESLA_REFRESH_TOKEN
+            ).forEach { key ->
+                assertTrue("${key.name} should be encrypted", raw[key]!!.startsWith("enc:v1:"))
+            }
+
+            assertEquals("sc_sec", prefs.getSmartcarCredentials().second)
+            assertEquals("sc_acc", prefs.getSmartcarTokens().first)
+            assertEquals("sc_ref", prefs.getSmartcarTokens().second)
+            assertEquals("t_sec", prefs.getTeslaCredentials().second)
+            assertEquals("t_acc", prefs.getTeslaTokens().first)
+            assertEquals("t_ref", prefs.getTeslaTokens().second)
+        }
+
     private fun createJwt(scp: List<String>, expEpochSec: Long): String {
         val encoder = Base64.getUrlEncoder().withoutPadding()
         val header = encoder.encodeToString("""{"alg":"RS256","typ":"JWT"}""".toByteArray())
