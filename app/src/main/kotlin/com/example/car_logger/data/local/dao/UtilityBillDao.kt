@@ -22,6 +22,12 @@ interface UtilityBillDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBill(bill: UtilityBillEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBills(bills: List<UtilityBillEntity>)
+
     @Query("DELETE FROM utility_bills WHERE id = :id")
     suspend fun deleteBillById(id: String)
+
+    @Query("DELETE FROM utility_bills")
+    suspend fun deleteAllBills()
 }

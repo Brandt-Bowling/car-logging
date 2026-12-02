@@ -43,6 +43,7 @@ class PreferencesManager internal constructor(private val dataStore: DataStore<P
         val KEY_MIGRATION_V1_COMPLETE = booleanPreferencesKey("migration_from_flutter_v1_complete")
         val KEY_MIGRATION_V2_COMPLETE = booleanPreferencesKey("migration_from_flutter_v2_complete")
         val KEY_MIGRATION_V3_COMPLETE = booleanPreferencesKey("migration_from_flutter_v3_complete")
+        val KEY_MOCK_SEED_INITIALIZED = booleanPreferencesKey("beta_mock_seed_initialized")
 
         // Telemetry & Wake Protection
         val KEY_WAKE_POLICY = stringPreferencesKey("telemetry_wake_policy")
@@ -270,6 +271,16 @@ class PreferencesManager internal constructor(private val dataStore: DataStore<P
     suspend fun setMigrationV3Complete(complete: Boolean = true) {
         dataStore.edit { prefs ->
             prefs[KEY_MIGRATION_V3_COMPLETE] = complete
+        }
+    }
+
+    suspend fun isMockSeedInitialized(): Boolean = dataStore.data.map { prefs ->
+        prefs[KEY_MOCK_SEED_INITIALIZED] ?: false
+    }.first()
+
+    suspend fun setMockSeedInitialized(initialized: Boolean = true) {
+        dataStore.edit { prefs ->
+            prefs[KEY_MOCK_SEED_INITIALIZED] = initialized
         }
     }
 
@@ -756,6 +767,11 @@ class PreferencesManager internal constructor(private val dataStore: DataStore<P
             prefs.remove(KEY_TESLA_TOKEN_EXPIRY)
         }
     }
+
+    suspend fun getGasPrice(): Float = gasPriceFlow.first()
+    suspend fun getBaselineMpg(): Float = baselineMpgFlow.first()
+    suspend fun getDefaultElectricityRate(): Float = defaultElectricityRateFlow.first()
+    suspend fun getUseCustomElectricityRate(): Boolean = useCustomElectricityRateFlow.first()
 
     suspend fun setGasPrice(price: Float) {
         dataStore.edit { prefs ->

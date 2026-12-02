@@ -11,9 +11,13 @@
 
 set -e
 
-# Default Configuration
+# Default Configuration (Release)
 APP_ID="1:28790911573:android:0e08bfb1f94d5b29b6dadc"
 APK_PATH="app/build/outputs/apk/release/app-release.apk"
+GRADLE_TASK="assembleRelease"
+WORKFLOW_FILE="firebase_app_distribution.yml"
+BUILD_OFFSET=86
+IS_BETA=false
 RELEASE_NOTES=""
 TESTERS="brandt.bowling@gmail.com"
 TESTER_GROUPS=""
@@ -63,6 +67,15 @@ while [[ $# -gt 0 ]]; do
             BUILD_NUMBER="$2"
             shift 2
             ;;
+        --beta|--debug)
+            IS_BETA=true
+            APP_ID="1:28790911573:android:e14380627cd278ebb6dadc"
+            APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+            GRADLE_TASK="assembleDebug"
+            WORKFLOW_FILE="firebase_beta_distribution.yml"
+            BUILD_OFFSET=0
+            shift 1
+            ;;
         --skip-build|--no-build)
             SKIP_BUILD=true
             shift 1
@@ -71,11 +84,12 @@ while [[ $# -gt 0 ]]; do
             echo "Usage: ./scripts/distribute.sh [OPTIONS] [RELEASE_NOTES]"
             echo ""
             echo "Options:"
+            echo "  --beta, --debug          Build and distribute the Beta APK (com.example.car_logger.debug)"
             echo "  -n, --notes <string>     Release notes text for this distribution build"
             echo "  -t, --testers <emails>   Comma-separated list of tester emails"
             echo "  -g, --groups <aliases>   Comma-separated list of tester group aliases"
             echo "  -b, --build-number <num> Explicit build number for versionName/versionCode"
-            echo "  --skip-build             Skip './gradlew assembleRelease' step"
+            echo "  --skip-build             Skip './gradlew assembleRelease' (or assembleDebug) step"
             echo "  -h, --help               Display this help message"
             echo ""
             exit 0
@@ -109,21 +123,26 @@ if [ -z "$RELEASE_NOTES" ]; then
     if [ -z "$RELEASE_NOTES" ]; then
         RELEASE_NOTES="Automated test release - $(date '+%Y-%m-%d %H:%M:%S')"
     fi
+    if [ "$IS_BETA" = true ]; then
+        RELEASE_NOTES="[Beta] ${RELEASE_NOTES}"
+    fi
 fi
 
-log_info "Starting distribution workflow for Firebase App ID: ${APP_ID}"
+if [ "$IS_BETA" = true ]; then
+    log_info "Starting BETA distribution workflow for Firebase App ID: ${APP_ID}"
+else
+    log_info "Starting RELEASE distribution workflow for Firebase App ID: ${APP_ID}"
+fi
 log_info "Release Notes: \"${RELEASE_NOTES}\""
 
-# Build Release APK
+# Build APK
 if [ "$SKIP_BUILD" = false ]; then
-    log_info "Building Android Release APK via Gradle..."
+    log_info "Building Android APK via Gradle (${GRADLE_TASK})..."
     if [ -z "$BUILD_NUMBER" ]; then
         # Try fetching the latest GitHub Actions run number if gh CLI is available
         if command -v gh &> /dev/null; then
-            LATEST_RUN=$(gh run list --workflow=firebase_app_distribution.yml -L 1 --json number -q '.[0].number' 2>/dev/null || true)
+            LATEST_RUN=$(gh run list --workflow="${WORKFLOW_FILE}" -L 1 --json number -q '.[0].number' 2>/dev/null || true)
             if [ -n "$LATEST_RUN" ] && [ "$LATEST_RUN" -gt 0 ] 2>/dev/null; then
-                # Offset ensures continuity (+1) matching CI (80 + 86 = 166, next run/local build = 167)
-                BUILD_OFFSET=86
                 BUILD_NUMBER=$(( LATEST_RUN + BUILD_OFFSET + 1 ))
             fi
         fi
@@ -133,7 +152,7 @@ if [ "$SKIP_BUILD" = false ]; then
         fi
     fi
     log_info "Using build number: ${BUILD_NUMBER}"
-    ./gradlew assembleRelease -PbuildNumber="${BUILD_NUMBER}"
+    ./gradlew "${GRADLE_TASK}" -PbuildNumber="${BUILD_NUMBER}"
     log_success "Build completed successfully."
 else
     log_warn "Skipping build step (--skip-build specified)."

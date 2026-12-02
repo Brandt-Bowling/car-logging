@@ -5,6 +5,8 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.car_logger.BuildConfig
+import com.example.car_logger.data.backup.GarageBackupManager
 import com.example.car_logger.data.insights.ChargingVenue
 import com.example.car_logger.data.insights.InsightsCalculationEngine
 import com.example.car_logger.data.insights.InsightsTimeGranularity
@@ -16,6 +18,7 @@ import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.local.entity.MaintenanceRecordEntity
 import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
+import com.example.car_logger.data.mock.MockDataSeeder
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.MaintenanceRecord
 import com.example.car_logger.data.model.TireRotationCalculator
@@ -826,6 +829,62 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 onComplete?.invoke(updatedCar)
             }.onFailure { err ->
                 _toastMessage.emit("Couldn't reset photo")
+            }
+        }
+    }
+
+    fun exportBackup(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val summary = GarageBackupManager.exportToUri(
+                    context = getApplication(),
+                    uri = uri,
+                    database = database,
+                    preferencesManager = preferencesManager
+                )
+                _toastMessage.emit("Exported backup (${summary.formatSummary()})")
+            } catch (e: Exception) {
+                _toastMessage.emit(e.message ?: "Couldn't export backup")
+            }
+        }
+    }
+
+    fun importBackup(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val summary = GarageBackupManager.importFromUri(
+                    context = getApplication(),
+                    uri = uri,
+                    database = database,
+                    preferencesManager = preferencesManager
+                )
+                _toastMessage.emit("Restored backup (${summary.formatSummary()})")
+            } catch (e: Exception) {
+                _toastMessage.emit(e.message ?: "Couldn't import backup")
+            }
+        }
+    }
+
+    fun loadMockData() {
+        if (!BuildConfig.DEBUG) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val summary = MockDataSeeder.seedMockData(database, preferencesManager)
+                _toastMessage.emit("Loaded mock garage (${summary.formatSummary()})")
+            } catch (e: Exception) {
+                _toastMessage.emit(e.message ?: "Couldn't load mock data")
+            }
+        }
+    }
+
+    fun resetDatabase() {
+        if (!BuildConfig.DEBUG) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                GarageBackupManager.clearAllData(database, preferencesManager)
+                _toastMessage.emit("Cleared beta database")
+            } catch (e: Exception) {
+                _toastMessage.emit(e.message ?: "Couldn't reset database")
             }
         }
     }

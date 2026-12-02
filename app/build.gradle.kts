@@ -58,8 +58,8 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
-            manifestPlaceholders["appName"] = "Garage Journal (Debug)"
+            versionNameSuffix = "-beta"
+            manifestPlaceholders["appName"] = "Garage Journal (Beta)"
         }
         release {
             isMinifyEnabled = false

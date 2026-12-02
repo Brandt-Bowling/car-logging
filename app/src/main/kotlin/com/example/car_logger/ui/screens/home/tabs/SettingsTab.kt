@@ -33,13 +33,17 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.EvStation
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -99,6 +103,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.car_logger.BuildConfig
+import com.example.car_logger.data.backup.GarageBackupManager
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.WakeProtectionPolicy
 import com.example.car_logger.data.model.Car
@@ -123,6 +128,10 @@ fun SettingsTab(
     googleDriveService: GoogleDriveService,
     odometerSyncService: OdometerSyncService? = null,
     cars: List<Car> = emptyList(),
+    onExportBackup: (Uri) -> Unit = {},
+    onImportBackup: (Uri) -> Unit = {},
+    onLoadMockData: () -> Unit = {},
+    onResetDatabase: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -214,6 +223,9 @@ fun SettingsTab(
     var showWorkLocationWakeDialog by remember { mutableStateOf(false) }
     var showWorkChargeWakeDialog by remember { mutableStateOf(false) }
     var carPendingForceWake by remember { mutableStateOf<Car?>(null) }
+    var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
+    var showLoadMockConfirm by remember { mutableStateOf(false) }
+    var showResetDbConfirm by remember { mutableStateOf(false) }
 
     val is24Hour = DateFormat.is24HourFormat(context)
     val formattedChargerSyncTime = remember(chargerSyncHour, chargerSyncMinute, is24Hour) {
@@ -265,6 +277,103 @@ fun SettingsTab(
             val account = task.result
             googleDriveService.handleSignInResult(account)
         } catch (_: Exception) {}
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            onExportBackup(uri)
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            pendingImportUri = uri
+        }
+    }
+
+    pendingImportUri?.let { importUri ->
+        AlertDialog(
+            onDismissRequest = { pendingImportUri = null },
+            title = { Text("Import backup?") },
+            text = {
+                Text(
+                    "Importing a JSON backup replaces your current vehicles, service logs, tires, utility bills, and charging sessions on this app."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingImportUri = null
+                        onImportBackup(importUri)
+                    }
+                ) {
+                    Text("Import")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingImportUri = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (BuildConfig.DEBUG && showLoadMockConfirm) {
+        AlertDialog(
+            onDismissRequest = { showLoadMockConfirm = false },
+            title = { Text("Load mock garage?") },
+            text = {
+                Text(
+                    "This replaces current beta data with sample vehicles, service logs, odometer history, utility bills, and charging sessions."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLoadMockConfirm = false
+                        onLoadMockData()
+                    }
+                ) {
+                    Text("Load mock data")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLoadMockConfirm = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (BuildConfig.DEBUG && showResetDbConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetDbConfirm = false },
+            title = { Text("Reset beta database?") },
+            text = {
+                Text(
+                    "This removes all vehicles, maintenance logs, odometer history, utility bills, and charging sessions from this beta app."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showResetDbConfirm = false
+                        onResetDatabase()
+                    }
+                ) {
+                    Text("Reset", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetDbConfirm = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     // Rename Garage Dialog
@@ -1005,6 +1114,32 @@ fun SettingsTab(
                                 Text("Sign in")
                             }
                         }
+                    }
+                )
+
+                SettingsItemDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Filled.Upload,
+                    iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    title = "Export backup",
+                    subtitle = "Save vehicles, logs & charging data to JSON",
+                    onClick = {
+                        exportBackupLauncher.launch(GarageBackupManager.defaultBackupFileName())
+                    }
+                )
+
+                SettingsItemDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Filled.Download,
+                    iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    title = "Import backup",
+                    subtitle = "Restore garage data from a JSON backup",
+                    onClick = {
+                        importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                     }
                 )
             }
@@ -2233,6 +2368,34 @@ fun SettingsTab(
                         }
                     }
                 )
+            }
+        }
+
+        if (BuildConfig.DEBUG) {
+            item {
+                SettingsSectionHeader(title = "Beta tools")
+                Spacer(modifier = Modifier.height(6.dp))
+                SettingsGroupCard {
+                    SettingsRowItem(
+                        icon = Icons.Filled.Science,
+                        iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        iconTint = MaterialTheme.colorScheme.primary,
+                        title = "Load mock garage",
+                        subtitle = "Populate sample EVs, logs, bills & charging",
+                        onClick = { showLoadMockConfirm = true }
+                    )
+
+                    SettingsItemDivider()
+
+                    SettingsRowItem(
+                        icon = Icons.Filled.DeleteOutline,
+                        iconContainerColor = MaterialTheme.colorScheme.errorContainer,
+                        iconTint = MaterialTheme.colorScheme.onErrorContainer,
+                        title = "Reset database",
+                        subtitle = "Clear all data in this beta app",
+                        onClick = { showResetDbConfirm = true }
+                    )
+                }
             }
         }
 

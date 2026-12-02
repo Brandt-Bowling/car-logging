@@ -16,6 +16,15 @@ interface GloveboxDao {
     @Query("SELECT * FROM glovebox WHERE carId = :carId LIMIT 1")
     suspend fun getGloveboxDirect(carId: String): GloveboxEntity?
 
+    @Query("SELECT * FROM glovebox")
+    suspend fun getAllGloveboxesList(): List<GloveboxEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertGlovebox(glovebox: GloveboxEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGloveboxes(gloveboxes: List<GloveboxEntity>)
+
+    @Query("DELETE FROM glovebox")
+    suspend fun deleteAllGloveboxes()
 }

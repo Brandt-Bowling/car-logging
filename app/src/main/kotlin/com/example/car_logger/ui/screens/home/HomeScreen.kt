@@ -352,7 +352,11 @@ fun HomeScreen(
                                 preferencesManager = viewModel.preferencesManager,
                                 googleDriveService = viewModel.googleDriveService,
                                 odometerSyncService = viewModel.odometerSyncService,
-                                cars = cars
+                                cars = cars,
+                                onExportBackup = { viewModel.exportBackup(it) },
+                                onImportBackup = { viewModel.importBackup(it) },
+                                onLoadMockData = { viewModel.loadMockData() },
+                                onResetDatabase = { viewModel.resetDatabase() }
                             )
                         }
                     }
