@@ -143,7 +143,13 @@ class PreferencesManager internal constructor(
 
     private val secretPreferenceKeys = listOf(
         KEY_GEMINI_API_KEY,
-        KEY_AUTO_DEV_API_KEY
+        KEY_AUTO_DEV_API_KEY,
+        KEY_SMARTCAR_CLIENT_SECRET,
+        KEY_SMARTCAR_ACCESS_TOKEN,
+        KEY_SMARTCAR_REFRESH_TOKEN,
+        KEY_TESLA_CLIENT_SECRET,
+        KEY_TESLA_ACCESS_TOKEN,
+        KEY_TESLA_REFRESH_TOKEN
     )
 
     private fun decodeSecret(
@@ -188,21 +194,39 @@ class PreferencesManager internal constructor(
         }
     }
 
-    private suspend fun readSecretWithMigration(key: Preferences.Key<String>): String? {
-        val raw = dataStore.data.first()[key] ?: return null
-        var legacyRawToMigrate: String? = null
-        val plaintext = decodeSecret(raw, key) { legacyRawToMigrate = it }
-        val legacyRaw = legacyRawToMigrate
-        if (legacyRaw != null) {
-            try {
-                val encrypted = computeLegacyTransition(legacyRaw, key)
-                dataStore.edit { prefs -> prefs.applyLegacyUpgrade(key, legacyRaw, encrypted) }
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to migrate ${key.name}: ${e.message}")
+    private suspend fun readSecretsWithMigration(
+        vararg keys: Preferences.Key<String>
+    ): Pair<Preferences, Map<Preferences.Key<String>, String?>> {
+        val snapshot = dataStore.data.first()
+        val decoded = HashMap<Preferences.Key<String>, String?>(keys.size)
+        val legacyRaws = mutableMapOf<Preferences.Key<String>, String>()
+        for (key in keys) {
+            val raw = snapshot[key]
+            var legacyRaw: String? = null
+            decoded[key] = decodeSecret(raw, key) { legacyRaw = it }
+            if (legacyRaw != null) {
+                legacyRaws[key] = legacyRaw!!
             }
         }
-        return plaintext
+        if (legacyRaws.isNotEmpty()) {
+            try {
+                val upgrades = legacyRaws.mapValues { (key, legacyRaw) ->
+                    legacyRaw to computeLegacyTransition(legacyRaw, key)
+                }
+                dataStore.edit { prefs ->
+                    for ((key, transition) in upgrades) {
+                        prefs.applyLegacyUpgrade(key, transition.first, transition.second)
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to migrate legacy secrets: ${e.message}")
+            }
+        }
+        return snapshot to decoded
     }
+
+    private suspend fun readSecretWithMigration(key: Preferences.Key<String>): String? =
+        readSecretsWithMigration(key).second[key]
 
     suspend fun migrateLegacySecrets() {
         val snapshot = dataStore.data.first()
@@ -217,6 +241,39 @@ class PreferencesManager internal constructor(
         dataStore.edit { prefs ->
             for ((key, transition) in upgrades) {
                 prefs.applyLegacyUpgrade(key, transition.first, transition.second)
+            }
+        }
+    }
+
+    private fun MutablePreferences.updateProviderCredentials(
+        clientIdKey: Preferences.Key<String>,
+        clientSecretKey: Preferences.Key<String>,
+        accessTokenKey: Preferences.Key<String>,
+        tokenExpiryKey: Preferences.Key<Long>,
+        refreshTokenKey: Preferences.Key<String>?,
+        clientId: String?,
+        clientSecret: String?,
+        accessToken: String?
+    ) {
+        if (clientId.isNullOrBlank()) remove(clientIdKey)
+        else this[clientIdKey] = clientId.trim()
+
+        setEncryptedSecret(clientSecretKey, clientSecret)
+
+        if (accessToken != null) {
+            val trimmedToken = accessToken.trim()
+            val existingRaw = this[accessTokenKey]
+            val existingPlain = decodeSecret(existingRaw, accessTokenKey)
+            if (trimmedToken.isEmpty()) {
+                remove(accessTokenKey)
+                refreshTokenKey?.let { remove(it) }
+                remove(tokenExpiryKey)
+            } else if (trimmedToken != existingPlain) {
+                setEncryptedSecret(accessTokenKey, trimmedToken)
+                refreshTokenKey?.let { remove(it) }
+                remove(tokenExpiryKey)
+            } else if (existingRaw != null && !secretCipher.isEncrypted(existingRaw)) {
+                setEncryptedSecret(accessTokenKey, trimmedToken)
             }
         }
     }
@@ -487,14 +544,14 @@ class PreferencesManager internal constructor(
     val smartcarConnectedFlow: Flow<Boolean> = dataStore.data.map {
         !it[KEY_SMARTCAR_VEHICLE_ID].isNullOrBlank() ||
             !it[KEY_SMARTCAR_USER_ID].isNullOrBlank() ||
-            !it[KEY_SMARTCAR_REFRESH_TOKEN].isNullOrBlank()
+            !decodeSecret(it[KEY_SMARTCAR_REFRESH_TOKEN], KEY_SMARTCAR_REFRESH_TOKEN).isNullOrBlank()
     }
 
     val teslaClientIdFlow: Flow<String?> = dataStore.data.map { it[KEY_TESLA_CLIENT_ID] }
-    val teslaConnectedFlow: Flow<Boolean> = dataStore.data.map {
-        !it[KEY_TESLA_ACCESS_TOKEN].isNullOrBlank()
+    val teslaAccessTokenFlow: Flow<String?> = dataStore.data.map {
+        decodeSecret(it[KEY_TESLA_ACCESS_TOKEN], KEY_TESLA_ACCESS_TOKEN)
     }
-    val teslaAccessTokenFlow: Flow<String?> = dataStore.data.map { it[KEY_TESLA_ACCESS_TOKEN] }
+    val teslaConnectedFlow: Flow<Boolean> = teslaAccessTokenFlow.map { !it.isNullOrBlank() }
 
     suspend fun getWakePolicy(): WakeProtectionPolicy = wakePolicyFlow.first()
     suspend fun getSyncCooldownHours(): Int = syncCooldownHoursFlow.first()
@@ -709,44 +766,47 @@ class PreferencesManager internal constructor(
         }
     }
 
-    suspend fun getSmartcarCredentials(): Pair<String?, String?> = dataStore.data.map {
-        Pair(it[KEY_SMARTCAR_CLIENT_ID], it[KEY_SMARTCAR_CLIENT_SECRET])
-    }.first()
+    suspend fun getSmartcarCredentials(): Pair<String?, String?> {
+        val (snapshot, decoded) = readSecretsWithMigration(KEY_SMARTCAR_CLIENT_SECRET)
+        return Pair(snapshot[KEY_SMARTCAR_CLIENT_ID], decoded[KEY_SMARTCAR_CLIENT_SECRET])
+    }
 
     suspend fun setSmartcarCredentials(clientId: String?, clientSecret: String?, accessToken: String? = null) {
         dataStore.edit { prefs ->
-            if (clientId.isNullOrBlank()) prefs.remove(KEY_SMARTCAR_CLIENT_ID)
-            else prefs[KEY_SMARTCAR_CLIENT_ID] = clientId.trim()
-
-            if (clientSecret.isNullOrBlank()) prefs.remove(KEY_SMARTCAR_CLIENT_SECRET)
-            else prefs[KEY_SMARTCAR_CLIENT_SECRET] = clientSecret.trim()
-
-            if (accessToken != null) {
-                val trimmedToken = accessToken.trim()
-                if (trimmedToken.isEmpty()) {
-                    prefs.remove(KEY_SMARTCAR_ACCESS_TOKEN)
-                    prefs.remove(KEY_SMARTCAR_TOKEN_EXPIRY)
-                } else if (trimmedToken != prefs[KEY_SMARTCAR_ACCESS_TOKEN]) {
-                    prefs[KEY_SMARTCAR_ACCESS_TOKEN] = trimmedToken
-                    prefs.remove(KEY_SMARTCAR_TOKEN_EXPIRY)
-                }
-            }
+            prefs.updateProviderCredentials(
+                clientIdKey = KEY_SMARTCAR_CLIENT_ID,
+                clientSecretKey = KEY_SMARTCAR_CLIENT_SECRET,
+                accessTokenKey = KEY_SMARTCAR_ACCESS_TOKEN,
+                tokenExpiryKey = KEY_SMARTCAR_TOKEN_EXPIRY,
+                refreshTokenKey = null,
+                clientId = clientId,
+                clientSecret = clientSecret,
+                accessToken = accessToken
+            )
         }
     }
 
     suspend fun saveSmartcarTokens(accessToken: String, refreshToken: String?, expiresInSeconds: Long, vehicleId: String? = null) {
         val expiryMs = System.currentTimeMillis() + (expiresInSeconds * 1000L)
         dataStore.edit { prefs ->
-            prefs[KEY_SMARTCAR_ACCESS_TOKEN] = accessToken
-            if (!refreshToken.isNullOrBlank()) prefs[KEY_SMARTCAR_REFRESH_TOKEN] = refreshToken
+            prefs.setEncryptedSecret(KEY_SMARTCAR_ACCESS_TOKEN, accessToken)
+            if (!refreshToken.isNullOrBlank()) prefs.setEncryptedSecret(KEY_SMARTCAR_REFRESH_TOKEN, refreshToken)
             prefs[KEY_SMARTCAR_TOKEN_EXPIRY] = expiryMs
             if (!vehicleId.isNullOrBlank()) prefs[KEY_SMARTCAR_VEHICLE_ID] = vehicleId
         }
     }
 
-    suspend fun getSmartcarTokens(): Triple<String?, String?, Long> = dataStore.data.map {
-        Triple(it[KEY_SMARTCAR_ACCESS_TOKEN], it[KEY_SMARTCAR_REFRESH_TOKEN], it[KEY_SMARTCAR_TOKEN_EXPIRY] ?: 0L)
-    }.first()
+    suspend fun getSmartcarTokens(): Triple<String?, String?, Long> {
+        val (snapshot, decoded) = readSecretsWithMigration(
+            KEY_SMARTCAR_ACCESS_TOKEN,
+            KEY_SMARTCAR_REFRESH_TOKEN
+        )
+        return Triple(
+            decoded[KEY_SMARTCAR_ACCESS_TOKEN],
+            decoded[KEY_SMARTCAR_REFRESH_TOKEN],
+            snapshot[KEY_SMARTCAR_TOKEN_EXPIRY] ?: 0L
+        )
+    }
 
     suspend fun getSmartcarVehicleId(): String? = dataStore.data.map { it[KEY_SMARTCAR_VEHICLE_ID] }.first()
 
@@ -795,45 +855,46 @@ class PreferencesManager internal constructor(
         }
     }
 
-    suspend fun getTeslaCredentials(): Pair<String?, String?> = dataStore.data.map {
-        Pair(it[KEY_TESLA_CLIENT_ID], it[KEY_TESLA_CLIENT_SECRET])
-    }.first()
+    suspend fun getTeslaCredentials(): Pair<String?, String?> {
+        val (snapshot, decoded) = readSecretsWithMigration(KEY_TESLA_CLIENT_SECRET)
+        return Pair(snapshot[KEY_TESLA_CLIENT_ID], decoded[KEY_TESLA_CLIENT_SECRET])
+    }
 
     suspend fun setTeslaCredentials(clientId: String?, clientSecret: String?, accessToken: String? = null) {
         dataStore.edit { prefs ->
-            if (clientId.isNullOrBlank()) prefs.remove(KEY_TESLA_CLIENT_ID)
-            else prefs[KEY_TESLA_CLIENT_ID] = clientId.trim()
-
-            if (clientSecret.isNullOrBlank()) prefs.remove(KEY_TESLA_CLIENT_SECRET)
-            else prefs[KEY_TESLA_CLIENT_SECRET] = clientSecret.trim()
-
-            if (accessToken != null) {
-                val trimmedToken = accessToken.trim()
-                if (trimmedToken.isEmpty()) {
-                    prefs.remove(KEY_TESLA_ACCESS_TOKEN)
-                    prefs.remove(KEY_TESLA_REFRESH_TOKEN)
-                    prefs.remove(KEY_TESLA_TOKEN_EXPIRY)
-                } else if (trimmedToken != prefs[KEY_TESLA_ACCESS_TOKEN]) {
-                    prefs[KEY_TESLA_ACCESS_TOKEN] = trimmedToken
-                    prefs.remove(KEY_TESLA_REFRESH_TOKEN)
-                    prefs.remove(KEY_TESLA_TOKEN_EXPIRY)
-                }
-            }
+            prefs.updateProviderCredentials(
+                clientIdKey = KEY_TESLA_CLIENT_ID,
+                clientSecretKey = KEY_TESLA_CLIENT_SECRET,
+                accessTokenKey = KEY_TESLA_ACCESS_TOKEN,
+                tokenExpiryKey = KEY_TESLA_TOKEN_EXPIRY,
+                refreshTokenKey = KEY_TESLA_REFRESH_TOKEN,
+                clientId = clientId,
+                clientSecret = clientSecret,
+                accessToken = accessToken
+            )
         }
     }
 
     suspend fun saveTeslaTokens(accessToken: String, refreshToken: String?, expiresInSeconds: Long) {
         val expiryMs = System.currentTimeMillis() + (expiresInSeconds * 1000L)
         dataStore.edit { prefs ->
-            prefs[KEY_TESLA_ACCESS_TOKEN] = accessToken
-            if (!refreshToken.isNullOrBlank()) prefs[KEY_TESLA_REFRESH_TOKEN] = refreshToken
+            prefs.setEncryptedSecret(KEY_TESLA_ACCESS_TOKEN, accessToken)
+            if (!refreshToken.isNullOrBlank()) prefs.setEncryptedSecret(KEY_TESLA_REFRESH_TOKEN, refreshToken)
             prefs[KEY_TESLA_TOKEN_EXPIRY] = expiryMs
         }
     }
 
-    suspend fun getTeslaTokens(): Triple<String?, String?, Long> = dataStore.data.map {
-        Triple(it[KEY_TESLA_ACCESS_TOKEN], it[KEY_TESLA_REFRESH_TOKEN], it[KEY_TESLA_TOKEN_EXPIRY] ?: 0L)
-    }.first()
+    suspend fun getTeslaTokens(): Triple<String?, String?, Long> {
+        val (snapshot, decoded) = readSecretsWithMigration(
+            KEY_TESLA_ACCESS_TOKEN,
+            KEY_TESLA_REFRESH_TOKEN
+        )
+        return Triple(
+            decoded[KEY_TESLA_ACCESS_TOKEN],
+            decoded[KEY_TESLA_REFRESH_TOKEN],
+            snapshot[KEY_TESLA_TOKEN_EXPIRY] ?: 0L
+        )
+    }
 
     suspend fun disconnectTesla() {
         dataStore.edit { prefs ->
