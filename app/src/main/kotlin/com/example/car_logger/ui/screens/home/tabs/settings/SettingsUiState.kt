@@ -1,5 +1,6 @@
 package com.example.car_logger.ui.screens.home.tabs.settings
 
+import android.content.IntentSender
 import android.net.Uri
 import androidx.compose.runtime.Immutable
 import com.example.car_logger.data.local.PreferencesManager
@@ -12,6 +13,8 @@ data class GeneralBackupSettingsState(
     val garageName: String = PreferencesManager.DEFAULT_GARAGE_NAME,
     val isDriveConnected: Boolean = false,
     val driveEmail: String = "",
+    val isDriveReauthRequired: Boolean = false,
+    val driveStatusMessage: String = "",
     val geminiKey: String = "",
     val autoDevKey: String = "",
     val smartcarConnected: Boolean = false,
@@ -121,7 +124,7 @@ sealed interface SettingsDialogState {
 sealed interface SettingsUiEvent {
     data class ShowToast(val message: String, val longDuration: Boolean = false) : SettingsUiEvent
     data class OpenExternalUrl(val url: String) : SettingsUiEvent
-    data object LaunchGoogleSignIn : SettingsUiEvent
+    data class LaunchGoogleDriveConsent(val intentSender: IntentSender) : SettingsUiEvent
 }
 
 @Immutable

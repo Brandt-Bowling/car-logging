@@ -2,24 +2,17 @@ package com.example.car_logger.services
 
 import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.util.Log
-import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.auth.api.signin.GoogleSignInAccount
-import com.google.android.gms.auth.api.signin.GoogleSignInClient
-import com.google.android.gms.auth.api.signin.GoogleSignInOptions
-import com.google.android.gms.common.api.Scope
-import com.google.api.client.http.javanet.NetHttpTransport
-import com.google.api.client.googleapis.extensions.android.gms.auth.GoogleAccountCredential
-import com.google.api.client.json.gson.GsonFactory
-import com.google.api.services.drive.Drive
+import com.example.car_logger.data.local.PreferencesManager
 import com.google.api.services.drive.DriveScopes
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
-import java.util.Collections
+import okhttp3.OkHttpClient
 
 data class DriveFileItem(
     val id: String,
@@ -31,164 +24,284 @@ data class DriveFileItem(
     val isFolder: Boolean = false
 )
 
-open class GoogleDriveService private constructor(
-    private val context: Context?,
-    initialUser: GoogleSignInAccount?
+open class GoogleDriveService internal constructor(
+    private val authClient: DriveAuthorizationClient,
+    private val apiClient: DriveApiClient,
+    private val preferencesManager: PreferencesManager? = null,
+    private val tokenRevoker: DriveTokenRevoker = NoOpDriveTokenRevoker,
+    initialUser: DriveAccount? = null
 ) {
 
-    constructor(context: Context) : this(
-        context = context.applicationContext ?: context,
-        initialUser = GoogleSignIn.getLastSignedInAccount(context.applicationContext ?: context)
+    internal constructor(
+        initialUser: DriveAccount? = null
+    ) : this(
+        authClient = NoOpDriveAuthorizationClient,
+        apiClient = NoOpDriveApiClient,
+        preferencesManager = null,
+        tokenRevoker = NoOpDriveTokenRevoker,
+        initialUser = initialUser
     )
 
-    internal constructor(
-        initialUser: GoogleSignInAccount? = null
+    constructor(
+        context: Context,
+        preferencesManager: PreferencesManager? = null,
+        httpClient: OkHttpClient
     ) : this(
-        context = null,
-        initialUser = initialUser
+        authClient = PlayServicesDriveAuthorizationClient(context.applicationContext ?: context),
+        apiClient = GoogleDriveApiClient(),
+        preferencesManager = preferencesManager,
+        tokenRevoker = GoogleOAuthTokenRevoker(httpClient)
     )
 
     companion object {
         private const val TAG = "GoogleDriveService"
-        val SCOPES = listOf(
-            DriveScopes.DRIVE_READONLY,
-            "email"
-        )
+        private const val FALLBACK_ACCOUNT_EMAIL = "Connected Google account"
+        val SCOPES = listOf(DriveScopes.DRIVE_READONLY)
     }
 
-    private val _currentUser = MutableStateFlow<GoogleSignInAccount?>(initialUser)
-    open val currentUser: StateFlow<GoogleSignInAccount?> = _currentUser.asStateFlow()
+    private val _currentUser = MutableStateFlow<DriveAccount?>(initialUser)
+    open val currentUser: StateFlow<DriveAccount?> = _currentUser.asStateFlow()
 
-    private val googleSignInClient: GoogleSignInClient? by lazy {
-        val appContext = context ?: return@lazy null
-        val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-            .requestEmail()
-            .requestScopes(Scope(DriveScopes.DRIVE_READONLY))
-            .build()
-        GoogleSignIn.getClient(appContext, gso)
-    }
+    private val _authState = MutableStateFlow<DriveAuthState>(
+        initialUser?.let { DriveAuthState.Connected(it) } ?: DriveAuthState.Disconnected
+    )
+    open val authState: StateFlow<DriveAuthState> = _authState.asStateFlow()
 
-    open fun getSignInIntent(): Intent {
-        val client = checkNotNull(googleSignInClient) {
-            "GoogleDriveService requires an Android Context to create a sign-in Intent"
-        }
-        return client.signInIntent
-    }
+    @Volatile
+    private var activeAccessToken: String? = null
 
-    open fun handleSignInResult(account: GoogleSignInAccount?) {
-        _currentUser.value = account
-    }
-
-    open suspend fun signOut(): Unit = withContext(Dispatchers.IO) {
-        try {
-            googleSignInClient?.signOut()
+    open suspend fun restoreAuthorizationSilently(): DriveAuthState {
+        val savedEmail = preferencesManager?.getDriveAccountEmail()?.trim()?.takeIf { it.isNotEmpty() }
+        if (savedEmail == null) {
+            activeAccessToken = null
             _currentUser.value = null
-        } catch (e: Exception) {
-            Log.e(TAG, "Sign out error: ${e.message}", e)
+            _authState.value = DriveAuthState.Disconnected
+            return DriveAuthState.Disconnected
         }
-    }
 
-    open suspend fun checkSilentSignIn(): GoogleSignInAccount? = withContext(Dispatchers.IO) {
-        val client = googleSignInClient ?: return@withContext null
-        try {
-            val account = client.silentSignIn().result
-            _currentUser.value = account
-            account
-        } catch (e: Exception) {
-            Log.d(TAG, "Silent sign in not available: ${e.message}")
-            null
-        }
-    }
-
-    private fun getDriveClient(): Drive? {
-        val appContext = context ?: return null
-        val account = _currentUser.value ?: return null
-        val credential = GoogleAccountCredential.usingOAuth2(
-            appContext,
-            Collections.singleton(DriveScopes.DRIVE_READONLY)
+        val savedAccount = DriveAccount(
+            email = savedEmail,
+            displayName = preferencesManager?.getDriveAccountName()
         )
-        credential.selectedAccount = account.account
-
-        return Drive.Builder(
-            NetHttpTransport(),
-            GsonFactory.getDefaultInstance(),
-            credential
-        )
-            .setApplicationName("Garage Journal")
-            .build()
-    }
-
-    open suspend fun listFolders(
-        parentId: String = "root",
-        searchName: String? = null
-    ): List<DriveFileItem> = withContext(Dispatchers.IO) {
-        val drive = getDriveClient() ?: return@withContext emptyList()
-        try {
-            val query = if (!searchName.isNullOrBlank()) {
-                val escaped = searchName.replace("'", "\\'")
-                "mimeType = 'application/vnd.google-apps.folder' and name contains '$escaped' and trashed = false"
-            } else {
-                "mimeType = 'application/vnd.google-apps.folder' and '$parentId' in parents and trashed = false"
+        return when (val result = authClient.authorize(accountEmail = savedEmail)) {
+            is PlatformDriveAuthResult.Authorized -> {
+                try {
+                    completeSignIn(result.accessToken, throwOnUnauthorized = true)
+                    _authState.value
+                } catch (_: DriveUnauthorizedException) {
+                    recoverAndRetry(
+                        staleToken = result.accessToken,
+                        operationName = "restoreAuthorizationSilently",
+                        fallback = _authState.value
+                    ) { refreshedToken ->
+                        completeSignIn(refreshedToken, throwOnUnauthorized = true)
+                        _authState.value
+                    }
+                    _authState.value
+                }
             }
-
-            val result = drive.files().list()
-                .setQ(query)
-                .setSpaces("drive")
-                .setPageSize(100)
-                .setFields("files(id, name, mimeType)")
-                .execute()
-
-            result.files?.map { file ->
-                DriveFileItem(
-                    id = file.id,
-                    name = file.name,
-                    mimeType = file.mimeType,
-                    isFolder = true
-                )
-            } ?: emptyList()
-        } catch (e: Exception) {
-            Log.e(TAG, "listFolders error: ${e.message}", e)
-            emptyList()
+            else -> transitionFromAuthFailure(savedAccount, result)
         }
     }
 
-    open suspend fun listFiles(folderId: String): List<DriveFileItem> = withContext(Dispatchers.IO) {
-        val drive = getDriveClient() ?: return@withContext emptyList()
-        try {
-            val query = "'$folderId' in parents and mimeType != 'application/vnd.google-apps.folder' and trashed = false"
-            val result = drive.files().list()
-                .setQ(query)
-                .setSpaces("drive")
-                .setPageSize(200)
-                .setFields("files(id, name, mimeType, size, webViewLink, createdTime)")
-                .execute()
+    open suspend fun requestAuthorization(): DriveAuthorizationRequestResult {
+        val savedEmail = preferencesManager?.getDriveAccountEmail()
+        return processPlatformAuthResult(authClient.authorize(accountEmail = savedEmail))
+    }
 
-            result.files?.map { file ->
-                DriveFileItem(
-                    id = file.id,
-                    name = file.name,
-                    mimeType = file.mimeType,
-                    size = file.getSize(),
-                    webViewLink = file.webViewLink,
-                    createdTime = file.createdTime?.toStringRfc3339(),
-                    isFolder = false
-                )
-            } ?: emptyList()
-        } catch (e: Exception) {
-            Log.e(TAG, "listFiles error: ${e.message}", e)
-            emptyList()
+    open suspend fun handleAuthorizationActivityResult(
+        resultCode: Int,
+        data: Intent?
+    ): DriveAuthorizationRequestResult =
+        processPlatformAuthResult(authClient.parseActivityResult(resultCode, data))
+
+    private suspend fun processPlatformAuthResult(
+        result: PlatformDriveAuthResult
+    ): DriveAuthorizationRequestResult {
+        return when (result) {
+            is PlatformDriveAuthResult.Authorized -> {
+                val account = completeSignIn(result.accessToken)
+                DriveAuthorizationRequestResult.Authorized(account)
+            }
+            is PlatformDriveAuthResult.NeedsResolution -> {
+                val sender = result.intentSender
+                if (sender != null) {
+                    DriveAuthorizationRequestResult.ResolutionRequired(sender)
+                } else {
+                    DriveAuthorizationRequestResult.Failed("Google Drive consent prompt unavailable")
+                }
+            }
+            PlatformDriveAuthResult.Cancelled -> DriveAuthorizationRequestResult.Cancelled
+            is PlatformDriveAuthResult.Failed -> {
+                Log.w(TAG, "Drive authorization failed: ${result.message}")
+                DriveAuthorizationRequestResult.Failed(result.message, result.cause)
+            }
         }
     }
 
-    open suspend fun downloadFileBytes(fileId: String): ByteArray? = withContext(Dispatchers.IO) {
-        val drive = getDriveClient() ?: return@withContext null
-        try {
-            val outputStream = ByteArrayOutputStream()
-            drive.files().get(fileId).executeMediaAndDownloadTo(outputStream)
-            outputStream.toByteArray()
+    private suspend fun completeSignIn(
+        accessToken: String,
+        throwOnUnauthorized: Boolean = false
+    ): DriveAccount {
+        activeAccessToken = accessToken
+        val savedEmail = preferencesManager?.getDriveAccountEmail()
+        val savedName = preferencesManager?.getDriveAccountName()
+        val fetchedProfile = try {
+            apiClient.fetchUserProfile(accessToken)
+        } catch (e: DriveUnauthorizedException) {
+            if (throwOnUnauthorized) throw e
+            Log.w(TAG, "Drive profile fetch unauthorized: ${e.message}")
+            null
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.e(TAG, "downloadFileBytes error: ${e.message}", e)
+            Log.w(TAG, "Unable to fetch Drive profile: ${e.message}")
             null
         }
+        val account = fetchedProfile ?: DriveAccount(
+            email = savedEmail ?: FALLBACK_ACCOUNT_EMAIL,
+            displayName = savedName
+        )
+        if (fetchedProfile != null) {
+            preferencesManager?.setDriveAccount(account.email, account.displayName)
+        }
+        _currentUser.value = account
+        _authState.value = DriveAuthState.Connected(account)
+        return account
     }
+
+    private fun transitionFromAuthFailure(
+        account: DriveAccount?,
+        result: PlatformDriveAuthResult
+    ): DriveAuthState.ReauthorizationRequired {
+        return when (result) {
+            is PlatformDriveAuthResult.NeedsResolution ->
+                transitionToReauthorization(account, result.intentSender)
+            PlatformDriveAuthResult.Cancelled ->
+                transitionToReauthorization(account, intentSender = null)
+            is PlatformDriveAuthResult.Failed -> {
+                Log.w(TAG, "Drive authorization failure: ${result.message}")
+                transitionToReauthorization(account, intentSender = null, message = result.message)
+            }
+            is PlatformDriveAuthResult.Authorized ->
+                transitionToReauthorization(account, intentSender = null)
+        }
+    }
+
+    private fun transitionToReauthorization(
+        account: DriveAccount?,
+        intentSender: IntentSender?,
+        message: String = "Google Drive access expired. Sign in again to continue."
+    ): DriveAuthState.ReauthorizationRequired {
+        activeAccessToken = null
+        _currentUser.value = null
+        val state = DriveAuthState.ReauthorizationRequired(
+            account = account,
+            intentSender = intentSender,
+            message = message
+        )
+        _authState.value = state
+        return state
+    }
+
+    private suspend inline fun runBestEffort(actionName: String, crossinline block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "$actionName failed: ${e.message}")
+        }
+    }
+
+    open suspend fun disconnect(): Unit = withContext(Dispatchers.IO) {
+        val tokenToRevoke = activeAccessToken
+        activeAccessToken = null
+        _currentUser.value = null
+        _authState.value = DriveAuthState.Disconnected
+        preferencesManager?.clearDriveAccount()
+
+        if (!tokenToRevoke.isNullOrBlank()) {
+            runBestEffort("Drive token revocation") { tokenRevoker.revoke(tokenToRevoke) }
+            runBestEffort("Drive cached token clear") { authClient.clearCachedToken(tokenToRevoke) }
+        }
+    }
+
+    private suspend fun <T> executeAuthenticated(
+        operationName: String,
+        fallback: T,
+        block: suspend (String) -> T
+    ): T = withContext(Dispatchers.IO) {
+        var token = activeAccessToken
+        if (token.isNullOrBlank()) {
+            if (_authState.value is DriveAuthState.Disconnected &&
+                !preferencesManager?.getDriveAccountEmail().isNullOrBlank()
+            ) {
+                restoreAuthorizationSilently()
+                token = activeAccessToken
+            }
+        }
+        val currentToken = token ?: return@withContext fallback
+
+        try {
+            block(currentToken)
+        } catch (e: DriveUnauthorizedException) {
+            Log.w(TAG, "$operationName unauthorized, attempting silent re-authorization: ${e.message}")
+            recoverAndRetry(currentToken, operationName, fallback, block)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "$operationName error: ${e.message}", e)
+            fallback
+        }
+    }
+
+    private suspend fun <T> recoverAndRetry(
+        staleToken: String,
+        operationName: String,
+        fallback: T,
+        block: suspend (String) -> T
+    ): T {
+        val lastAccount = _currentUser.value ?: preferencesManager?.getDriveAccountEmail()?.let {
+            DriveAccount(it, preferencesManager.getDriveAccountName())
+        }
+        activeAccessToken = null
+        runBestEffort("Clear stale Drive token") { authClient.clearCachedToken(staleToken) }
+
+        return when (val refresh = authClient.authorize(accountEmail = lastAccount?.email)) {
+            is PlatformDriveAuthResult.Authorized -> {
+                try {
+                    completeSignIn(refresh.accessToken, throwOnUnauthorized = true)
+                    block(refresh.accessToken)
+                } catch (_: DriveUnauthorizedException) {
+                    transitionToReauthorization(lastAccount, intentSender = null)
+                    fallback
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "$operationName retry error: ${e.message}", e)
+                    fallback
+                }
+            }
+            else -> {
+                transitionFromAuthFailure(lastAccount, refresh)
+                fallback
+            }
+        }
+    }
+
+    open suspend fun listFolders(parentId: String = "root", searchName: String? = null): List<DriveFileItem> =
+        executeAuthenticated("listFolders", emptyList()) { token ->
+            apiClient.listFolders(token, parentId = parentId, searchName = searchName)
+        }
+
+    open suspend fun listFiles(folderId: String): List<DriveFileItem> =
+        executeAuthenticated("listFiles", emptyList()) { token ->
+            apiClient.listFiles(token, folderId = folderId)
+        }
+
+    open suspend fun downloadFileBytes(fileId: String): ByteArray? =
+        executeAuthenticated("downloadFileBytes", null) { token ->
+            apiClient.downloadFileBytes(token, fileId = fileId)
+        }
 }

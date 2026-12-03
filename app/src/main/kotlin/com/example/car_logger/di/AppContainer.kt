@@ -90,7 +90,11 @@ class AppContainer private constructor(
     }
 
     val googleDriveService: GoogleDriveService by lazy {
-        googleDriveServiceOverride ?: GoogleDriveService(requireAppContext())
+        googleDriveServiceOverride ?: GoogleDriveService(
+            context = requireAppContext(),
+            preferencesManager = preferencesManager,
+            httpClient = httpClient
+        )
     }
 
     val vehicleImageRepository: VehicleImageRepository by lazy {

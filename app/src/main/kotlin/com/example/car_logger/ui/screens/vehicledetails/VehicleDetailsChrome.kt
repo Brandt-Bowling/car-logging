@@ -148,6 +148,8 @@ internal data class VehicleDetailsBodyState(
     val searchQuery: String,
     val selectedYearFilter: Int?,
     val isDriveSignedIn: Boolean,
+    val driveAccountEmail: String? = null,
+    val isDriveReauthRequired: Boolean = false,
     val isSyncingDrive: Boolean
 )
 
@@ -167,6 +169,7 @@ internal data class VehicleDetailsBodyCallbacks(
     val onDeleteRecord: (String) -> Unit,
     val onOpenFolderPicker: () -> Unit,
     val onSyncDriveFolder: () -> Unit,
+    val onReconnectDrive: () -> Unit = {},
     val onUpdateOdometer: (Int) -> Unit,
     val onUpdateDocument: (String?, String?, String?) -> Unit
 )
@@ -221,7 +224,10 @@ internal fun VehicleDetailsBodyContent(
                     onOpenFolderPicker = callbacks.onOpenFolderPicker,
                     onSyncDriveFolder = callbacks.onSyncDriveFolder,
                     onUpdateOdometer = callbacks.onUpdateOdometer,
-                    onUpdateDocument = callbacks.onUpdateDocument
+                    onUpdateDocument = callbacks.onUpdateDocument,
+                    driveAccountEmail = state.driveAccountEmail,
+                    isDriveReauthRequired = state.isDriveReauthRequired,
+                    onReconnectDrive = callbacks.onReconnectDrive
                 )
             }
         }

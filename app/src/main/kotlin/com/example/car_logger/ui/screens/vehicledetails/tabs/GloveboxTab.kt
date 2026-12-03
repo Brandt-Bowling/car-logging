@@ -53,6 +53,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.Glovebox
+import com.example.car_logger.services.DriveAccount
+import com.example.car_logger.services.DriveAuthState
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.ui.theme.expressiveBounceClick
 import java.text.NumberFormat
@@ -68,7 +70,10 @@ fun GloveboxTab(
     onSyncDriveFolder: () -> Unit,
     onUpdateOdometer: (Int) -> Unit,
     onUpdateDocument: (registration: String?, insurance: String?, manual: String?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    driveAccountEmail: String? = null,
+    isDriveReauthRequired: Boolean = false,
+    onReconnectDrive: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var showEditOdometerDialog by remember { mutableStateOf(false) }
@@ -109,9 +114,12 @@ fun GloveboxTab(
             DriveSyncGloveboxCard(
                 car = car,
                 isDriveSignedIn = isDriveSignedIn,
+                driveAccountEmail = driveAccountEmail,
+                isDriveReauthRequired = isDriveReauthRequired,
                 isSyncingDrive = isSyncingDrive,
                 onOpenFolderPicker = onOpenFolderPicker,
-                onSyncDriveFolder = onSyncDriveFolder
+                onSyncDriveFolder = onSyncDriveFolder,
+                onReconnectDrive = onReconnectDrive
             )
         }
         item {
@@ -237,10 +245,18 @@ private fun OdometerGloveboxCard(
 private fun DriveSyncGloveboxCard(
     car: Car,
     isDriveSignedIn: Boolean,
+    driveAccountEmail: String?,
+    isDriveReauthRequired: Boolean,
     isSyncingDrive: Boolean,
     onOpenFolderPicker: () -> Unit,
-    onSyncDriveFolder: () -> Unit
+    onSyncDriveFolder: () -> Unit,
+    onReconnectDrive: () -> Unit
 ) {
+    val accountLabel = formatGloveboxDriveAccountLabel(
+        isDriveSignedIn = isDriveSignedIn,
+        isDriveReauthRequired = isDriveReauthRequired,
+        driveAccountEmail = driveAccountEmail
+    )
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -254,7 +270,11 @@ private fun DriveSyncGloveboxCard(
                 Icon(
                     imageVector = if (isDriveSignedIn) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
                     contentDescription = null,
-                    tint = if (isDriveSignedIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                    tint = when {
+                        isDriveSignedIn -> MaterialTheme.colorScheme.primary
+                        isDriveReauthRequired -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.outline
+                    }
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text("Google Drive sync", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -262,31 +282,53 @@ private fun DriveSyncGloveboxCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            if (isDriveSignedIn) {
-                Text(
-                    text = "Folder: ${car.driveFolderName ?: "No folder selected"}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = onOpenFolderPicker) {
-                        Icon(Icons.Filled.DriveFileMove, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Choose folder")
+            when {
+                isDriveSignedIn -> {
+                    if (accountLabel != null) {
+                        Text(
+                            text = accountLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
                     }
-                    if (!car.driveFolderId.isNullOrBlank()) {
-                        OutlinedButton(onClick = onSyncDriveFolder, enabled = !isSyncingDrive) {
-                            Text(if (isSyncingDrive) "Syncing..." else "Sync now")
+                    Text(
+                        text = "Folder: ${car.driveFolderName ?: "No folder selected"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(onClick = onOpenFolderPicker) {
+                            Icon(Icons.Filled.DriveFileMove, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Choose folder")
+                        }
+                        if (!car.driveFolderId.isNullOrBlank()) {
+                            OutlinedButton(onClick = onSyncDriveFolder, enabled = !isSyncingDrive) {
+                                Text(if (isSyncingDrive) "Syncing..." else "Sync now")
+                            }
                         }
                     }
                 }
-            } else {
-                Text(
-                    text = "Sign in to Google Drive in Settings to import receipts automatically.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                isDriveReauthRequired -> {
+                    Text(
+                        text = accountLabel ?: "Reconnect required",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    FilledTonalButton(onClick = onReconnectDrive) {
+                        Text("Reconnect Google Drive")
+                    }
+                }
+                else -> {
+                    Text(
+                        text = "Sign in to Google Drive in Settings to import receipts automatically.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -349,4 +391,27 @@ fun DocumentCard(
             }
         }
     }
+}
+
+internal fun formatGloveboxDriveAccountLabel(
+    isDriveSignedIn: Boolean,
+    isDriveReauthRequired: Boolean,
+    driveAccountEmail: String?
+): String? = when {
+    isDriveSignedIn && !driveAccountEmail.isNullOrBlank() -> "Connected as $driveAccountEmail"
+    isDriveReauthRequired && !driveAccountEmail.isNullOrBlank() -> "Reconnect required ($driveAccountEmail)"
+    isDriveReauthRequired -> "Reconnect required"
+    else -> null
+}
+
+internal fun formatGloveboxDriveAccountLabel(
+    authState: DriveAuthState,
+    currentUser: DriveAccount?
+): String? = when (authState) {
+    is DriveAuthState.Connected -> "Connected as ${authState.account.email}"
+    is DriveAuthState.ReauthorizationRequired -> {
+        val email = authState.account?.email ?: currentUser?.email
+        if (!email.isNullOrBlank()) "Reconnect required ($email)" else "Reconnect required"
+    }
+    DriveAuthState.Disconnected -> currentUser?.email?.let { "Connected as $it" }
 }

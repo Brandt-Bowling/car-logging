@@ -1,6 +1,8 @@
 package com.example.car_logger.ui.screens.home.tabs.settings
 
 import com.example.car_logger.data.local.PreferencesManager
+import com.example.car_logger.services.DriveAccount
+import com.example.car_logger.services.DriveAuthState
 import com.example.car_logger.services.OdometerSyncService
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -237,5 +239,23 @@ internal fun formatSmartcarDcSubtitle(
                 "Tap Check / Sync to probe vehicle DC charging support"
             }
         }
+    }
+}
+
+internal fun formatGoogleDriveSettingsSubtitle(
+    authState: DriveAuthState,
+    currentUser: DriveAccount?
+): String = when (authState) {
+    is DriveAuthState.Connected -> authState.account.email
+    is DriveAuthState.ReauthorizationRequired -> {
+        val email = authState.account?.email ?: currentUser?.email
+        if (!email.isNullOrBlank()) {
+            "$email • Reconnect required"
+        } else {
+            authState.message
+        }
+    }
+    DriveAuthState.Disconnected -> {
+        currentUser?.email ?: "Back up and import service receipts"
     }
 }

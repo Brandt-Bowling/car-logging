@@ -11,11 +11,12 @@ import com.example.car_logger.data.local.WakeProtectionPolicy
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.entity.CarEntity
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.services.DriveAuthState
+import com.example.car_logger.services.DriveAuthorizationRequestResult
 import com.example.car_logger.services.GoogleDriveService
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.SyncSchedulerController
 import com.example.car_logger.services.WallConnectorType
-import com.google.android.gms.auth.api.signin.GoogleSignInAccount
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -55,8 +56,6 @@ class SettingsViewModel(
         currentUiState = { uiState.value },
         currentCars = ::currentCars
     )
-
-    fun googleSignInIntent(): Intent = googleDriveService.getSignInIntent()
 
     fun refreshAuthStatus() {
         viewModelScope.launch {
@@ -114,15 +113,35 @@ class SettingsViewModel(
     }
 
     fun requestGoogleSignIn() {
-        _events.tryEmit(SettingsUiEvent.LaunchGoogleSignIn)
+        val pendingSender = (googleDriveService.authState.value as? DriveAuthState.ReauthorizationRequired)?.intentSender
+        if (pendingSender != null) {
+            _events.tryEmit(SettingsUiEvent.LaunchGoogleDriveConsent(pendingSender))
+            return
+        }
+        viewModelScope.launch {
+            when (val result = googleDriveService.requestAuthorization()) {
+                is DriveAuthorizationRequestResult.ResolutionRequired -> {
+                    _events.emit(SettingsUiEvent.LaunchGoogleDriveConsent(result.intentSender))
+                }
+                is DriveAuthorizationRequestResult.Failed -> {
+                    _events.emit(SettingsUiEvent.ShowToast(result.message, longDuration = true))
+                }
+                else -> Unit
+            }
+        }
     }
 
-    fun handleGoogleSignInResult(account: GoogleSignInAccount?) {
-        googleDriveService.handleSignInResult(account)
+    fun handleGoogleDriveAuthResult(resultCode: Int, data: Intent?) {
+        viewModelScope.launch {
+            val result = googleDriveService.handleAuthorizationActivityResult(resultCode, data)
+            if (result is DriveAuthorizationRequestResult.Failed) {
+                _events.emit(SettingsUiEvent.ShowToast(result.message, longDuration = true))
+            }
+        }
     }
 
     fun signOutGoogleDrive() {
-        viewModelScope.launch { googleDriveService.signOut() }
+        viewModelScope.launch { googleDriveService.disconnect() }
     }
 
     fun setWakePolicy(policy: WakeProtectionPolicy) {

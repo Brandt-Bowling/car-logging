@@ -1,6 +1,9 @@
 package com.example.car_logger.ui.screens.vehicledetails
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,6 +52,25 @@ fun VehicleDetailsScreen(
     var isToolbarExpanded by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(currentSubView) { isToolbarExpanded = true }
 
+    val driveReconnectLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        viewModel.handleDriveAuthResult(result.resultCode, result.data)
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.driveEvents.collect { event ->
+            when (event) {
+                is VehicleDetailsDriveEvent.LaunchConsent -> {
+                    driveReconnectLauncher.launch(IntentSenderRequest.Builder(event.intentSender).build())
+                }
+                is VehicleDetailsDriveEvent.ShowToast -> {
+                    Toast.makeText(context, event.message, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     val runOdometerSync: (Boolean) -> Unit = { forceWake ->
         Toast.makeText(context, "Syncing ${carItem.displayName}...", Toast.LENGTH_SHORT).show()
         viewModel.syncLiveOdometer(forceWake = forceWake) {
@@ -68,6 +90,8 @@ fun VehicleDetailsScreen(
         searchQuery = viewModel.searchQuery.collectAsStateWithLifecycle().value,
         selectedYearFilter = viewModel.selectedYearFilter.collectAsStateWithLifecycle().value,
         isDriveSignedIn = viewModel.isDriveSignedIn.collectAsStateWithLifecycle().value,
+        driveAccountEmail = viewModel.driveAccountEmail.collectAsStateWithLifecycle().value,
+        isDriveReauthRequired = viewModel.isDriveReauthRequired.collectAsStateWithLifecycle().value,
         isSyncingDrive = viewModel.isSyncingDrive.collectAsStateWithLifecycle().value
     )
     val bodyCallbacks = VehicleDetailsBodyCallbacks(
@@ -85,6 +109,7 @@ fun VehicleDetailsScreen(
         onDeleteRecord = viewModel::deleteRecord,
         onOpenFolderPicker = { dialogState = dialogState.copy(folderPicker = true) },
         onSyncDriveFolder = { viewModel.syncDriveFolder() },
+        onReconnectDrive = viewModel::requestDriveReconnect,
         onUpdateOdometer = viewModel::updateOdometer,
         onUpdateDocument = { r, i, m -> viewModel.updateGloveboxDocument(r, i, m) }
     )

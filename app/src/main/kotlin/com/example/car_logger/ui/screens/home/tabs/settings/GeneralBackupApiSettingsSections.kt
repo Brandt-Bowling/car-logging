@@ -2,6 +2,7 @@ package com.example.car_logger.ui.screens.home.tabs.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -21,6 +22,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -61,6 +63,8 @@ internal fun BackupSettingsSection(
     driveEmail: String,
     onSignInClick: () -> Unit,
     onDisconnectClick: () -> Unit,
+    isDriveReauthRequired: Boolean = false,
+    driveStatusMessage: String = "",
     onExportBackupClick: () -> Unit = {},
     onImportBackupClick: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -71,17 +75,40 @@ internal fun BackupSettingsSection(
     ) {
         SettingsSectionHeader(title = "Backup")
         SettingsGroupCard {
+            val subtitle = when {
+                isDriveConnected -> driveEmail
+                isDriveReauthRequired && driveEmail.isNotBlank() -> "$driveEmail • Reconnect required"
+                isDriveReauthRequired && driveStatusMessage.isNotBlank() -> driveStatusMessage
+                else -> "Back up and import service receipts"
+            }
             SettingsRowItem(
                 icon = if (isDriveConnected) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
-                iconContainerColor = if (isDriveConnected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                iconTint = if (isDriveConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                iconContainerColor = when {
+                    isDriveConnected -> MaterialTheme.colorScheme.primaryContainer
+                    isDriveReauthRequired -> MaterialTheme.colorScheme.errorContainer
+                    else -> MaterialTheme.colorScheme.surfaceVariant
+                },
+                iconTint = when {
+                    isDriveConnected -> MaterialTheme.colorScheme.primary
+                    isDriveReauthRequired -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.outline
+                },
                 title = "Google Drive sync",
-                subtitle = if (isDriveConnected) driveEmail else "Back up and import service receipts",
+                subtitle = subtitle,
                 trailing = {
-                    if (isDriveConnected) {
-                        OutlinedButton(onClick = onDisconnectClick) { Text("Disconnect") }
-                    } else {
-                        Button(onClick = onSignInClick) { Text("Sign in") }
+                    when {
+                        isDriveConnected -> {
+                            OutlinedButton(onClick = onDisconnectClick) { Text("Disconnect") }
+                        }
+                        isDriveReauthRequired -> {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = onDisconnectClick) { Text("Disconnect") }
+                                Button(onClick = onSignInClick) { Text("Reconnect") }
+                            }
+                        }
+                        else -> {
+                            Button(onClick = onSignInClick) { Text("Sign in") }
+                        }
                     }
                 }
             )

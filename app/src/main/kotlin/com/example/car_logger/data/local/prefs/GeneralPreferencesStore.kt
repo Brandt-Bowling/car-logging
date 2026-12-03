@@ -8,7 +8,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
-internal class GeneralPreferencesStore(private val dataStore: DataStore<Preferences>) {
+internal class GeneralPreferencesStore(
+    private val dataStore: DataStore<Preferences>,
+    private val secretStorage: SecretPreferenceStorage
+) {
+
+    private val secretKeys = listOf(
+        PreferencesManager.KEY_GEMINI_API_KEY,
+        PreferencesManager.KEY_AUTO_DEV_API_KEY
+    )
 
     val garageNameFlow: Flow<String> = dataStore.data.map { prefs ->
         prefs[PreferencesManager.KEY_GARAGE_NAME] ?: PreferencesManager.DEFAULT_GARAGE_NAME
@@ -22,12 +30,16 @@ internal class GeneralPreferencesStore(private val dataStore: DataStore<Preferen
         prefs[PreferencesManager.KEY_SYNC_FOLDER_NAME]
     }
 
+    val driveAccountEmailFlow: Flow<String?> = dataStore.data.map { prefs ->
+        prefs[PreferencesManager.KEY_DRIVE_ACCOUNT_EMAIL]
+    }
+
     val geminiApiKeyFlow: Flow<String?> = dataStore.data.map { prefs ->
-        prefs[PreferencesManager.KEY_GEMINI_API_KEY]
+        secretStorage.decodeSecret(prefs[PreferencesManager.KEY_GEMINI_API_KEY], PreferencesManager.KEY_GEMINI_API_KEY)
     }
 
     val autoDevApiKeyFlow: Flow<String?> = dataStore.data.map { prefs ->
-        prefs[PreferencesManager.KEY_AUTO_DEV_API_KEY]
+        secretStorage.decodeSecret(prefs[PreferencesManager.KEY_AUTO_DEV_API_KEY], PreferencesManager.KEY_AUTO_DEV_API_KEY)
     }
 
     val importedFileIdsFlow: Flow<Set<String>> = dataStore.data.map { prefs ->
@@ -53,8 +65,36 @@ internal class GeneralPreferencesStore(private val dataStore: DataStore<Preferen
     suspend fun getGarageName(): String = garageNameFlow.first()
     suspend fun getSyncFolderId(): String? = syncFolderIdFlow.first()
     suspend fun getSyncFolderName(): String? = syncFolderNameFlow.first()
-    suspend fun getGeminiApiKey(): String? = geminiApiKeyFlow.first()
-    suspend fun getAutoDevApiKey(): String? = autoDevApiKeyFlow.first()
+    suspend fun getDriveAccountEmail(): String? = driveAccountEmailFlow.first()
+    suspend fun getDriveAccountName(): String? = dataStore.data.map { it[PreferencesManager.KEY_DRIVE_ACCOUNT_NAME] }.first()
+    suspend fun getGeminiApiKey(): String? = secretStorage.readSecretWithMigration(PreferencesManager.KEY_GEMINI_API_KEY)
+    suspend fun getAutoDevApiKey(): String? = secretStorage.readSecretWithMigration(PreferencesManager.KEY_AUTO_DEV_API_KEY)
+    suspend fun migrateLegacySecrets() = secretStorage.migrateKeys(secretKeys)
+
+    suspend fun setDriveAccount(email: String?, displayName: String?) {
+        dataStore.edit { prefs ->
+            val trimmedEmail = email?.trim().orEmpty()
+            if (trimmedEmail.isEmpty()) {
+                prefs.remove(PreferencesManager.KEY_DRIVE_ACCOUNT_EMAIL)
+                prefs.remove(PreferencesManager.KEY_DRIVE_ACCOUNT_NAME)
+            } else {
+                prefs[PreferencesManager.KEY_DRIVE_ACCOUNT_EMAIL] = trimmedEmail
+                val trimmedName = displayName?.trim().orEmpty()
+                if (trimmedName.isEmpty()) {
+                    prefs.remove(PreferencesManager.KEY_DRIVE_ACCOUNT_NAME)
+                } else {
+                    prefs[PreferencesManager.KEY_DRIVE_ACCOUNT_NAME] = trimmedName
+                }
+            }
+        }
+    }
+
+    suspend fun clearDriveAccount() {
+        dataStore.edit { prefs ->
+            prefs.remove(PreferencesManager.KEY_DRIVE_ACCOUNT_EMAIL)
+            prefs.remove(PreferencesManager.KEY_DRIVE_ACCOUNT_NAME)
+        }
+    }
     suspend fun getImportedFileIds(): Set<String> = importedFileIdsFlow.first()
     suspend fun isMigrationComplete(): Boolean = isMigrationCompleteFlow.first()
     suspend fun isMigrationV2Complete(): Boolean = isMigrationV2CompleteFlow.first()
@@ -86,21 +126,13 @@ internal class GeneralPreferencesStore(private val dataStore: DataStore<Preferen
 
     suspend fun setGeminiApiKey(key: String?) {
         dataStore.edit { prefs ->
-            if (key.isNullOrBlank()) {
-                prefs.remove(PreferencesManager.KEY_GEMINI_API_KEY)
-            } else {
-                prefs[PreferencesManager.KEY_GEMINI_API_KEY] = key.trim()
-            }
+            secretStorage.setEncryptedSecret(prefs, PreferencesManager.KEY_GEMINI_API_KEY, key)
         }
     }
 
     suspend fun setAutoDevApiKey(key: String?) {
         dataStore.edit { prefs ->
-            if (key.isNullOrBlank()) {
-                prefs.remove(PreferencesManager.KEY_AUTO_DEV_API_KEY)
-            } else {
-                prefs[PreferencesManager.KEY_AUTO_DEV_API_KEY] = key.trim()
-            }
+            secretStorage.setEncryptedSecret(prefs, PreferencesManager.KEY_AUTO_DEV_API_KEY, key)
         }
     }
 

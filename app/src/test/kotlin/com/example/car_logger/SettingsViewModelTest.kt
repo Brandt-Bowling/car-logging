@@ -1,5 +1,7 @@
 package com.example.car_logger
 
+import android.content.Intent
+import android.content.IntentSender
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -10,8 +12,12 @@ import com.example.car_logger.data.local.WakeProtectionPolicy
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.entity.CarEntity
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.services.DriveAccount
+import com.example.car_logger.services.DriveAuthorizationClient
 import com.example.car_logger.services.GoogleDriveService
+import com.example.car_logger.services.NoOpDriveApiClient
 import com.example.car_logger.services.OdometerSyncService
+import com.example.car_logger.services.PlatformDriveAuthResult
 import com.example.car_logger.services.SyncSchedulerController
 import com.example.car_logger.services.WallConnectorType
 import com.example.car_logger.ui.screens.home.tabs.settings.SettingsDialogState
@@ -80,7 +86,8 @@ class SettingsViewModelTest {
         cars: List<CarEntity> = listOf(
             CarEntity(id = "ev-tesla", make = "Tesla", model = "Model 3", year = 2024, isEv = true),
             CarEntity(id = "ev-gm", make = "Chevrolet", model = "Blazer EV", year = 2025, isEv = true)
-        )
+        ),
+        googleDriveService: GoogleDriveService = GoogleDriveService(initialUser = null)
     ): Pair<SettingsViewModel, PreferencesManager> {
         val prefsFile = File(tempFolder.newFolder("settings_vm_${System.nanoTime()}"), "prefs.preferences_pb")
         val dataStore = PreferenceDataStoreFactory.create(scope = testScope) { prefsFile }
@@ -92,7 +99,7 @@ class SettingsViewModelTest {
             override fun <T : ViewModel> create(modelClass: Class<T>): T = SettingsViewModel(
                 carDao = carDao,
                 preferencesManager = prefs,
-                googleDriveService = GoogleDriveService(initialUser = null),
+                googleDriveService = googleDriveService,
                 odometerSyncService = odometerSyncService,
                 syncSchedulerController = scheduler
             ) as T
@@ -199,7 +206,17 @@ class SettingsViewModelTest {
 
     @Test
     fun `requestGoogleSignIn wallConnectorMapping and externalUrl emit events`() = runBlocking {
-        val (vm, prefs) = createViewModel()
+        val sender = IntentSender::class.java.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+        val authClient = object : DriveAuthorizationClient {
+            override suspend fun authorize(accountEmail: String?) = PlatformDriveAuthResult.NeedsResolution(sender)
+            override fun parseActivityResult(resultCode: Int, data: Intent?) = PlatformDriveAuthResult.Cancelled
+        }
+        val driveService = GoogleDriveService(
+            authClient = authClient,
+            apiClient = NoOpDriveApiClient,
+            initialUser = null
+        )
+        val (vm, prefs) = createViewModel(googleDriveService = driveService)
         val collector = launch(start = CoroutineStart.UNDISPATCHED) { vm.uiState.collect {} }
         val events = mutableListOf<SettingsUiEvent>()
         val eventCollector = launch(start = CoroutineStart.UNDISPATCHED) { vm.events.collect { events.add(it) } }
@@ -221,12 +238,34 @@ class SettingsViewModelTest {
                     kotlinx.coroutines.delay(20)
                 }
             }
-            assertTrue(events.contains(SettingsUiEvent.LaunchGoogleSignIn))
+            assertTrue(events.any { it is SettingsUiEvent.LaunchGoogleDriveConsent && it.intentSender === sender })
             assertTrue(events.contains(SettingsUiEvent.OpenExternalUrl("https://developer.tesla.com/dashboard")))
             assertTrue(events.any { it is SettingsUiEvent.ShowToast && it.message.contains("Blazer EV") })
         } finally {
             collector.cancel()
             eventCollector.cancel()
+        }
+    }
+
+    @Test
+    fun `connected and reauth Drive states propagate to SettingsUiState`() = runBlocking {
+        val connectedDrive = GoogleDriveService(initialUser = DriveAccount("owner@example.com", "Owner"))
+        val (vm, _) = createViewModel(googleDriveService = connectedDrive)
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { vm.uiState.collect {} }
+        try {
+            val connectedState = withTimeout(5_000) {
+                vm.uiState.first { it.generalBackup.isDriveConnected }
+            }
+            assertEquals("owner@example.com", connectedState.generalBackup.driveEmail)
+            assertFalse(connectedState.generalBackup.isDriveReauthRequired)
+
+            vm.signOutGoogleDrive()
+            val disconnectedState = withTimeout(5_000) {
+                vm.uiState.first { !it.generalBackup.isDriveConnected }
+            }
+            assertEquals("", disconnectedState.generalBackup.driveEmail)
+        } finally {
+            collector.cancel()
         }
     }
 

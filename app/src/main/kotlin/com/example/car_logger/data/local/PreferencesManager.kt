@@ -14,7 +14,11 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.car_logger.data.local.prefs.ChargingSyncPreferencesStore
 import com.example.car_logger.data.local.prefs.GeneralPreferencesStore
 import com.example.car_logger.data.local.prefs.PricingPreferencesStore
+import com.example.car_logger.data.local.prefs.SecretPreferenceStorage
 import com.example.car_logger.data.local.prefs.TelemetryPreferencesStore
+import com.example.car_logger.data.security.AesGcmSecretCipher
+import com.example.car_logger.data.security.AndroidKeystoreSecretKeyProvider
+import com.example.car_logger.data.security.SecretCipher
 import kotlinx.coroutines.flow.Flow
 
 enum class WakeProtectionPolicy(val key: String, val label: String) {
@@ -30,19 +34,28 @@ enum class WakeProtectionPolicy(val key: String, val label: String) {
 
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "car_logger_preferences")
 
-class PreferencesManager internal constructor(private val dataStore: DataStore<Preferences>) {
+class PreferencesManager internal constructor(
+    private val dataStore: DataStore<Preferences>,
+    secretCipher: SecretCipher = AesGcmSecretCipher.createInMemory()
+) {
 
-    constructor(context: Context) : this(context.dataStore)
+    constructor(context: Context) : this(context.dataStore, defaultAndroidSecretCipher)
 
-    private val generalStore = GeneralPreferencesStore(dataStore)
-    private val telemetryStore = TelemetryPreferencesStore(dataStore)
+    private val secretStorage = SecretPreferenceStorage(dataStore, secretCipher)
+    private val generalStore = GeneralPreferencesStore(dataStore, secretStorage)
+    private val telemetryStore = TelemetryPreferencesStore(dataStore, secretStorage)
     private val chargingSyncStore = ChargingSyncPreferencesStore(dataStore)
     private val pricingStore = PricingPreferencesStore(dataStore)
 
     companion object {
+        private val defaultAndroidSecretCipher: SecretCipher by lazy {
+            AesGcmSecretCipher(AndroidKeystoreSecretKeyProvider())
+        }
         val KEY_GARAGE_NAME = stringPreferencesKey("garage_name")
         val KEY_SYNC_FOLDER_ID = stringPreferencesKey("sync_folder_id")
         val KEY_SYNC_FOLDER_NAME = stringPreferencesKey("sync_folder_name")
+        val KEY_DRIVE_ACCOUNT_EMAIL = stringPreferencesKey("drive_account_email")
+        val KEY_DRIVE_ACCOUNT_NAME = stringPreferencesKey("drive_account_name")
         val KEY_GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
         val KEY_AUTO_DEV_API_KEY = stringPreferencesKey("auto_dev_api_key")
         val KEY_IMPORTED_FILE_IDS = stringSetPreferencesKey("imported_file_ids")
@@ -153,6 +166,7 @@ class PreferencesManager internal constructor(private val dataStore: DataStore<P
     val garageNameFlow: Flow<String> get() = generalStore.garageNameFlow
     val syncFolderIdFlow: Flow<String?> get() = generalStore.syncFolderIdFlow
     val syncFolderNameFlow: Flow<String?> get() = generalStore.syncFolderNameFlow
+    val driveAccountEmailFlow: Flow<String?> get() = generalStore.driveAccountEmailFlow
     val geminiApiKeyFlow: Flow<String?> get() = generalStore.geminiApiKeyFlow
     val autoDevApiKeyFlow: Flow<String?> get() = generalStore.autoDevApiKeyFlow
     val importedFileIdsFlow: Flow<Set<String>> get() = generalStore.importedFileIdsFlow
@@ -162,6 +176,10 @@ class PreferencesManager internal constructor(private val dataStore: DataStore<P
     suspend fun getGarageName(): String = generalStore.getGarageName()
     suspend fun getSyncFolderId(): String? = generalStore.getSyncFolderId()
     suspend fun getSyncFolderName(): String? = generalStore.getSyncFolderName()
+    suspend fun getDriveAccountEmail(): String? = generalStore.getDriveAccountEmail()
+    suspend fun getDriveAccountName(): String? = generalStore.getDriveAccountName()
+    suspend fun setDriveAccount(email: String?, displayName: String?) = generalStore.setDriveAccount(email, displayName)
+    suspend fun clearDriveAccount() = generalStore.clearDriveAccount()
     suspend fun getGeminiApiKey(): String? = generalStore.getGeminiApiKey()
     suspend fun getAutoDevApiKey(): String? = generalStore.getAutoDevApiKey()
     suspend fun getImportedFileIds(): Set<String> = generalStore.getImportedFileIds()
@@ -180,6 +198,11 @@ class PreferencesManager internal constructor(private val dataStore: DataStore<P
     suspend fun setMigrationV2Complete(complete: Boolean = true) = generalStore.setMigrationV2Complete(complete)
     suspend fun setMigrationV3Complete(complete: Boolean = true) = generalStore.setMigrationV3Complete(complete)
     suspend fun setMockSeedInitialized(initialized: Boolean = true) = generalStore.setMockSeedInitialized(initialized)
+
+    suspend fun migrateLegacySecrets() {
+        generalStore.migrateLegacySecrets()
+        telemetryStore.migrateLegacySecrets()
+    }
 
     // Telemetry & OAuth
     val wakePolicyFlow: Flow<WakeProtectionPolicy> get() = telemetryStore.wakePolicyFlow

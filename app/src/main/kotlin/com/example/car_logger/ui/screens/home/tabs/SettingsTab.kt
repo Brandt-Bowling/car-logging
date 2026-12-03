@@ -6,6 +6,7 @@ import android.net.Uri
 import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,7 +41,6 @@ import com.example.car_logger.ui.screens.home.tabs.settings.VehicleSyncSettingsS
 import com.example.car_logger.ui.screens.home.tabs.settings.WorkChargingSettingsSection
 import com.example.car_logger.ui.screens.home.tabs.settings.buildDialogCallbacks
 import com.example.car_logger.ui.screens.home.tabs.settings.buildListCallbacks
-import com.google.android.gms.auth.api.signin.GoogleSignIn
 
 @Composable
 fun SettingsTab(
@@ -57,12 +57,9 @@ fun SettingsTab(
     }
 
     val signInLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
+        contract = ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
-        val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
-        try {
-            viewModel.handleGoogleSignInResult(task.result)
-        } catch (_: Exception) {}
+        viewModel.handleGoogleDriveAuthResult(result.resultCode, result.data)
     }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
@@ -95,7 +92,9 @@ fun SettingsTab(
                         Toast.makeText(context, "No web browser found to open link", Toast.LENGTH_SHORT).show()
                     }
                 }
-                SettingsUiEvent.LaunchGoogleSignIn -> signInLauncher.launch(viewModel.googleSignInIntent())
+                is SettingsUiEvent.LaunchGoogleDriveConsent -> {
+                    signInLauncher.launch(IntentSenderRequest.Builder(event.intentSender).build())
+                }
             }
         }
     }
@@ -145,6 +144,8 @@ private fun SettingsContentList(
                 driveEmail = uiState.generalBackup.driveEmail,
                 onSignInClick = callbacks.onSignInDrive,
                 onDisconnectClick = callbacks.onDisconnectDrive,
+                isDriveReauthRequired = uiState.generalBackup.isDriveReauthRequired,
+                driveStatusMessage = uiState.generalBackup.driveStatusMessage,
                 onExportBackupClick = onExportBackupClick,
                 onImportBackupClick = onImportBackupClick
             )

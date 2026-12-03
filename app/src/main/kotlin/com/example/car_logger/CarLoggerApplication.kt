@@ -39,6 +39,18 @@ class CarLoggerApplication : Application() {
                 Log.e("CarLoggerApplication", "Migration error: ${e.message}", e)
             }
 
+            try {
+                preferencesManager.migrateLegacySecrets()
+            } catch (e: Exception) {
+                Log.e("CarLoggerApplication", "Secret migration error: ${e.message}", e)
+            }
+
+            try {
+                container.googleDriveService.restoreAuthorizationSilently()
+            } catch (e: Exception) {
+                Log.e("CarLoggerApplication", "Drive silent restore error: ${e.message}", e)
+            }
+
             if (BuildConfig.DEBUG) {
                 try {
                     MockDataSeeder.seedIfFirstLaunch(database, preferencesManager)

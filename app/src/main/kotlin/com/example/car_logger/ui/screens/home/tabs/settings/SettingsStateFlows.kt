@@ -3,6 +3,7 @@ package com.example.car_logger.ui.screens.home.tabs.settings
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.WakeProtectionPolicy
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.services.DriveAuthState
 import com.example.car_logger.services.GoogleDriveService
 import com.example.car_logger.services.OdometerSyncService
 import kotlinx.coroutines.flow.Flow
@@ -20,6 +21,8 @@ private data class GeneralBackupPrimarySnapshot(
     val garageName: String,
     val isDriveConnected: Boolean,
     val driveEmail: String,
+    val isDriveReauthRequired: Boolean,
+    val driveStatusMessage: String,
     val geminiKey: String
 )
 
@@ -144,12 +147,21 @@ private fun buildGeneralBackupFlow(
     combine(
         preferencesManager.garageNameFlow,
         googleDriveService.currentUser,
+        googleDriveService.authState,
         preferencesManager.geminiApiKeyFlow
-    ) { garageName, user, geminiKey ->
+    ) { garageName, user, driveAuthState, geminiKey ->
+        val reauthState = driveAuthState as? DriveAuthState.ReauthorizationRequired
+        val email = when (driveAuthState) {
+            is DriveAuthState.Connected -> driveAuthState.account.email
+            is DriveAuthState.ReauthorizationRequired -> driveAuthState.account?.email ?: user?.email.orEmpty()
+            DriveAuthState.Disconnected -> user?.email.orEmpty()
+        }
         GeneralBackupPrimarySnapshot(
             garageName = garageName,
-            isDriveConnected = user != null,
-            driveEmail = user?.email.orEmpty(),
+            isDriveConnected = driveAuthState is DriveAuthState.Connected || user != null,
+            driveEmail = email,
+            isDriveReauthRequired = reauthState != null,
+            driveStatusMessage = reauthState?.message.orEmpty(),
             geminiKey = geminiKey.orEmpty()
         )
     },
@@ -169,6 +181,8 @@ private fun buildGeneralBackupFlow(
         garageName = primary.garageName,
         isDriveConnected = primary.isDriveConnected,
         driveEmail = primary.driveEmail,
+        isDriveReauthRequired = primary.isDriveReauthRequired,
+        driveStatusMessage = primary.driveStatusMessage,
         geminiKey = primary.geminiKey,
         autoDevKey = providers.autoDevKey,
         smartcarConnected = providers.smartcarConnected,

@@ -74,8 +74,14 @@ for path in main_files:
         if path_pred(rel):
             scan_pattern(gate, pattern, rel, text, message_fn)
 
-# Gate 5: Zero legacy generativeai references in app/ or gradle/
+# Gate 5 & Gate 9: Zero legacy generativeai or GoogleSignIn references in app/ or gradle/
 generativeai_re = re.compile(r"com\.google\.ai\.client\.generativeai")
+legacy_google_signin_rules = [
+    ("com.google.android.gms.auth.api.signin", re.compile(r"com\.google\.android\.gms\.auth\.api\.signin")),
+    ("GoogleSignIn*", re.compile(r"\bGoogleSignIn\w*\b")),
+    ("toGoogleSignInAccount", re.compile(r"\btoGoogleSignInAccount\b")),
+    ("GoogleAccountCredential", re.compile(r"\bGoogleAccountCredential\b")),
+]
 for root_name in ("app", "gradle"):
     root_dir = pathlib.Path(root_name)
     if not root_dir.exists():
@@ -88,13 +94,23 @@ for root_name in ("app", "gradle"):
         if path.suffix not in {".kt", ".kts", ".toml", ".pro", ".xml"}:
             continue
         text = path.read_text(encoding="utf-8", errors="ignore")
+        rel = path.as_posix()
         scan_pattern(
             "Gate 5",
             generativeai_re,
-            path.as_posix(),
+            rel,
             text,
             lambda _m: "references deprecated com.google.ai.client.generativeai.",
         )
+        if root_name == "app" and path.parts[:2] == ("app", "src") and path.name != "ArchitectureGateTest.kt":
+            for label, regex in legacy_google_signin_rules:
+                scan_pattern(
+                    "Gate 9",
+                    regex,
+                    rel,
+                    text,
+                    lambda _m, lbl=label: f"references forbidden legacy GoogleSignIn API ({lbl}).",
+                )
 
 # Gate 8: Repo doc/script pointers in AGENTS.md must exist and be tracked by git
 agents_md = pathlib.Path("AGENTS.md")

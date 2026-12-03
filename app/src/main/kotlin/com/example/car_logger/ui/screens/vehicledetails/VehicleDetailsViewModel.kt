@@ -1,5 +1,7 @@
 package com.example.car_logger.ui.screens.vehicledetails
 
+import android.content.Intent
+import android.content.IntentSender
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -24,6 +26,8 @@ import com.example.car_logger.data.model.MaintenanceRecord
 import com.example.car_logger.data.model.Tire
 import com.example.car_logger.data.model.TireRotationCalculator
 import com.example.car_logger.data.vehicle.VehicleImageRepository
+import com.example.car_logger.services.DriveAuthState
+import com.example.car_logger.services.DriveAuthorizationRequestResult
 import com.example.car_logger.services.DriveFileItem
 import com.example.car_logger.services.DriveReceiptSyncUseCase
 import com.example.car_logger.services.GeminiAiService
@@ -34,15 +38,23 @@ import com.example.car_logger.ui.components.VehicleSubView
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleCostHistory
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleInsightsBentoCalculator
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleInsightsBentoState
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
+
+sealed interface VehicleDetailsDriveEvent {
+    data class LaunchConsent(val intentSender: IntentSender) : VehicleDetailsDriveEvent
+    data class ShowToast(val message: String) : VehicleDetailsDriveEvent
+}
 
 class VehicleDetailsViewModel(
     val carId: String,
@@ -63,9 +75,30 @@ class VehicleDetailsViewModel(
 ) : ViewModel() {
 
     val isSyncingOdometer: StateFlow<Boolean> = odometerSyncService.isSyncing
-    val isDriveSignedIn: StateFlow<Boolean> = googleDriveService.currentUser
-        .map { it != null }
+    val isDriveSignedIn: StateFlow<Boolean> = combine(
+        googleDriveService.currentUser,
+        googleDriveService.authState
+    ) { user, authState ->
+        authState is DriveAuthState.Connected || user != null
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val driveAccountEmail: StateFlow<String?> = combine(
+        googleDriveService.currentUser,
+        googleDriveService.authState
+    ) { user, authState ->
+        when (authState) {
+            is DriveAuthState.Connected -> authState.account.email
+            is DriveAuthState.ReauthorizationRequired -> authState.account?.email ?: user?.email
+            DriveAuthState.Disconnected -> user?.email
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val isDriveReauthRequired: StateFlow<Boolean> = googleDriveService.authState
+        .map { it is DriveAuthState.ReauthorizationRequired }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    private val _driveEvents = Channel<VehicleDetailsDriveEvent>(Channel.BUFFERED)
+    val driveEvents: Flow<VehicleDetailsDriveEvent> = _driveEvents.receiveAsFlow()
 
     val cooldownHoursFlow: StateFlow<Int> = preferencesManager.syncCooldownHoursFlow.stateIn(
         viewModelScope,
@@ -304,6 +337,34 @@ class VehicleDetailsViewModel(
                 )
             } finally {
                 _isSyncingDrive.value = false
+            }
+        }
+    }
+
+    fun requestDriveReconnect() {
+        val pendingSender = (googleDriveService.authState.value as? DriveAuthState.ReauthorizationRequired)?.intentSender
+        if (pendingSender != null) {
+            _driveEvents.trySend(VehicleDetailsDriveEvent.LaunchConsent(pendingSender))
+            return
+        }
+        viewModelScope.launch {
+            when (val result = googleDriveService.requestAuthorization()) {
+                is DriveAuthorizationRequestResult.ResolutionRequired -> {
+                    _driveEvents.send(VehicleDetailsDriveEvent.LaunchConsent(result.intentSender))
+                }
+                is DriveAuthorizationRequestResult.Failed -> {
+                    _driveEvents.send(VehicleDetailsDriveEvent.ShowToast(result.message))
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    fun handleDriveAuthResult(resultCode: Int, data: Intent?) {
+        viewModelScope.launch {
+            val result = googleDriveService.handleAuthorizationActivityResult(resultCode, data)
+            if (result is DriveAuthorizationRequestResult.Failed) {
+                _driveEvents.send(VehicleDetailsDriveEvent.ShowToast(result.message))
             }
         }
     }

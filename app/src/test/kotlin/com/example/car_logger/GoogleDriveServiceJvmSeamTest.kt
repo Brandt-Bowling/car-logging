@@ -1,5 +1,10 @@
 package com.example.car_logger
 
+import android.app.Activity
+import android.content.Intent
+import com.example.car_logger.services.DriveAccount
+import com.example.car_logger.services.DriveAuthState
+import com.example.car_logger.services.DriveAuthorizationRequestResult
 import com.example.car_logger.services.DriveFileItem
 import com.example.car_logger.services.GoogleDriveService
 import kotlinx.coroutines.test.runTest
@@ -7,7 +12,6 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 
 class GoogleDriveServiceJvmSeamTest {
@@ -16,47 +20,37 @@ class GoogleDriveServiceJvmSeamTest {
     fun internalConstructorInstantiatesOnPureJvmWithoutPlayServices() {
         val service = GoogleDriveService()
         assertNull(service.currentUser.value)
+        assertEquals(DriveAuthState.Disconnected, service.authState.value)
+
+        val account = DriveAccount(email = "driver@example.com", displayName = "Driver")
+        val connected = GoogleDriveService(initialUser = account)
+        assertEquals(account, connected.currentUser.value)
+        assertEquals(DriveAuthState.Connected(account), connected.authState.value)
     }
 
     @Test
-    fun handleSignInResultUpdatesCurrentUserSafelyWithoutContext() {
+    fun authorizationAndDisconnectReturnSafeDefaultsWithoutPlatformClient() = runTest {
         val service = GoogleDriveService()
-        service.handleSignInResult(null)
+        val authRes = service.requestAuthorization()
+        assertTrue(authRes is DriveAuthorizationRequestResult.Failed)
+        assertEquals(
+            DriveAuthorizationRequestResult.Cancelled,
+            service.handleAuthorizationActivityResult(Activity.RESULT_CANCELED, null)
+        )
+        assertEquals(DriveAuthState.Disconnected, service.restoreAuthorizationSilently())
+
+        service.disconnect()
         assertNull(service.currentUser.value)
+        assertEquals(DriveAuthState.Disconnected, service.authState.value)
     }
 
     @Test
-    fun signOutClearsCurrentUserSafelyWithoutContext() = runTest {
-        val service = GoogleDriveService()
-        service.signOut()
-        assertNull(service.currentUser.value)
-    }
-
-    @Test
-    fun checkSilentSignInReturnsNullSafelyWithoutContext() = runTest {
-        val service = GoogleDriveService()
-        assertNull(service.checkSilentSignIn())
-        assertNull(service.currentUser.value)
-    }
-
-    @Test
-    fun listFoldersListFilesAndDownloadFileBytesReturnSafeDefaultsWithoutContext() = runTest {
+    fun listFoldersListFilesAndDownloadFileBytesReturnSafeDefaultsWithoutToken() = runTest {
         val service = GoogleDriveService()
         assertTrue(service.listFolders().isEmpty())
         assertTrue(service.listFolders(parentId = "folder-1", searchName = "Receipts").isEmpty())
         assertTrue(service.listFiles("folder-1").isEmpty())
         assertNull(service.downloadFileBytes("file-1"))
-    }
-
-    @Test
-    fun getSignInIntentThrowsClearIllegalStateExceptionWithoutContext() {
-        val service = GoogleDriveService()
-        try {
-            service.getSignInIntent()
-            fail("Expected IllegalStateException when Android Context is absent")
-        } catch (e: IllegalStateException) {
-            assertTrue(e.message.orEmpty().contains("Context", ignoreCase = true))
-        }
     }
 
     @Test
@@ -76,11 +70,11 @@ class GoogleDriveServiceJvmSeamTest {
         )
         val expectedBytes = byteArrayOf(1, 2, 3, 4)
 
-        var signOutCalled = false
+        var disconnectCalled = false
         val fakeService: GoogleDriveService = object : GoogleDriveService() {
-            override suspend fun signOut() {
-                signOutCalled = true
-                super.signOut()
+            override suspend fun disconnect() {
+                disconnectCalled = true
+                super.disconnect()
             }
 
             override suspend fun listFolders(parentId: String, searchName: String?): List<DriveFileItem> =
@@ -96,7 +90,7 @@ class GoogleDriveServiceJvmSeamTest {
         assertEquals(listOf(expectedFolder), fakeService.listFolders())
         assertEquals(listOf(expectedFile), fakeService.listFiles("folder-42"))
         assertArrayEquals(expectedBytes, fakeService.downloadFileBytes("file-99"))
-        fakeService.signOut()
-        assertTrue(signOutCalled)
+        fakeService.disconnect()
+        assertTrue(disconnectCalled)
     }
 }
