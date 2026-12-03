@@ -374,6 +374,7 @@ class OAuthCredentialEncryptionTest {
         override suspend fun updateDriveFolder(carId: String, folderId: String?, folderName: String?) {}
         override suspend fun deleteCar(car: CarEntity) { cars.remove(car.id) }
         override suspend fun deleteCarById(carId: String) { cars.remove(carId) }
+        override suspend fun deleteAllCars() { cars.clear() }
         override suspend fun getCarCount(): Int = cars.size
     }
 
@@ -388,6 +389,7 @@ class OAuthCredentialEncryptionTest {
         override suspend fun insertLog(log: OdometerLogEntity) { logs.add(log) }
         override suspend fun insertLogs(logs: List<OdometerLogEntity>) { this.logs.addAll(logs) }
         override suspend fun deleteLogsForCar(carId: String) {}
+        override suspend fun deleteAllLogs() { logs.clear() }
         override suspend fun deleteNonTelemetryLogs() {}
     }
 
@@ -397,8 +399,10 @@ class OAuthCredentialEncryptionTest {
         override suspend fun getAllFingerprints(): List<String> = emptyList()
         override suspend fun insertSessions(sessions: List<ChargingSessionEntity>) {}
         override suspend fun insertSession(session: ChargingSessionEntity) {}
+        override suspend fun replaceSessions(sessions: List<ChargingSessionEntity>) {}
         override suspend fun deleteSessionById(id: String) {}
         override suspend fun deleteSessionsByIds(ids: List<String>) {}
         override suspend fun deleteSessionsByBatchId(batchId: String) {}
+        override suspend fun deleteAllSessions() {}
     }
 }

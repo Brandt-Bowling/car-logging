@@ -59,6 +59,9 @@ interface CarDao {
     @Query("DELETE FROM cars WHERE id = :carId")
     suspend fun deleteCarById(carId: String)
 
+    @Query("DELETE FROM cars")
+    suspend fun deleteAllCars()
+
     @Query("SELECT COUNT(*) FROM cars")
     suspend fun getCarCount(): Int
 }

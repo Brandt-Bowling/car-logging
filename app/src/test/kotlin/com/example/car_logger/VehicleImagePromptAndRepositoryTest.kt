@@ -1,13 +1,52 @@
 package com.example.car_logger
 
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.vehicle.VehicleData
 import com.example.car_logger.services.GeminiAiService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
 
 class VehicleImagePromptAndRepositoryTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private fun createServiceWithMockHttp(code: Int, body: String): Pair<GeminiAiService, CoroutineScope> {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val prefsFile = File(tempFolder.newFolder(), "image_test.preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(scope = scope) { prefsFile }
+        val prefs = PreferencesManager(dataStore)
+        runBlocking { prefs.setGeminiApiKey("img-test-key") }
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(code)
+                    .message("HTTP $code")
+                    .body(body.toResponseBody("application/json".toMediaType()))
+                    .build()
+            })
+            .build()
+        return GeminiAiService(preferencesManager = prefs, client = client) to scope
+    }
 
     @Test
     fun testBuildVehiclePromptWithAllParameters() {
@@ -72,5 +111,37 @@ class VehicleImagePromptAndRepositoryTest {
         val rawBody = """{"error": {"code": 401, "message": "API key not valid"}}"""
         val parsed = GeminiAiService.parseImageGenerationError(401, rawBody)
         assertTrue(parsed.contains("Invalid or unauthorized Gemini API key"))
+    }
+
+    @Test
+    fun testGenerateVehicleImageHttpErrorsReportImageGenerationContext() {
+        val cases = listOf(
+            Triple(
+                429,
+                """{"error":{"message":"Quota exceeded for metric: free_tier_requests, limit: 0"}}""",
+                "billing enabled"
+            ),
+            Triple(
+                401,
+                """{"error":{"message":"API key not valid"}}""",
+                "Invalid or unauthorized Gemini API key"
+            ),
+            Triple(
+                500,
+                """{"error":{"message":"Upstream render failure"}}""",
+                "Image generation failed: Upstream render failure"
+            )
+        )
+        cases.forEach { (code, body, expectedFragment) ->
+            val (service, scope) = createServiceWithMockHttp(code, body)
+            try {
+                val result = runBlocking { service.generateVehicleImage("a car") }
+                assertTrue(result.isFailure)
+                val msg = result.exceptionOrNull()?.message.orEmpty()
+                assertTrue("Expected '$expectedFragment' in '$msg'", msg.contains(expectedFragment))
+            } finally {
+                scope.cancel()
+            }
+        }
     }
 }

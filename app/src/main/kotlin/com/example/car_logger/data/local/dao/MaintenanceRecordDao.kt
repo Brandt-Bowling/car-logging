@@ -46,4 +46,7 @@ interface MaintenanceRecordDao {
 
     @Query("DELETE FROM maintenance_records WHERE carId = :carId")
     suspend fun deleteRecordsForCar(carId: String)
+
+    @Query("DELETE FROM maintenance_records")
+    suspend fun deleteAllRecords()
 }

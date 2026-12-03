@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 
 data class DriveFileItem(
     val id: String,
@@ -23,21 +24,33 @@ data class DriveFileItem(
     val isFolder: Boolean = false
 )
 
-class GoogleDriveService internal constructor(
+open class GoogleDriveService internal constructor(
     private val authClient: DriveAuthorizationClient,
     private val apiClient: DriveApiClient,
     private val preferencesManager: PreferencesManager? = null,
-    private val tokenRevoker: DriveTokenRevoker = NoOpDriveTokenRevoker
+    private val tokenRevoker: DriveTokenRevoker = NoOpDriveTokenRevoker,
+    initialUser: DriveAccount? = null
 ) {
+
+    internal constructor(
+        initialUser: DriveAccount? = null
+    ) : this(
+        authClient = NoOpDriveAuthorizationClient,
+        apiClient = NoOpDriveApiClient,
+        preferencesManager = null,
+        tokenRevoker = NoOpDriveTokenRevoker,
+        initialUser = initialUser
+    )
 
     constructor(
         context: Context,
-        preferencesManager: PreferencesManager? = null
+        preferencesManager: PreferencesManager? = null,
+        httpClient: OkHttpClient
     ) : this(
-        authClient = PlayServicesDriveAuthorizationClient(context.applicationContext),
+        authClient = PlayServicesDriveAuthorizationClient(context.applicationContext ?: context),
         apiClient = GoogleDriveApiClient(),
         preferencesManager = preferencesManager,
-        tokenRevoker = GoogleOAuthTokenRevoker()
+        tokenRevoker = GoogleOAuthTokenRevoker(httpClient)
     )
 
     companion object {
@@ -46,16 +59,18 @@ class GoogleDriveService internal constructor(
         val SCOPES = listOf(DriveScopes.DRIVE_READONLY)
     }
 
-    private val _currentUser = MutableStateFlow<DriveAccount?>(null)
-    val currentUser: StateFlow<DriveAccount?> = _currentUser.asStateFlow()
+    private val _currentUser = MutableStateFlow<DriveAccount?>(initialUser)
+    open val currentUser: StateFlow<DriveAccount?> = _currentUser.asStateFlow()
 
-    private val _authState = MutableStateFlow<DriveAuthState>(DriveAuthState.Disconnected)
-    val authState: StateFlow<DriveAuthState> = _authState.asStateFlow()
+    private val _authState = MutableStateFlow<DriveAuthState>(
+        initialUser?.let { DriveAuthState.Connected(it) } ?: DriveAuthState.Disconnected
+    )
+    open val authState: StateFlow<DriveAuthState> = _authState.asStateFlow()
 
     @Volatile
     private var activeAccessToken: String? = null
 
-    suspend fun restoreAuthorizationSilently(): DriveAuthState {
+    open suspend fun restoreAuthorizationSilently(): DriveAuthState {
         val savedEmail = preferencesManager?.getDriveAccountEmail()?.trim()?.takeIf { it.isNotEmpty() }
         if (savedEmail == null) {
             activeAccessToken = null
@@ -89,12 +104,12 @@ class GoogleDriveService internal constructor(
         }
     }
 
-    suspend fun requestAuthorization(): DriveAuthorizationRequestResult {
+    open suspend fun requestAuthorization(): DriveAuthorizationRequestResult {
         val savedEmail = preferencesManager?.getDriveAccountEmail()
         return processPlatformAuthResult(authClient.authorize(accountEmail = savedEmail))
     }
 
-    suspend fun handleAuthorizationActivityResult(
+    open suspend fun handleAuthorizationActivityResult(
         resultCode: Int,
         data: Intent?
     ): DriveAuthorizationRequestResult =
@@ -199,7 +214,7 @@ class GoogleDriveService internal constructor(
         }
     }
 
-    suspend fun disconnect(): Unit = withContext(Dispatchers.IO) {
+    open suspend fun disconnect(): Unit = withContext(Dispatchers.IO) {
         val tokenToRevoke = activeAccessToken
         activeAccessToken = null
         _currentUser.value = null
@@ -275,17 +290,17 @@ class GoogleDriveService internal constructor(
         }
     }
 
-    suspend fun listFolders(parentId: String = "root", searchName: String? = null): List<DriveFileItem> =
+    open suspend fun listFolders(parentId: String = "root", searchName: String? = null): List<DriveFileItem> =
         executeAuthenticated("listFolders", emptyList()) { token ->
             apiClient.listFolders(token, parentId = parentId, searchName = searchName)
         }
 
-    suspend fun listFiles(folderId: String): List<DriveFileItem> =
+    open suspend fun listFiles(folderId: String): List<DriveFileItem> =
         executeAuthenticated("listFiles", emptyList()) { token ->
             apiClient.listFiles(token, folderId = folderId)
         }
 
-    suspend fun downloadFileBytes(fileId: String): ByteArray? =
+    open suspend fun downloadFileBytes(fileId: String): ByteArray? =
         executeAuthenticated("downloadFileBytes", null) { token ->
             apiClient.downloadFileBytes(token, fileId = fileId)
         }

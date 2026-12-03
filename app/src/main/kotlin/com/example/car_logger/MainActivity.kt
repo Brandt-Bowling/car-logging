@@ -13,17 +13,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.car_logger.data.model.MaintenanceRecord
+import com.example.car_logger.di.AppViewModelFactories
 import com.example.car_logger.ui.components.DriveAttachmentViewerSheet
 import com.example.car_logger.ui.components.VehicleContainerTransformHost
 import com.example.car_logger.ui.screens.addcar.AddCarModalSheet
@@ -31,7 +30,9 @@ import com.example.car_logger.ui.screens.addcar.AddCarViewModel
 import com.example.car_logger.ui.screens.dialogs.MaintenanceRecordDialog
 import com.example.car_logger.ui.screens.home.HomeScreen
 import com.example.car_logger.ui.screens.home.HomeViewModel
+import com.example.car_logger.ui.screens.home.tabs.SettingsTab
 import com.example.car_logger.ui.screens.home.tabs.VehicleCard
+import com.example.car_logger.ui.screens.home.tabs.settings.SettingsViewModel
 import com.example.car_logger.ui.screens.vehicledetails.VehicleDetailsScreen
 import com.example.car_logger.ui.screens.vehicledetails.VehicleDetailsViewModel
 import com.example.car_logger.ui.theme.CarLoggerTheme
@@ -39,7 +40,11 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
-    private val homeViewModel: HomeViewModel by viewModels()
+    private val appContainer get() = (application as CarLoggerApplication).container
+
+    private val homeViewModel: HomeViewModel by viewModels {
+        AppViewModelFactories.home(appContainer)
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -69,7 +74,10 @@ class MainActivity : ComponentActivity() {
                     contentColor = MaterialTheme.colorScheme.onBackground
                 ) {
                     val coroutineScope = rememberCoroutineScope()
-                    val cars by homeViewModel.cars.collectAsState()
+                    val cars by homeViewModel.cars.collectAsStateWithLifecycle()
+                    val settingsViewModel: SettingsViewModel = viewModel(
+                        factory = AppViewModelFactories.settings(appContainer)
+                    )
 
                     LaunchedEffect(homeViewModel) {
                         homeViewModel.toastMessage.collect { msg ->
@@ -110,6 +118,9 @@ class MainActivity : ComponentActivity() {
                                 onOpenAttachmentViewer = { record ->
                                     activeRecordForAttachment = record
                                 },
+                                settingsContent = {
+                                    SettingsTab(viewModel = settingsViewModel)
+                                },
                                 cardBoundsRegistry = boundsRegistry
                             )
                         },
@@ -124,18 +135,11 @@ class MainActivity : ComponentActivity() {
                         },
                         detailContent = { carId, initialCar, onNavigateBack ->
                             val detailsViewModel: VehicleDetailsViewModel = viewModel(
-                                factory = object : ViewModelProvider.Factory {
-                                    override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                                        @Suppress("UNCHECKED_CAST")
-                                        return VehicleDetailsViewModel(application, carId, initialCar) as T
-                                    }
-                                }
+                                factory = AppViewModelFactories.vehicleDetails(appContainer, carId, initialCar)
                             )
 
                             VehicleDetailsScreen(
                                 viewModel = detailsViewModel,
-                                googleDriveService = homeViewModel.googleDriveService,
-                                preferencesManager = homeViewModel.preferencesManager,
                                 onNavigateBack = onNavigateBack,
                                 onOpenAddRecordDialog = { targetId ->
                                     targetCarIdForRecord = targetId
@@ -156,7 +160,9 @@ class MainActivity : ComponentActivity() {
 
                     // Add Car Modal Sheet
                     if (showAddCarSheet) {
-                        val addCarViewModel: AddCarViewModel = viewModel()
+                        val addCarViewModel: AddCarViewModel = viewModel(
+                            factory = AppViewModelFactories.addCar(appContainer)
+                        )
                         AddCarModalSheet(
                             sheetState = addCarSheetState,
                             viewModel = addCarViewModel,
@@ -182,14 +188,19 @@ class MainActivity : ComponentActivity() {
                             cars = cars,
                             initialCarId = targetCarIdForRecord,
                             record = activeRecordForDialog,
-                            onDismissRequest = { showRecordDialog = false },
+                            onDismissRequest = {
+                                showRecordDialog = false
+                                activeRecordForDialog = null
+                            },
                             onSave = { record ->
                                 homeViewModel.addMaintenanceRecord(record)
                                 showRecordDialog = false
+                                activeRecordForDialog = null
                             },
                             onDelete = { recordId ->
-                                // Handled via homeViewModel or detailsViewModel
+                                homeViewModel.deleteMaintenanceRecord(recordId)
                                 showRecordDialog = false
+                                activeRecordForDialog = null
                             }
                         )
                     }
@@ -202,7 +213,7 @@ class MainActivity : ComponentActivity() {
                             recordTitle = rec.title,
                             driveFileId = rec.driveFileId,
                             receiptUrl = rec.receiptUrl,
-                            googleDriveService = homeViewModel.googleDriveService,
+                            googleDriveService = appContainer.googleDriveService,
                             onDismissRequest = {
                                 coroutineScope.launch {
                                     attachmentSheetState.hide()

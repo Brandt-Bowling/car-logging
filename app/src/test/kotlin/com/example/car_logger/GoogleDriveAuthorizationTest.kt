@@ -16,7 +16,7 @@ import com.example.car_logger.services.DriveAuthorizationRequestResult
 import com.example.car_logger.services.DriveFileItem
 import com.example.car_logger.services.GoogleDriveService
 import com.example.car_logger.services.PlatformDriveAuthResult
-import com.example.car_logger.ui.screens.home.tabs.formatGoogleDriveSettingsSubtitle
+import com.example.car_logger.ui.screens.home.tabs.settings.formatGoogleDriveSettingsSubtitle
 import com.example.car_logger.ui.screens.vehicledetails.tabs.formatGloveboxDriveAccountLabel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

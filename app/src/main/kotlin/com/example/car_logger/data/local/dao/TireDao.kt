@@ -20,12 +20,21 @@ interface TireDao {
     @Query("SELECT * FROM tires ORDER BY dateInstalled DESC")
     fun getAllTires(): Flow<List<TireEntity>>
 
+    @Query("SELECT * FROM tires ORDER BY dateInstalled DESC")
+    suspend fun getAllTiresList(): List<TireEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTire(tire: TireEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTires(tires: List<TireEntity>)
 
     @Update
     suspend fun updateTire(tire: TireEntity)
 
     @Delete
     suspend fun deleteTire(tire: TireEntity)
+
+    @Query("DELETE FROM tires")
+    suspend fun deleteAllTires()
 }

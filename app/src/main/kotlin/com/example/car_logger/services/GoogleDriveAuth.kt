@@ -29,7 +29,6 @@ import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayOutputStream
-import java.util.concurrent.TimeUnit
 
 data class DriveAccount(
     val email: String,
@@ -82,15 +81,27 @@ interface DriveTokenRevoker {
     suspend fun revoke(accessToken: String): Boolean
 }
 
+internal object NoOpDriveAuthorizationClient : DriveAuthorizationClient {
+    override suspend fun authorize(accountEmail: String?): PlatformDriveAuthResult =
+        PlatformDriveAuthResult.Failed("Google Drive authorization client is not configured")
+
+    override fun parseActivityResult(resultCode: Int, data: Intent?): PlatformDriveAuthResult =
+        PlatformDriveAuthResult.Cancelled
+}
+
+internal object NoOpDriveApiClient : DriveApiClient {
+    override suspend fun fetchUserProfile(accessToken: String): DriveAccount? = null
+    override suspend fun listFolders(accessToken: String, parentId: String, searchName: String?): List<DriveFileItem> = emptyList()
+    override suspend fun listFiles(accessToken: String, folderId: String): List<DriveFileItem> = emptyList()
+    override suspend fun downloadFileBytes(accessToken: String, fileId: String): ByteArray? = null
+}
+
 internal object NoOpDriveTokenRevoker : DriveTokenRevoker {
     override suspend fun revoke(accessToken: String): Boolean = true
 }
 
 class GoogleOAuthTokenRevoker(
-    private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .build()
+    private val client: OkHttpClient
 ) : DriveTokenRevoker {
 
     override suspend fun revoke(accessToken: String): Boolean = withContext(Dispatchers.IO) {

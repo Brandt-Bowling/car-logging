@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,7 +23,6 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.OpenInNew
@@ -39,11 +37,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,10 +55,8 @@ import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.Glovebox
 import com.example.car_logger.services.DriveAccount
 import com.example.car_logger.services.DriveAuthState
-import com.example.car_logger.services.GoogleDriveService
-import com.example.car_logger.ui.components.rememberDriveConsentLauncher
-import com.example.car_logger.ui.theme.expressiveBounceClick
 import com.example.car_logger.services.OdometerSyncService
+import com.example.car_logger.ui.theme.expressiveBounceClick
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -70,21 +64,20 @@ import java.util.Locale
 fun GloveboxTab(
     car: Car,
     glovebox: Glovebox?,
-    googleDriveService: GoogleDriveService,
+    isDriveSignedIn: Boolean,
     isSyncingDrive: Boolean,
     onOpenFolderPicker: () -> Unit,
     onSyncDriveFolder: () -> Unit,
     onUpdateOdometer: (Int) -> Unit,
     onUpdateDocument: (registration: String?, insurance: String?, manual: String?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    driveAccountEmail: String? = null,
+    isDriveReauthRequired: Boolean = false,
+    onReconnectDrive: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val currentUser by googleDriveService.currentUser.collectAsState()
-    val driveAuthState by googleDriveService.authState.collectAsState()
-    val launchDriveAuth = rememberDriveConsentLauncher(googleDriveService)
     var showEditOdometerDialog by remember { mutableStateOf(false) }
 
-    // File pickers
     val regPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri?.let { onUpdateDocument(it.toString(), null, null) }
     }
@@ -96,38 +89,19 @@ fun GloveboxTab(
     }
 
     if (showEditOdometerDialog) {
-        var tempOdo by remember { mutableStateOf((car.odometer ?: 0).toString()) }
-        AlertDialog(
-            onDismissRequest = { showEditOdometerDialog = false },
-            title = { Text("Edit odometer") },
-            text = {
-                OutlinedTextField(
-                    value = tempOdo,
-                    onValueChange = { tempOdo = it },
-                    label = { Text("Odometer (miles)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+        EditOdometerDialog(
+            initialOdometer = car.odometer ?: 0,
+            onSave = {
+                onUpdateOdometer(it)
+                showEditOdometerDialog = false
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val num = tempOdo.toIntOrNull()
-                        if (num != null && num >= 0) {
-                            onUpdateOdometer(num)
-                            showEditOdometerDialog = false
-                        }
-                    }
-                ) {
-                    Text("Save")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEditOdometerDialog = false }) {
-                    Text("Cancel")
-                }
-            }
+            onDismiss = { showEditOdometerDialog = false }
         )
+    }
+
+    val openDoc: (String?) -> Unit = { url ->
+        val uri = Uri.parse(url)
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri).apply { addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) })
     }
 
     LazyColumn(
@@ -135,141 +109,19 @@ fun GloveboxTab(
         contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Vehicle Odometer Card
+        item { OdometerGloveboxCard(car = car, onEditClick = { showEditOdometerDialog = true }) }
         item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp)),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text("Odometer", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            val odoFormatted = if (car.odometer != null) {
-                                "${NumberFormat.getNumberInstance(Locale.US).format(car.odometer)} miles"
-                            } else {
-                                "No mileage"
-                            }
-                            Text(odoFormatted, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            val syncRel = OdometerSyncService.formatRelativeTime(car.lastOdometerSyncTime)
-                            if (syncRel != null) {
-                                Text(
-                                    text = "Synced $syncRel",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                    IconButton(onClick = { showEditOdometerDialog = true }) {
-                        Icon(Icons.Filled.Edit, contentDescription = "Edit odometer")
-                    }
-                }
-            }
+            DriveSyncGloveboxCard(
+                car = car,
+                isDriveSignedIn = isDriveSignedIn,
+                driveAccountEmail = driveAccountEmail,
+                isDriveReauthRequired = isDriveReauthRequired,
+                isSyncingDrive = isSyncingDrive,
+                onOpenFolderPicker = onOpenFolderPicker,
+                onSyncDriveFolder = onSyncDriveFolder,
+                onReconnectDrive = onReconnectDrive
+            )
         }
-
-        // Google Drive Sync Card (Per-Car)
-        item {
-            val isDriveConnected = driveAuthState is DriveAuthState.Connected || currentUser != null
-            val reauthState = driveAuthState as? DriveAuthState.ReauthorizationRequired
-            val accountLabel = formatGloveboxDriveAccountLabel(driveAuthState, currentUser)
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp)),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = if (isDriveConnected) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
-                            contentDescription = null,
-                            tint = when {
-                                isDriveConnected -> MaterialTheme.colorScheme.primary
-                                reauthState != null -> MaterialTheme.colorScheme.error
-                                else -> MaterialTheme.colorScheme.outline
-                            }
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text("Google Drive sync", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    if (isDriveConnected) {
-                        if (accountLabel != null) {
-                            Text(
-                                text = accountLabel,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                        }
-                        val folderLabel = car.driveFolderName ?: "No folder selected"
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Folder: $folderLabel",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton(onClick = onOpenFolderPicker) {
-                                Icon(Icons.Filled.DriveFileMove, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Choose folder")
-                            }
-                            if (!car.driveFolderId.isNullOrBlank()) {
-                                OutlinedButton(
-                                    onClick = onSyncDriveFolder,
-                                    enabled = !isSyncingDrive
-                                ) {
-                                    Text(if (isSyncingDrive) "Syncing..." else "Sync now")
-                                }
-                            }
-                        }
-                    } else if (reauthState != null) {
-                        Text(
-                            text = accountLabel ?: reauthState.message,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        FilledTonalButton(onClick = launchDriveAuth) {
-                            Text("Reconnect Google Drive")
-                        }
-                    } else {
-                        Text(
-                            text = "Sign in to Google Drive in Settings to import receipts automatically.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-
-        // Glovebox Documents Header
         item {
             Text(
                 text = "Vehicle documents",
@@ -278,60 +130,206 @@ fun GloveboxTab(
                 modifier = Modifier.padding(top = 8.dp)
             )
         }
-
-        // Registration Card
         item {
             DocumentCard(
                 title = "Vehicle registration",
                 icon = Icons.Filled.Description,
                 documentUri = glovebox?.registrationUrl,
                 onUploadClick = { regPicker.launch(arrayOf("application/pdf", "image/*")) },
-                onViewClick = {
-                    val uri = Uri.parse(glovebox!!.registrationUrl)
-                    val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    context.startActivity(intent)
-                }
+                onViewClick = { openDoc(glovebox?.registrationUrl) }
             )
         }
-
-        // Insurance Card
         item {
             DocumentCard(
                 title = "Insurance card",
                 icon = Icons.Filled.HealthAndSafety,
                 documentUri = glovebox?.insuranceUrl,
                 onUploadClick = { insPicker.launch(arrayOf("application/pdf", "image/*")) },
-                onViewClick = {
-                    val uri = Uri.parse(glovebox!!.insuranceUrl)
-                    val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    context.startActivity(intent)
-                }
+                onViewClick = { openDoc(glovebox?.insuranceUrl) }
             )
         }
-
-        // Owner's Manual Card
         item {
             DocumentCard(
                 title = "Owner's manual",
                 icon = Icons.Filled.MenuBook,
                 documentUri = glovebox?.manualUrl,
                 onUploadClick = { manPicker.launch(arrayOf("application/pdf")) },
-                onViewClick = {
-                    val uri = Uri.parse(glovebox!!.manualUrl)
-                    val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    context.startActivity(intent)
-                }
+                onViewClick = { openDoc(glovebox?.manualUrl) }
             )
         }
+        item { Spacer(modifier = Modifier.height(100.dp)) }
+    }
+}
 
-        item {
-            Spacer(modifier = Modifier.height(100.dp)) // Space for floating toolbar
+@Composable
+private fun EditOdometerDialog(
+    initialOdometer: Int,
+    onSave: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var tempOdo by remember { mutableStateOf(initialOdometer.toString()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit odometer") },
+        text = {
+            OutlinedTextField(
+                value = tempOdo,
+                onValueChange = { tempOdo = it },
+                label = { Text("Odometer (miles)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { tempOdo.toIntOrNull()?.takeIf { it >= 0 }?.let(onSave) }) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+private fun OdometerGloveboxCard(
+    car: Car,
+    onEditClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp)),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text("Odometer", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val odoFormatted = if (car.odometer != null) {
+                        "${NumberFormat.getNumberInstance(Locale.US).format(car.odometer)} miles"
+                    } else {
+                        "No mileage"
+                    }
+                    Text(odoFormatted, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    OdometerSyncService.formatRelativeTime(car.lastOdometerSyncTime)?.let { syncRel ->
+                        Text(
+                            text = "Synced $syncRel",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            IconButton(onClick = onEditClick) {
+                Icon(Icons.Filled.Edit, contentDescription = "Edit odometer")
+            }
+        }
+    }
+}
+
+@Composable
+private fun DriveSyncGloveboxCard(
+    car: Car,
+    isDriveSignedIn: Boolean,
+    driveAccountEmail: String?,
+    isDriveReauthRequired: Boolean,
+    isSyncingDrive: Boolean,
+    onOpenFolderPicker: () -> Unit,
+    onSyncDriveFolder: () -> Unit,
+    onReconnectDrive: () -> Unit
+) {
+    val accountLabel = formatGloveboxDriveAccountLabel(
+        isDriveSignedIn = isDriveSignedIn,
+        isDriveReauthRequired = isDriveReauthRequired,
+        driveAccountEmail = driveAccountEmail
+    )
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp)),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = if (isDriveSignedIn) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
+                    contentDescription = null,
+                    tint = when {
+                        isDriveSignedIn -> MaterialTheme.colorScheme.primary
+                        isDriveReauthRequired -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.outline
+                    }
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text("Google Drive sync", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            when {
+                isDriveSignedIn -> {
+                    if (accountLabel != null) {
+                        Text(
+                            text = accountLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                    }
+                    Text(
+                        text = "Folder: ${car.driveFolderName ?: "No folder selected"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(onClick = onOpenFolderPicker) {
+                            Icon(Icons.Filled.DriveFileMove, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Choose folder")
+                        }
+                        if (!car.driveFolderId.isNullOrBlank()) {
+                            OutlinedButton(onClick = onSyncDriveFolder, enabled = !isSyncingDrive) {
+                                Text(if (isSyncingDrive) "Syncing..." else "Sync now")
+                            }
+                        }
+                    }
+                }
+                isDriveReauthRequired -> {
+                    Text(
+                        text = accountLabel ?: "Reconnect required",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    FilledTonalButton(onClick = onReconnectDrive) {
+                        Text("Reconnect Google Drive")
+                    }
+                }
+                else -> {
+                    Text(
+                        text = "Sign in to Google Drive in Settings to import receipts automatically.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
     }
 }
@@ -342,12 +340,13 @@ fun DocumentCard(
     icon: ImageVector,
     documentUri: String?,
     onUploadClick: () -> Unit,
-    onViewClick: () -> Unit
+    onViewClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val isPresent = !documentUri.isNullOrBlank()
 
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .expressiveBounceClick(pressedScale = 0.98f),
@@ -392,6 +391,17 @@ fun DocumentCard(
             }
         }
     }
+}
+
+internal fun formatGloveboxDriveAccountLabel(
+    isDriveSignedIn: Boolean,
+    isDriveReauthRequired: Boolean,
+    driveAccountEmail: String?
+): String? = when {
+    isDriveSignedIn && !driveAccountEmail.isNullOrBlank() -> "Connected as $driveAccountEmail"
+    isDriveReauthRequired && !driveAccountEmail.isNullOrBlank() -> "Reconnect required ($driveAccountEmail)"
+    isDriveReauthRequired -> "Reconnect required"
+    else -> null
 }
 
 internal fun formatGloveboxDriveAccountLabel(
