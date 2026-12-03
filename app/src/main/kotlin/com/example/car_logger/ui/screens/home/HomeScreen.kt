@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -29,7 +28,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -44,7 +44,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.car_logger.data.insights.InsightsUiState
@@ -130,68 +135,134 @@ fun HomeScreen(
         )
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = ExpressiveThemeTokens.shellColor,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            topBar = {
-                HomeTopBar(
-                    garageName = garageName,
-                    currentTab = currentTab,
-                    cars = cars,
-                    showArchivedOnly = showArchivedOnly,
-                    onRenameClick = { showRenameDialog = true },
-                    onToggleShowArchived = { showArchivedOnly = !showArchivedOnly }
-                )
-            },
-            bottomBar = {
-                GarageNavigationBar(
-                    currentTab = currentTab,
-                    onTabSelected = viewModel::setTab,
-                    hasUrgentService = hasUrgentService
-                )
-            },
-            floatingActionButton = {
-                if (currentTab == GarageNavigationTab.GARAGE || currentTab == GarageNavigationTab.ACTIVITY) {
-                    SpeedDialFab(
-                        isOpen = isSpeedDialOpen,
-                        onToggle = viewModel::toggleSpeedDial,
-                        onAddCar = { viewModel.closeSpeedDial(); onOpenAddCarSheet() },
-                        onAddRecord = {
-                            viewModel.closeSpeedDial()
-                            onOpenAddRecordDialog(cars.firstOrNull { !it.isArchived }?.id ?: cars.firstOrNull()?.id)
-                        },
-                        predictiveBackProgress = predictiveBackProgress
-                    )
-                }
-            }
-        ) { innerPadding ->
-            EnvelopedBodyCanvas(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
-                HomeTabContent(
-                    currentTab = currentTab,
-                    cars = cars,
-                    allRecords = allRecords,
-                    showArchivedOnly = showArchivedOnly,
-                    insightsUiState = insightsUiState,
-                    insightsImportState = insightsImportState,
-                    insightsActions = insightsActions,
-                    garageActions = garageActions,
-                    cardBoundsRegistry = cardBoundsRegistry,
-                    onNavigateToCarDetails = onNavigateToCarDetails,
-                    onOpenAddCarSheet = onOpenAddCarSheet,
-                    onOpenRecordDialog = onOpenRecordDialog,
-                    onOpenAttachmentViewer = onOpenAttachmentViewer,
-                    settingsContent = settingsContent
+    HomeScaffoldWithSpeedDial(
+        modifier = modifier.fillMaxSize(),
+        topBar = {
+            HomeTopBar(
+                garageName = garageName,
+                currentTab = currentTab,
+                cars = cars,
+                showArchivedOnly = showArchivedOnly,
+                onRenameClick = { showRenameDialog = true },
+                onToggleShowArchived = { showArchivedOnly = !showArchivedOnly }
+            )
+        },
+        bottomBar = {
+            GarageNavigationBar(
+                currentTab = currentTab,
+                onTabSelected = viewModel::setTab,
+                hasUrgentService = hasUrgentService
+            )
+        },
+        scrim = {
+            SpeedDialScrim(
+                visible = isSpeedDialOpen,
+                predictiveBackProgress = predictiveBackProgress,
+                onDismiss = viewModel::closeSpeedDial
+            )
+        },
+        floatingActionButton = {
+            if (currentTab == GarageNavigationTab.GARAGE || currentTab == GarageNavigationTab.ACTIVITY) {
+                SpeedDialFab(
+                    isOpen = isSpeedDialOpen,
+                    onToggle = viewModel::toggleSpeedDial,
+                    onAddCar = { viewModel.closeSpeedDial(); onOpenAddCarSheet() },
+                    onAddRecord = {
+                        viewModel.closeSpeedDial()
+                        onOpenAddRecordDialog(cars.firstOrNull { !it.isArchived }?.id ?: cars.firstOrNull()?.id)
+                    },
+                    predictiveBackProgress = predictiveBackProgress
                 )
             }
         }
+    ) {
+        EnvelopedBodyCanvas(modifier = Modifier.fillMaxSize()) {
+            HomeTabContent(
+                currentTab = currentTab,
+                cars = cars,
+                allRecords = allRecords,
+                showArchivedOnly = showArchivedOnly,
+                insightsUiState = insightsUiState,
+                insightsImportState = insightsImportState,
+                insightsActions = insightsActions,
+                garageActions = garageActions,
+                cardBoundsRegistry = cardBoundsRegistry,
+                onNavigateToCarDetails = onNavigateToCarDetails,
+                onOpenAddCarSheet = onOpenAddCarSheet,
+                onOpenRecordDialog = onOpenRecordDialog,
+                onOpenAttachmentViewer = onOpenAttachmentViewer,
+                settingsContent = settingsContent
+            )
+        }
+    }
+}
 
-        SpeedDialScrim(
-            visible = isSpeedDialOpen,
-            predictiveBackProgress = predictiveBackProgress,
-            onDismiss = viewModel::closeSpeedDial
-        )
+@Composable
+private fun HomeScaffoldWithSpeedDial(
+    topBar: @Composable () -> Unit,
+    bottomBar: @Composable () -> Unit,
+    scrim: @Composable () -> Unit,
+    floatingActionButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val contentInsets = ScaffoldDefaults.contentWindowInsets
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val fabMarginPx = with(density) { 16.dp.roundToPx() }
+
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        color = ExpressiveThemeTokens.shellColor,
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
+        Layout(
+            contents = listOf(
+                topBar,
+                { Box(modifier = Modifier.fillMaxSize()) { content() } },
+                bottomBar,
+                { Box(modifier = Modifier.fillMaxSize()) { scrim() } },
+                { Box { floatingActionButton() } }
+            )
+        ) { (topBarMeasurables, bodyMeasurables, bottomBarMeasurables, scrimMeasurables, fabMeasurables), constraints ->
+            val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+            val topBarPlaceables = topBarMeasurables.map { it.measure(looseConstraints) }
+            val bottomBarPlaceables = bottomBarMeasurables.map { it.measure(looseConstraints) }
+
+            val topBarHeight = topBarPlaceables.maxOfOrNull { it.height } ?: 0
+            val bottomBarHeight = bottomBarPlaceables.maxOfOrNull { it.height } ?: 0
+
+            val leftInset = contentInsets.getLeft(density, layoutDirection)
+            val rightInset = contentInsets.getRight(density, layoutDirection)
+            val bodyWidth = (constraints.maxWidth - leftInset - rightInset).coerceAtLeast(0)
+            val bodyHeight = (constraints.maxHeight - topBarHeight - bottomBarHeight).coerceAtLeast(0)
+            val bodyConstraints = Constraints.fixed(width = bodyWidth, height = bodyHeight)
+            val bodyPlaceables = bodyMeasurables.map { it.measure(bodyConstraints) }
+
+            val scrimConstraints = Constraints.fixed(width = constraints.maxWidth, height = constraints.maxHeight)
+            val scrimPlaceables = scrimMeasurables.map { it.measure(scrimConstraints) }
+
+            val fabPlaceables = fabMeasurables.map { it.measure(looseConstraints) }
+
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                topBarPlaceables.forEach { it.placeRelative(0, 0) }
+                bodyPlaceables.forEach { it.place(leftInset, topBarHeight) }
+                bottomBarPlaceables.forEach {
+                    it.placeRelative(0, constraints.maxHeight - bottomBarHeight)
+                }
+                scrimPlaceables.forEach { it.place(0, 0) }
+
+                val fabWidth = fabPlaceables.maxOfOrNull { it.width } ?: 0
+                val fabHeight = fabPlaceables.maxOfOrNull { it.height } ?: 0
+                val fabX = if (layoutDirection == LayoutDirection.Ltr) {
+                    constraints.maxWidth - rightInset - fabMarginPx - fabWidth
+                } else {
+                    leftInset + fabMarginPx
+                }
+                val fabY = constraints.maxHeight - bottomBarHeight - fabMarginPx - fabHeight
+                fabPlaceables.forEach { it.place(fabX, fabY) }
+            }
+        }
     }
 }
 

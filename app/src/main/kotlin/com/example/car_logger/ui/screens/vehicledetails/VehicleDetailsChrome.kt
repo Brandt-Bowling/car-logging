@@ -1,11 +1,5 @@
 package com.example.car_logger.ui.screens.vehicledetails
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -14,15 +8,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Unarchive
-import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -35,7 +31,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -174,27 +174,22 @@ internal data class VehicleDetailsBodyCallbacks(
 @Composable
 internal fun VehicleDetailsBodyContent(
     state: VehicleDetailsBodyState,
-    callbacks: VehicleDetailsBodyCallbacks
+    callbacks: VehicleDetailsBodyCallbacks,
+    pagerState: PagerState,
+    modifier: Modifier = Modifier
 ) {
-    EnvelopedBodyCanvas {
-        AnimatedContent(
-            targetState = state.currentSubView,
-            transitionSpec = {
-                val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                (slideInHorizontally(
-                    initialOffsetX = { fullWidth -> direction * fullWidth / 4 },
-                    animationSpec = ExpressiveMotionTokens.SpatialOffsetSpring
-                ) + fadeIn(animationSpec = ExpressiveMotionTokens.SpatialSpring)).togetherWith(
-                    slideOutHorizontally(
-                        targetOffsetX = { fullWidth -> -direction * fullWidth / 4 },
-                        animationSpec = ExpressiveMotionTokens.SpatialOffsetSpring
-                    ) + fadeOut(animationSpec = ExpressiveMotionTokens.SpatialSpring)
-                )
-            },
-            label = "vehicle_subview_transition",
+    EnvelopedBodyCanvas(modifier = modifier) {
+        HorizontalPager(
+            state = pagerState,
+            flingBehavior = PagerDefaults.flingBehavior(
+                state = pagerState,
+                snapAnimationSpec = ExpressiveMotionTokens.SpatialSpring
+            ),
+            beyondViewportPageCount = 1,
+            key = { page -> VehicleSubView.entries[page] },
             modifier = Modifier.fillMaxSize()
-        ) { subView ->
-            when (subView) {
+        ) { page ->
+            when (VehicleSubView.entries[page]) {
                 VehicleSubView.VEHICLE -> VehicleOverviewTab(
                     car = state.carItem,
                     records = state.records,
@@ -256,6 +251,38 @@ internal fun VehicleDetailsScaffold(
     onOpenAddRecordDialog: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val pagerState = rememberPagerState(
+        initialPage = bodyState.currentSubView.ordinal,
+        pageCount = { VehicleSubView.entries.size }
+    )
+    val latestOnSubViewSelected by rememberUpdatedState(onSubViewSelected)
+    val latestCurrentSubView by rememberUpdatedState(bodyState.currentSubView)
+    val latestOnToolbarExpandedChange by rememberUpdatedState(onToolbarExpandedChange)
+
+    LaunchedEffect(bodyState.currentSubView) {
+        val targetPage = bodyState.currentSubView.ordinal
+        if (pagerState.currentPage != targetPage || pagerState.currentPageOffsetFraction != 0f) {
+            pagerState.animateScrollToPage(
+                page = targetPage,
+                animationSpec = ExpressiveMotionTokens.SpatialSpring
+            )
+        }
+    }
+
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.isScrollInProgress }
+            .collect { isScrolling ->
+                if (isScrolling) {
+                    latestOnToolbarExpandedChange(true)
+                } else {
+                    val settledView = VehicleSubView.entries[pagerState.currentPage]
+                    if (settledView != latestCurrentSubView) {
+                        latestOnSubViewSelected(settledView)
+                    }
+                }
+            }
+    }
+
     val nestedScrollConnection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -284,7 +311,11 @@ internal fun VehicleDetailsScaffold(
         }
     ) { innerPadding ->
         Box(modifier = Modifier.padding(innerPadding).fillMaxSize().nestedScroll(nestedScrollConnection)) {
-            VehicleDetailsBodyContent(state = bodyState, callbacks = bodyCallbacks)
+            VehicleDetailsBodyContent(
+                state = bodyState,
+                callbacks = bodyCallbacks,
+                pagerState = pagerState
+            )
             if (folderPickerOpen) {
                 DriveFolderPickerSheet(
                     sheetState = folderPickerSheetState,
@@ -297,13 +328,18 @@ internal fun VehicleDetailsScaffold(
                 currentSubView = bodyState.currentSubView,
                 onSubViewSelected = onSubViewSelected,
                 onFabClick = {
-                    if (bodyState.currentSubView == VehicleSubView.VEHICLE) onOpenAddRecordDialog(bodyState.carItem.id)
+                    val activeSubView = VehicleSubView.entries[pagerState.currentPage]
+                    if (activeSubView == VehicleSubView.VEHICLE) onOpenAddRecordDialog(bodyState.carItem.id)
                     else onSubViewSelected(VehicleSubView.GLOVEBOX)
                 },
-                fabIcon = if (bodyState.currentSubView == VehicleSubView.VEHICLE) Icons.Filled.Add else Icons.Filled.UploadFile,
-                fabContentDescription = if (bodyState.currentSubView == VehicleSubView.VEHICLE) "Add record" else "Upload document",
-                expanded = isToolbarExpanded,
-                modifier = Modifier.align(Alignment.BottomCenter)
+                modifier = Modifier.align(Alignment.BottomCenter),
+                selectionFraction = {
+                    (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(
+                        0f,
+                        (VehicleSubView.entries.size - 1).toFloat()
+                    )
+                },
+                expanded = isToolbarExpanded
             )
         }
     }
