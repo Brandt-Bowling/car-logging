@@ -44,6 +44,21 @@ class GasPriceSyncService(
             ignoreUnknownKeys = true
             isLenient = true
         }
+
+        fun formatSyncResultMessage(result: GasPriceSyncResult): String = when (result) {
+            is GasPriceSyncResult.Synced -> {
+                val priceFormatted = String.format(Locale.US, "$%.2f/gal", result.snapshot.pricePerGallon)
+                "Synced ${result.snapshot.stateCode} gas price ($priceFormatted)"
+            }
+            GasPriceSyncResult.SkippedMissingApiKey -> "Add an OilPriceAPI key first"
+            GasPriceSyncResult.SkippedMissingState -> "Select a U.S. state first"
+            is GasPriceSyncResult.AuthError ->
+                "OilPriceAPI auth error (${result.code}): ${result.message}"
+            is GasPriceSyncResult.RateLimited ->
+                "OilPriceAPI rate limited: ${result.message}"
+            is GasPriceSyncResult.TransientError ->
+                "Gas price sync failed: ${result.message}"
+        }
     }
 
     suspend fun syncToday(): GasPriceSyncResult = withContext(Dispatchers.IO) {

@@ -1,6 +1,7 @@
 package com.example.car_logger.data.insights
 
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
+import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.model.Car
 import java.time.LocalDate
@@ -34,7 +35,10 @@ internal data class InsightsCalculationInput(
     val chargingSessions: List<ChargingSessionEntity>,
     val sortedBills: List<UtilityBillEntity>,
     val sortedSessions: List<ChargingSessionEntity>,
-    val rateConfig: ElectricityRateConfig
+    val rateConfig: ElectricityRateConfig,
+    val gasPriceSnapshots: List<GasPriceSnapshotEntity> = emptyList(),
+    val useCustomGasPrice: Boolean = false,
+    val gasPriceStateCode: String? = null
 ) {
     fun toElectricityContext(
         car1: Car?,

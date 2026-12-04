@@ -29,6 +29,22 @@ class GasComparisonDisplayFormatterTest {
             "$4.25/gal",
             GasComparisonDisplayFormatter.formatGasPriceChipValue(4.25f)
         )
+        assertEquals(
+            "OH · Avg · as of Nov 20",
+            GasComparisonDisplayFormatter.formatLocalGasPriceChipSubtitle(
+                areaLabel = "OH · Avg",
+                isStale = true,
+                asOfDateIso = "2026-11-20"
+            )
+        )
+        assertEquals(
+            "Custom fixed",
+            GasComparisonDisplayFormatter.formatLocalGasPriceChipSubtitle(
+                areaLabel = "Custom fixed",
+                isStale = false,
+                asOfDateIso = null
+            )
+        )
     }
 
     @Test

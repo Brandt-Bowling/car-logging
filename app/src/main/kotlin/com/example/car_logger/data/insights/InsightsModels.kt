@@ -2,6 +2,7 @@ package com.example.car_logger.data.insights
 
 import androidx.compose.runtime.Immutable
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
+import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import java.util.Locale
 
@@ -167,5 +168,16 @@ data class InsightsUiState(
     val defaultElectricityRate: Float = 0.16f,
     val useCustomElectricityRate: Boolean = false,
     val utilityBills: List<UtilityBillEntity> = emptyList(),
-    val chargingSessions: List<ChargingSessionEntity> = emptyList()
+    val chargingSessions: List<ChargingSessionEntity> = emptyList(),
+    val effectiveGasPrice: Double = gasPrice.toDouble(),
+    val useCustomGasPrice: Boolean = false,
+    val gasPriceStateCode: String? = null,
+    val gasPriceAreaLabel: String = "Default rate",
+    val gasPriceIsStale: Boolean = false,
+    val gasPriceAsOfDateIso: String? = null,
+    val recentGasPriceSnapshots: List<GasPriceSnapshotEntity> = emptyList(),
+    val lastGasPriceSyncTimeMs: Long? = null,
+    val lastGasPriceSyncStatus: String? = null,
+    val isSyncingGasPrice: Boolean = false,
+    val oilPriceApiKeyConfigured: Boolean = false
 )

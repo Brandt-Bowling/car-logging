@@ -210,13 +210,13 @@ internal object InsightsDateIntervals {
         return Pair(effectiveT1, effectiveT2)
     }
 
-    fun calculateMilesInWindow(
+    internal fun calculateExactMilesInWindow(
         logs: List<OdometerLogEntity>,
         windowStartMs: Long,
         windowEndMs: Long,
         zoneId: ZoneId
-    ): Int {
-        if (logs.size < 2) return 0
+    ): Double {
+        if (logs.size < 2) return 0.0
         var accumulatedMiles = 0.0
 
         for (i in 0 until logs.size - 1) {
@@ -242,6 +242,13 @@ internal object InsightsDateIntervals {
             }
         }
 
-        return accumulatedMiles.roundToInt()
+        return accumulatedMiles
     }
+
+    fun calculateMilesInWindow(
+        logs: List<OdometerLogEntity>,
+        windowStartMs: Long,
+        windowEndMs: Long,
+        zoneId: ZoneId
+    ): Int = calculateExactMilesInWindow(logs, windowStartMs, windowEndMs, zoneId).roundToInt()
 }
