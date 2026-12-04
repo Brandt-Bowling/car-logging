@@ -290,6 +290,91 @@ class ViewModelUdfStateTest {
     }
 
     @Test
+    fun homeViewModelUpdatesAndClearsPerVehicleComparisonVehicle() = runTest {
+        val prefs = createPrefs("home_comp_vehicle")
+        val carDao = MutableCarDao()
+        carDao.carsFlow.value = listOf(
+            CarEntity(
+                id = "ev-1",
+                make = "Tesla",
+                model = "Model 3",
+                year = 2024,
+                isEv = true,
+                comparisonVehicleName = "null",
+                comparisonVehicleSource = "   "
+            )
+        )
+        val recordDao = MutableRecordDao()
+        val odometerLogDao = NoOpOdometerLogDao()
+        val chargingSessionDao = NoOpChargingSessionDao()
+        val uriContentReader = NoOpUriContentReader()
+
+        val vm = registerInStore("home_comp_vehicle", HomeViewModel::class.java) {
+            HomeViewModel(
+                carDao = carDao,
+                recordDao = recordDao,
+                tireDao = NoOpTireDao(),
+                odometerLogDao = odometerLogDao,
+                utilityBillDao = NoOpUtilityBillDao(),
+                chargingSessionDao = chargingSessionDao,
+                preferencesManager = prefs,
+                odometerSyncService = OdometerSyncService(prefs, carDao, odometerLogDao, chargingSessionDao),
+                vehicleImageRepository = VehicleImageRepository(
+                    imagesDir = tempFolder.newFolder("home_comp_images"),
+                    uriContentReader = uriContentReader,
+                    carDao = carDao
+                ),
+                geminiAiService = GeminiAiService(prefs),
+                uriContentReader = uriContentReader
+            )
+        }
+
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        backgroundScope.launch(dispatcher) { vm.cars.collect {} }
+
+        val initialCar = withTimeout(5_000) { vm.cars.first { it.isNotEmpty() } }.first()
+        assertNull(initialCar.comparisonVehicleName)
+        assertNull(initialCar.comparisonVehicleSource)
+        assertNull(initialCar.effectiveComparisonVehicleDisplay)
+        assertEquals(28.0f, initialCar.effectiveBaselineMpg(28.0f), 0.001f)
+
+        vm.updateVehicleComparisonVehicle(
+            carId = "ev-1",
+            name = "Toyota Camry",
+            mpg = 32.5f,
+            year = 2022,
+            source = "CUSTOM"
+        )
+        val assigned = withTimeout(5_000) {
+            vm.cars.first { list -> list.firstOrNull()?.comparisonVehicleName == "Toyota Camry" }
+        }.first()
+        assertEquals("2022 Toyota Camry", assigned.effectiveComparisonVehicleDisplay)
+        assertEquals(32.5f, assigned.effectiveBaselineMpg(28.0f), 0.001f)
+        assertEquals("CUSTOM", assigned.comparisonVehicleSource)
+
+        vm.updateVehicleComparisonVehicle(
+            carId = "ev-1",
+            name = "2022 Toyota Camry",
+            mpg = 32.5f,
+            year = 2022,
+            source = "EPA"
+        )
+        val alreadyPrefixed = withTimeout(5_000) {
+            vm.cars.first { list -> list.firstOrNull()?.comparisonVehicleSource == "EPA" }
+        }.first()
+        assertEquals("2022 Toyota Camry", alreadyPrefixed.effectiveComparisonVehicleDisplay)
+
+        vm.clearVehicleComparisonVehicle("ev-1")
+        val cleared = withTimeout(5_000) {
+            vm.cars.first { list -> list.firstOrNull()?.comparisonVehicleName == null && list.firstOrNull()?.comparisonVehicleMpg == null }
+        }.first()
+        assertNull(cleared.comparisonVehicleYear)
+        assertNull(cleared.comparisonVehicleSource)
+        assertNull(cleared.effectiveComparisonVehicleDisplay)
+        assertEquals(28.0f, cleared.effectiveBaselineMpg(28.0f), 0.001f)
+    }
+
+    @Test
     fun vehicleDetailsViewModelEncapsulatedFlowsFilterRecordsAndUpdateSubView() = runTest {
         val prefs = createPrefs("details_udf")
         val carDao = MutableCarDao()
@@ -397,6 +482,26 @@ class ViewModelUdfStateTest {
         ) = Unit
         override suspend fun updateTelemetryStatus(carId: String, provider: String, status: String) = Unit
         override suspend fun updateDriveFolder(carId: String, folderId: String?, folderName: String?) = Unit
+        override suspend fun updateComparisonVehicle(
+            carId: String,
+            name: String?,
+            mpg: Float?,
+            year: Int?,
+            source: String?
+        ) {
+            carsFlow.value = carsFlow.value.map { car ->
+                if (car.id == carId) {
+                    car.copy(
+                        comparisonVehicleName = name,
+                        comparisonVehicleMpg = mpg,
+                        comparisonVehicleYear = year,
+                        comparisonVehicleSource = source
+                    )
+                } else {
+                    car
+                }
+            }
+        }
         override suspend fun deleteCar(car: CarEntity) = Unit
         override suspend fun deleteCarById(carId: String) = Unit
         override suspend fun deleteAllCars() { carsFlow.value = emptyList() }

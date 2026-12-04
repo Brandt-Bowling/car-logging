@@ -24,44 +24,57 @@ data class CarEntity(
     val telemetryStatus: String? = null,
     val lastOdometerSyncTime: Long? = null,
     val driveFolderId: String? = null,
-    val driveFolderName: String? = null
+    val driveFolderName: String? = null,
+    val comparisonVehicleName: String? = null,
+    val comparisonVehicleMpg: Float? = null,
+    val comparisonVehicleYear: Int? = null,
+    val comparisonVehicleSource: String? = null
 ) {
     fun toModel(): Car = Car(
         id = id,
         make = make,
         model = model,
         year = year,
-        imageUrl = imageUrl?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
-        localImagePath = localImagePath?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
-        licensePlate = licensePlate?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
-        vin = vin?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
+        imageUrl = cleanString(imageUrl),
+        localImagePath = cleanString(localImagePath),
+        licensePlate = cleanString(licensePlate),
+        vin = cleanString(vin),
         odometer = odometer,
         isEv = isEv,
         isArchived = isArchived,
-        trim = trim?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
-        bodyStyle = bodyStyle?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
+        trim = cleanString(trim),
+        bodyStyle = cleanString(bodyStyle),
         tireRotationInterval = tireRotationInterval,
-        telemetryProvider = telemetryProvider?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
-        telemetryStatus = telemetryStatus?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
+        telemetryProvider = cleanString(telemetryProvider),
+        telemetryStatus = cleanString(telemetryStatus),
         lastOdometerSyncTime = lastOdometerSyncTime,
-        driveFolderId = driveFolderId?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
-        driveFolderName = driveFolderName?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() }
+        driveFolderId = cleanString(driveFolderId),
+        driveFolderName = cleanString(driveFolderName),
+        comparisonVehicleName = cleanString(comparisonVehicleName),
+        comparisonVehicleMpg = comparisonVehicleMpg,
+        comparisonVehicleYear = comparisonVehicleYear,
+        comparisonVehicleSource = cleanString(comparisonVehicleSource)
     )
 
     fun cleanNullStrings(): CarEntity = copy(
-        imageUrl = imageUrl?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
-        localImagePath = localImagePath?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
-        licensePlate = licensePlate?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
-        vin = vin?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
-        trim = trim?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
-        bodyStyle = bodyStyle?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
-        telemetryProvider = telemetryProvider?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
-        telemetryStatus = telemetryStatus?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
-        driveFolderId = driveFolderId?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
-        driveFolderName = driveFolderName?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() }
+        imageUrl = cleanString(imageUrl),
+        localImagePath = cleanString(localImagePath),
+        licensePlate = cleanString(licensePlate),
+        vin = cleanString(vin),
+        trim = cleanString(trim),
+        bodyStyle = cleanString(bodyStyle),
+        telemetryProvider = cleanString(telemetryProvider),
+        telemetryStatus = cleanString(telemetryStatus),
+        driveFolderId = cleanString(driveFolderId),
+        driveFolderName = cleanString(driveFolderName),
+        comparisonVehicleName = cleanString(comparisonVehicleName),
+        comparisonVehicleSource = cleanString(comparisonVehicleSource)
     )
 
     companion object {
+        private fun cleanString(value: String?): String? =
+            value?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() }
+
         fun fromModel(car: Car): CarEntity = CarEntity(
             id = car.id,
             make = car.make,
@@ -81,7 +94,11 @@ data class CarEntity(
             telemetryStatus = car.telemetryStatus,
             lastOdometerSyncTime = car.lastOdometerSyncTime,
             driveFolderId = car.driveFolderId,
-            driveFolderName = car.driveFolderName
+            driveFolderName = car.driveFolderName,
+            comparisonVehicleName = car.comparisonVehicleName,
+            comparisonVehicleMpg = car.comparisonVehicleMpg,
+            comparisonVehicleYear = car.comparisonVehicleYear,
+            comparisonVehicleSource = car.comparisonVehicleSource
         )
     }
 }

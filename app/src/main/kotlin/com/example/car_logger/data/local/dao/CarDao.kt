@@ -53,6 +53,18 @@ interface CarDao {
     @Query("UPDATE cars SET driveFolderId = :folderId, driveFolderName = :folderName WHERE id = :carId")
     suspend fun updateDriveFolder(carId: String, folderId: String?, folderName: String?)
 
+    @Query(
+        "UPDATE cars SET comparisonVehicleName = :name, comparisonVehicleMpg = :mpg, " +
+            "comparisonVehicleYear = :year, comparisonVehicleSource = :source WHERE id = :carId"
+    )
+    suspend fun updateComparisonVehicle(
+        carId: String,
+        name: String?,
+        mpg: Float?,
+        year: Int?,
+        source: String?
+    )
+
     @Delete
     suspend fun deleteCar(car: CarEntity)
 

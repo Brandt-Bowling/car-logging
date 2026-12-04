@@ -48,7 +48,8 @@ data class VehicleBentoPeriodMetrics(
     val netFuelSavings: Double? = null,
     val co2AvoidedLbs: Int = 0,
     val gasPrice: Float = 3.65f,
-    val baselineMpg: Float = 28.0f
+    val baselineMpg: Float = 28.0f,
+    val comparisonVehicleLabel: String? = null
 )
 
 data class VehicleInsightsBentoState(
@@ -309,7 +310,8 @@ object VehicleInsightsBentoCalculator {
             netFuelSavings = carState.gasComparison.netFuelSavings,
             co2AvoidedLbs = carState.gasComparison.co2Lbs,
             gasPrice = gasPrice,
-            baselineMpg = baselineMpg
+            baselineMpg = targetCar.effectiveBaselineMpg(baselineMpg),
+            comparisonVehicleLabel = targetCar.effectiveComparisonVehicleDisplay
         )
     }
 

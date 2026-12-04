@@ -135,13 +135,19 @@ internal fun SavedVsGasDrawerContent(
     val netVal = metrics.netFuelSavings ?: (metrics.gasEquivalentCost - metrics.totalElectricityCost)
     val isPositive = netVal >= 0.0
 
+    val subtitle = if (!metrics.comparisonVehicleLabel.isNullOrBlank()) {
+        "vs. ${metrics.comparisonVehicleLabel} ($mpgStr) @ $${String.format(Locale.US, "%.2f", metrics.gasPrice)}/gal"
+    } else {
+        "vs. $mpgStr fallback @ $${String.format(Locale.US, "%.2f", metrics.gasPrice)}/gal"
+    }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         BentoDrawerHeaderRow(
             title = "Gas Comparison (${metrics.windowText})",
-            subtitle = "vs. $mpgStr baseline @ $${String.format(Locale.US, "%.2f", metrics.gasPrice)}/gal"
+            subtitle = subtitle
         ) {
             InDrawerPeriodConnectedToggle(
                 granularity = granularity,

@@ -23,6 +23,7 @@ import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.ui.screens.home.tabs.insights.ChargerUsageReviewSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.CompactElectricityPeriodBar
+import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.DrivingActivityCard
 import com.example.car_logger.ui.screens.home.tabs.insights.EditGasComparisonSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.EvElectricityCostCard
@@ -51,6 +52,7 @@ fun InsightsTab(
     }
 
     var showEditSheet by remember { mutableStateOf(false) }
+    var comparisonPickerCarId by remember { mutableStateOf<String?>(null) }
     var showManageElectricitySheet by remember { mutableStateOf(false) }
     var openManageSessionsDirectly by remember { mutableStateOf(false) }
     var periodLogsVenue by remember { mutableStateOf<ChargingVenue?>(null) }
@@ -81,6 +83,7 @@ fun InsightsTab(
         actions = actions,
         onLaunchChargerPicker = launchChargerPicker,
         onOpenEditGasSheet = { showEditSheet = true },
+        onOpenComparisonVehiclePicker = { comparisonPickerCarId = it },
         onOpenManageElectricity = { showManageElectricitySheet = true },
         onOpenPeriodLogs = { periodLogsVenue = it },
         modifier = modifier
@@ -93,10 +96,12 @@ fun InsightsTab(
         actions = actions,
         lastUploadBatch = lastUploadBatch,
         showEditSheet = showEditSheet,
+        comparisonPickerCarId = comparisonPickerCarId,
         showManageElectricitySheet = showManageElectricitySheet,
         openManageSessionsDirectly = openManageSessionsDirectly,
         periodLogsVenue = periodLogsVenue,
         onDismissEditSheet = { showEditSheet = false },
+        onDismissComparisonVehiclePicker = { comparisonPickerCarId = null },
         onDismissManageSheet = {
             showManageElectricitySheet = false
             openManageSessionsDirectly = false
@@ -120,6 +125,7 @@ private fun InsightsTabLazyContent(
     actions: InsightsActions,
     onLaunchChargerPicker: () -> Unit,
     onOpenEditGasSheet: () -> Unit,
+    onOpenComparisonVehiclePicker: (String) -> Unit,
     onOpenManageElectricity: () -> Unit,
     onOpenPeriodLogs: (ChargingVenue) -> Unit,
     modifier: Modifier = Modifier
@@ -152,7 +158,13 @@ private fun InsightsTabLazyContent(
                     onOpenPeriodLogs = onOpenPeriodLogs
                 )
             }
-            item { GasComparisonSection(state = state, onOpenEditSheet = onOpenEditGasSheet) }
+            item {
+                GasComparisonSection(
+                    state = state,
+                    onOpenEditSheet = onOpenEditGasSheet,
+                    onOpenComparisonVehiclePicker = onOpenComparisonVehiclePicker
+                )
+            }
         } else {
             if (state.electricityCost.hasAnyData) {
                 item {
@@ -265,7 +277,11 @@ private fun ElectricityCostSection(
 }
 
 @Composable
-private fun GasComparisonSection(state: InsightsUiState, onOpenEditSheet: () -> Unit) {
+private fun GasComparisonSection(
+    state: InsightsUiState,
+    onOpenEditSheet: () -> Unit,
+    onOpenComparisonVehiclePicker: (String) -> Unit
+) {
     GasComparisonCard(
         gasComparison = state.gasComparison,
         gasPrice = state.gasPrice,
@@ -277,7 +293,8 @@ private fun GasComparisonSection(state: InsightsUiState, onOpenEditSheet: () -> 
         selectedCarId = state.selectedCarId,
         car1Id = state.car1Id,
         car2Id = state.car2Id,
-        onOpenEditSheet = onOpenEditSheet
+        onOpenEditSheet = onOpenEditSheet,
+        onOpenComparisonVehiclePicker = onOpenComparisonVehiclePicker
     )
 }
 
@@ -289,10 +306,12 @@ private fun InsightsTabSheetsHost(
     actions: InsightsActions,
     lastUploadBatch: List<ChargingSessionEntity>,
     showEditSheet: Boolean,
+    comparisonPickerCarId: String?,
     showManageElectricitySheet: Boolean,
     openManageSessionsDirectly: Boolean,
     periodLogsVenue: ChargingVenue?,
     onDismissEditSheet: () -> Unit,
+    onDismissComparisonVehiclePicker: () -> Unit,
     onDismissManageSheet: () -> Unit,
     onOpenManageAllSessions: () -> Unit,
     onDismissPeriodLogs: () -> Unit,
@@ -310,6 +329,25 @@ private fun InsightsTabSheetsHost(
                 onDismissEditSheet()
             }
         )
+    }
+
+    comparisonPickerCarId?.let { targetCarId ->
+        val targetCar = activeCars.find { it.id == targetCarId }
+        if (targetCar != null) {
+            ComparisonVehiclePickerSheet(
+                car = targetCar,
+                fallbackBaselineMpg = state.baselineMpg,
+                onDismiss = onDismissComparisonVehiclePicker,
+                onSaveCustom = { name, mpg, year ->
+                    actions.onUpdateVehicleComparisonVehicle(targetCar.id, name, mpg, year, "CUSTOM")
+                    onDismissComparisonVehiclePicker()
+                },
+                onResetToFallback = {
+                    actions.onClearVehicleComparisonVehicle(targetCar.id)
+                    onDismissComparisonVehiclePicker()
+                }
+            )
+        }
     }
 
     if (importState.showUtilityBillSheet) {

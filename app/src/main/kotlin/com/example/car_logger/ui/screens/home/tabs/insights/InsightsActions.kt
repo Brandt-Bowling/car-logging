@@ -27,6 +27,8 @@ data class InsightsActions(
     val onResetPeriod: () -> Unit = {},
     val onUpdateGasPrice: (Float) -> Unit = {},
     val onUpdateBaselineMpg: (Float) -> Unit = {},
+    val onUpdateVehicleComparisonVehicle: (carId: String, name: String, mpg: Float, year: Int?, source: String) -> Unit = { _, _, _, _, _ -> },
+    val onClearVehicleComparisonVehicle: (carId: String) -> Unit = {},
     val onSelectVenue: (ChargingVenue) -> Unit = {},
     val onUploadUtilityBillUri: (Uri) -> Unit = {},
     val onUploadChargerUsageUri: (Uri) -> Unit = {},

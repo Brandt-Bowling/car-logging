@@ -241,6 +241,38 @@ class HomeViewModel(
         viewModelScope.launch { preferencesManager.setBaselineMpg(mpg) }
     }
 
+    fun updateVehicleComparisonVehicle(
+        carId: String,
+        name: String,
+        mpg: Float,
+        year: Int?,
+        source: String
+    ) {
+        val trimmedName = name.trim().takeIf { it.isNotEmpty() } ?: return
+        val clampedMpg = mpg.takeIf { it > 0f } ?: return
+        viewModelScope.launch {
+            carDao.updateComparisonVehicle(
+                carId = carId,
+                name = trimmedName,
+                mpg = clampedMpg,
+                year = year,
+                source = source.trim().takeIf { it.isNotEmpty() }
+            )
+        }
+    }
+
+    fun clearVehicleComparisonVehicle(carId: String) {
+        viewModelScope.launch {
+            carDao.updateComparisonVehicle(
+                carId = carId,
+                name = null,
+                mpg = null,
+                year = null,
+                source = null
+            )
+        }
+    }
+
     fun setTab(tab: GarageNavigationTab) {
         _currentTab.value = tab
         _isSpeedDialOpen.value = false
