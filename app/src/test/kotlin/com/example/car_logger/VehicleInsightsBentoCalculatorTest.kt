@@ -9,7 +9,9 @@ import com.example.car_logger.data.model.MaintenanceRecord
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleCostHistory
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleInsightsBentoCalculator
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -252,6 +254,80 @@ class VehicleInsightsBentoCalculatorTest {
         // Lifetime TCO charging cost MUST exclude free work kWh ($5.00 + $4.50 = $9.50, NOT $12.50)
         assertEquals(9.50, bentoState.lifetimeChargingCost, 0.01)
         assertEquals(109.50, bentoState.lifetimeTotalCost, 0.01)
+    }
+
+    @Test
+    fun compute_usesAssignedComparisonVehicleMpgAndLabel_andFallsBackWhenUnassigned() {
+        val nov15NightMs = LocalDate.of(2026, 11, 15).atTime(23, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val nov18Ms = LocalDate.of(2026, 11, 18).atTime(23, 59, 59, 999_000_000).atZone(zoneId).toInstant().toEpochMilli()
+        val nov16Ms = LocalDate.of(2026, 11, 16).atTime(10, 0).atZone(zoneId).toInstant().toEpochMilli()
+
+        val assignedCar = model3.copy(
+            comparisonVehicleName = "Honda CR-V",
+            comparisonVehicleMpg = 30.0f,
+            comparisonVehicleYear = 2021,
+            comparisonVehicleSource = "CUSTOM"
+        )
+        val logs = listOf(
+            OdometerLogEntity("l1", "car_m3", 19700, nov15NightMs, "TESLA_FLEET"),
+            OdometerLogEntity("l2", "car_m3", 20000, nov18Ms, "TESLA_FLEET") // 300 mi
+        )
+        val session = ChargingSessionEntity(
+            id = "h1",
+            startDateMs = nov16Ms,
+            endDateMs = nov16Ms + 3_600_000L,
+            kwh = 50.0,
+            carId = "car_m3",
+            fingerprint = "fp_bento_h1",
+            uploadedAtMs = nov18Ms,
+            venue = "HOME"
+        )
+
+        val assignedState = VehicleInsightsBentoCalculator.compute(
+            targetCar = assignedCar,
+            allCars = listOf(assignedCar),
+            allLogs = logs,
+            records = emptyList(),
+            costHistory = VehicleCostHistory(0.0, null, emptyList(), 0.0),
+            utilityBills = emptyList(),
+            chargingSessions = listOf(session),
+            gasPrice = 4.00f,
+            baselineMpg = 25.0f,
+            defaultElectricityRate = 0.20f,
+            useCustomElectricityRate = false,
+            nowMs = nov18Ms
+        )
+
+        val assignedWeekly = assignedState.metricsFor(InsightsTimeGranularity.WEEKLY)
+        assertEquals(30.0f, assignedWeekly.baselineMpg, 0.001f)
+        assertEquals("2021 Honda CR-V", assignedWeekly.comparisonVehicleLabel)
+        // 300 mi / 30 MPG = 10.0 gal -> $40.00; charging = 50 * 0.20 = $10.00 -> net $30.00
+        assertEquals(10.0, assignedWeekly.gasGallonsSaved, 0.001)
+        assertEquals(40.0, assignedWeekly.gasEquivalentCost, 0.001)
+        assertEquals(30.0, assignedWeekly.netFuelSavings ?: -1.0, 0.001)
+
+        val unassignedState = VehicleInsightsBentoCalculator.compute(
+            targetCar = model3,
+            allCars = listOf(model3),
+            allLogs = logs,
+            records = emptyList(),
+            costHistory = VehicleCostHistory(0.0, null, emptyList(), 0.0),
+            utilityBills = emptyList(),
+            chargingSessions = listOf(session),
+            gasPrice = 4.00f,
+            baselineMpg = 25.0f,
+            defaultElectricityRate = 0.20f,
+            useCustomElectricityRate = false,
+            nowMs = nov18Ms
+        )
+
+        val unassignedWeekly = unassignedState.metricsFor(InsightsTimeGranularity.WEEKLY)
+        assertEquals(25.0f, unassignedWeekly.baselineMpg, 0.001f)
+        assertNull(unassignedWeekly.comparisonVehicleLabel)
+        // 300 mi / 25 MPG = 12.0 gal -> $48.00; charging = $10.00 -> net $38.00
+        assertEquals(12.0, unassignedWeekly.gasGallonsSaved, 0.001)
+        assertEquals(48.0, unassignedWeekly.gasEquivalentCost, 0.001)
+        assertEquals(38.0, unassignedWeekly.netFuelSavings ?: -1.0, 0.001)
     }
 }
 

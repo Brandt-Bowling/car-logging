@@ -22,11 +22,29 @@ data class Car(
     val telemetryStatus: String? = null,
     val lastOdometerSyncTime: Long? = null,
     val driveFolderId: String? = null,
-    val driveFolderName: String? = null
+    val driveFolderName: String? = null,
+    val comparisonVehicleName: String? = null,
+    val comparisonVehicleMpg: Float? = null,
+    val comparisonVehicleYear: Int? = null,
+    val comparisonVehicleSource: String? = null
 ) {
     val displayName: String
         get() = "$year $make $model"
 
     val effectiveTireRotationInterval: Int
         get() = tireRotationInterval ?: 7500
+
+    val effectiveComparisonVehicleDisplay: String?
+        get() {
+            val name = comparisonVehicleName?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val compYear = comparisonVehicleYear
+            return if (compYear != null && compYear > 0 && !name.startsWith("$compYear ") && name != compYear.toString()) {
+                "$compYear $name"
+            } else {
+                name
+            }
+        }
+
+    fun effectiveBaselineMpg(fallbackMpg: Float): Float =
+        (comparisonVehicleMpg?.takeIf { it > 0f } ?: fallbackMpg).coerceAtLeast(1f)
 }

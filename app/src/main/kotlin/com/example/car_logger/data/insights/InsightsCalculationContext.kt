@@ -41,7 +41,9 @@ internal data class InsightsCalculationInput(
         car2: Car?,
         car1Miles: Int = 0,
         car2Miles: Int = 0,
-        evMilesByCarId: Map<String, Int> = emptyMap()
+        evMilesByCarId: Map<String, Int> = emptyMap(),
+        sortedCars: List<Car> = activeCars,
+        milesByCarId: Map<String, Int> = emptyMap()
     ): ElectricityCalculationContext = ElectricityCalculationContext(
         activeCars = activeCars,
         car1 = car1,
@@ -52,7 +54,9 @@ internal data class InsightsCalculationInput(
         intervals = intervals,
         chargingSessions = chargingSessions,
         rateConfig = rateConfig,
-        evMilesByCarId = evMilesByCarId
+        evMilesByCarId = evMilesByCarId,
+        sortedCars = sortedCars,
+        milesByCarId = milesByCarId
     )
 }
 
@@ -66,12 +70,15 @@ internal data class ElectricityCalculationContext(
     val intervals: List<DateInterval>,
     val chargingSessions: List<ChargingSessionEntity>,
     val rateConfig: ElectricityRateConfig,
-    val evMilesByCarId: Map<String, Int> = emptyMap()
+    val evMilesByCarId: Map<String, Int> = emptyMap(),
+    val sortedCars: List<Car> = activeCars,
+    val milesByCarId: Map<String, Int> = emptyMap()
 )
 
 internal data class SessionSlicingContext(
     val car1Id: String?,
     val car2Id: String?,
+    val sharedEvIds: Set<String>,
     val windowStartMs: Long,
     val windowEndMs: Long,
     val windowStartDay: LocalDate,

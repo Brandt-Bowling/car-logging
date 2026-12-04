@@ -19,11 +19,19 @@ internal class VenueSliceState {
     var sessionCountAllCars = 0
     var sessionCountCar1 = 0
     var sessionCountCar2 = 0
+    val sessionCountByCarId = mutableMapOf<String, Int>()
 
-    fun recordSessionCounts(sessionCarId: String?, car1Id: String?, car2Id: String?) {
+    fun recordSessionCounts(sessionCarId: String?, context: SessionSlicingContext) {
         sessionCountAllCars++
-        if (sessionCarId == null || sessionCarId == car1Id) sessionCountCar1++
-        if (sessionCarId == null || sessionCarId == car2Id) sessionCountCar2++
+        if (sessionCarId == null) {
+            for (evId in context.sharedEvIds) {
+                sessionCountByCarId[evId] = (sessionCountByCarId[evId] ?: 0) + 1
+            }
+        } else {
+            sessionCountByCarId[sessionCarId] = (sessionCountByCarId[sessionCarId] ?: 0) + 1
+        }
+        if (sessionCarId == null || sessionCarId == context.car1Id) sessionCountCar1++
+        if (sessionCarId == null || sessionCarId == context.car2Id) sessionCountCar2++
     }
 }
 
@@ -112,7 +120,7 @@ internal object ElectricitySessionSlicer {
         }
         if (overlapDays == 0L) return
 
-        targetState.recordSessionCounts(session.carId, context.car1Id, context.car2Id)
+        targetState.recordSessionCounts(session.carId, context)
         val rawPeriodKwh = dailyKwh * overlapDays.toDouble()
         val effectiveRate = when (venue) {
             ElectricityImportParser.VENUE_WORK -> 0.0
@@ -139,7 +147,7 @@ internal object ElectricitySessionSlicer {
         midMs: Long,
         context: SessionSlicingContext
     ) {
-        targetState.recordSessionCounts(session.carId, context.car1Id, context.car2Id)
+        targetState.recordSessionCounts(session.carId, context)
         val slice = buildVenueSlice(
             session = session,
             venue = venue,
