@@ -25,12 +25,15 @@ import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.local.entity.TireEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.data.vehicle.ComparisonVehicleCatalog
 import com.example.car_logger.data.vehicle.VehicleImageRepository
 import com.example.car_logger.services.AutoDevService
 import com.example.car_logger.services.DriveReceiptSyncUseCase
+import com.example.car_logger.services.FuelEconomyApiClient
 import com.example.car_logger.services.GeminiAiService
 import com.example.car_logger.services.GoogleDriveService
 import com.example.car_logger.services.OdometerSyncService
+import com.example.car_logger.telemetry.TelemetryTestFixtures
 import com.example.car_logger.ui.components.GarageNavigationTab
 import com.example.car_logger.ui.components.VehicleSubView
 import com.example.car_logger.ui.screens.addcar.AddCarViewModel
@@ -53,6 +56,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -176,7 +180,8 @@ class ViewModelUdfStateTest {
                     carDao = carDao
                 ),
                 geminiAiService = GeminiAiService(prefs),
-                uriContentReader = uriContentReader
+                uriContentReader = uriContentReader,
+                comparisonVehicleCatalog = createTestComparisonCatalog()
             )
         }
 
@@ -271,7 +276,8 @@ class ViewModelUdfStateTest {
                     carDao = carDao
                 ),
                 geminiAiService = GeminiAiService(prefs),
-                uriContentReader = uriContentReader
+                uriContentReader = uriContentReader,
+                comparisonVehicleCatalog = createTestComparisonCatalog()
             )
         }
 
@@ -325,7 +331,8 @@ class ViewModelUdfStateTest {
                     carDao = carDao
                 ),
                 geminiAiService = GeminiAiService(prefs),
-                uriContentReader = uriContentReader
+                uriContentReader = uriContentReader,
+                comparisonVehicleCatalog = createTestComparisonCatalog()
             )
         }
 
@@ -372,6 +379,100 @@ class ViewModelUdfStateTest {
         assertNull(cleared.comparisonVehicleSource)
         assertNull(cleared.effectiveComparisonVehicleDisplay)
         assertEquals(28.0f, cleared.effectiveBaselineMpg(28.0f), 0.001f)
+    }
+
+    @Test
+    fun homeViewModelDrivesComparisonCatalogSearchAndLiveLookupStates() = runTest {
+        val prefs = createPrefs("home_picker_state")
+        val carDao = MutableCarDao()
+        val recordDao = MutableRecordDao()
+        val odometerLogDao = NoOpOdometerLogDao()
+        val chargingSessionDao = NoOpChargingSessionDao()
+        val uriContentReader = NoOpUriContentReader()
+
+        var failYears = true
+        val catalogJson = """
+            [
+              {"year": 2024, "make": "Ford", "model": "Escape", "trim": "HEV FWD", "combinedMpg": 39.0},
+              {"year": 2024, "make": "Honda", "model": "Odyssey", "trim": "3.5L V6 FWD", "combinedMpg": 22.0}
+            ]
+        """.trimIndent()
+        val mockClient = TelemetryTestFixtures.createMockClient { url, _ ->
+            when {
+                url.endsWith("/vehicle/menu/year") && failYears -> 503 to """{}"""
+                url.endsWith("/vehicle/menu/year") ->
+                    200 to """{"menuItem":[{"text":"2026","value":"2026"}]}"""
+                url.contains("/vehicle/menu/make?year=2026") ->
+                    200 to """{"menuItem":{"text":"Honda","value":"Honda"}}"""
+                url.contains("/vehicle/menu/model?year=2026&make=Honda") ->
+                    200 to """{"menuItem":{"text":"Odyssey","value":"Odyssey"}}"""
+                url.contains("/vehicle/menu/options?year=2026&make=Honda&model=Odyssey") ->
+                    200 to """{"menuItem":{"text":"10-Speed Auto, 3.5L V6","value":"50123"}}"""
+                url.endsWith("/vehicle/50123") ->
+                    200 to """{"id":"50123","year":"2026","make":"Honda","model":"Odyssey","comb08":"22","drive":"Front-Wheel Drive"}"""
+                else -> 404 to """{}"""
+            }
+        }
+        val catalog = ComparisonVehicleCatalog(
+            bundledEntriesLoader = { java.io.ByteArrayInputStream(catalogJson.toByteArray()) },
+            fuelEconomyClient = FuelEconomyApiClient(httpClient = mockClient)
+        )
+
+        val vm = registerInStore("home_picker_state", HomeViewModel::class.java) {
+            HomeViewModel(
+                carDao = carDao,
+                recordDao = recordDao,
+                tireDao = NoOpTireDao(),
+                odometerLogDao = odometerLogDao,
+                utilityBillDao = NoOpUtilityBillDao(),
+                chargingSessionDao = chargingSessionDao,
+                preferencesManager = prefs,
+                odometerSyncService = OdometerSyncService(prefs, carDao, odometerLogDao, chargingSessionDao),
+                vehicleImageRepository = VehicleImageRepository(
+                    imagesDir = tempFolder.newFolder("home_picker_images"),
+                    uriContentReader = uriContentReader,
+                    carDao = carDao
+                ),
+                geminiAiService = GeminiAiService(prefs),
+                uriContentReader = uriContentReader,
+                comparisonVehicleCatalog = catalog
+            )
+        }
+
+        suspend fun awaitState(
+            predicate: (com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerUiState) -> Boolean
+        ) = withContext(Dispatchers.Default.limitedParallelism(1)) {
+            withTimeout(5_000) { vm.comparisonPickerState.first(predicate) }
+        }
+
+        vm.openComparisonVehiclePicker()
+        val initialResults = awaitState { it.searchResults.size == 2 }.searchResults
+        assertEquals(2, initialResults.size)
+
+        vm.searchComparisonCatalog("Escape Hybrid")
+        val filtered = awaitState { it.searchQuery == "Escape Hybrid" && it.searchResults.size == 1 }.searchResults
+        assertEquals("HEV FWD", filtered.first().trim)
+
+        vm.openLiveComparisonLookup()
+        val errorState = awaitState { !it.isLoadingYears && it.liveErrorMessage != null }
+        assertNotNull(errorState.liveErrorMessage)
+
+        failYears = false
+        vm.retryLiveComparisonLookup()
+        val yearsState = awaitState { it.availableYears == listOf(2026) }
+        assertNull(yearsState.liveErrorMessage)
+
+        vm.selectLiveComparisonYear(2026)
+        awaitState { it.availableMakes == listOf("Honda") }
+
+        vm.selectLiveComparisonMake("Honda")
+        awaitState { it.availableModels == listOf("Odyssey") }
+
+        // Single-option model automatically resolves vehicle detail
+        vm.selectLiveComparisonModel("Odyssey")
+        val resolved = awaitState { it.resolvedVehicle != null }.resolvedVehicle!!
+        assertEquals(22.0f, resolved.combinedMpg, 0.001f)
+        assertEquals("Honda Odyssey FWD", resolved.comparisonDisplayName())
     }
 
     @Test
@@ -460,6 +561,14 @@ class ViewModelUdfStateTest {
         val prefsFile = File(tempFolder.newFolder("prefs_$name"), "test.preferences_pb")
         val dataStore = PreferenceDataStoreFactory.create(scope = testScope) { prefsFile }
         return PreferencesManager(dataStore)
+    }
+
+    private fun createTestComparisonCatalog(): ComparisonVehicleCatalog {
+        val mockClient = TelemetryTestFixtures.createMockClient { _, _ -> 500 to "{}" }
+        return ComparisonVehicleCatalog(
+            bundledEntriesLoader = { java.io.ByteArrayInputStream("[]".toByteArray()) },
+            fuelEconomyClient = FuelEconomyApiClient(httpClient = mockClient)
+        )
     }
 
     private class MutableCarDao : CarDao {

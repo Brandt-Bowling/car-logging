@@ -63,6 +63,7 @@ import com.example.car_logger.ui.components.VehicleCardBoundsRegistry
 import com.example.car_logger.ui.screens.home.tabs.ActivityTab
 import com.example.car_logger.ui.screens.home.tabs.GarageTab
 import com.example.car_logger.ui.screens.home.tabs.InsightsTab
+import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerUiState
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsActions
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsElectricityImportState
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
@@ -99,6 +100,7 @@ fun HomeScreen(
     val allRecords by viewModel.allRecords.collectAsStateWithLifecycle()
     val hasUrgentService by viewModel.hasUrgentService.collectAsStateWithLifecycle()
     val insightsUiState by viewModel.insightsUiState.collectAsStateWithLifecycle()
+    val comparisonPickerState by viewModel.comparisonPickerState.collectAsStateWithLifecycle()
     val insightsImportState = InsightsElectricityImportState(
         selectedVenue = viewModel.insightsChargingVenue.collectAsStateWithLifecycle().value,
         isParsingElectricityFile = viewModel.isParsingElectricityFile.collectAsStateWithLifecycle().value,
@@ -184,6 +186,7 @@ fun HomeScreen(
                 showArchivedOnly = showArchivedOnly,
                 insightsUiState = insightsUiState,
                 insightsImportState = insightsImportState,
+                comparisonPickerState = comparisonPickerState,
                 insightsActions = insightsActions,
                 garageActions = garageActions,
                 cardBoundsRegistry = cardBoundsRegistry,
@@ -342,6 +345,7 @@ private fun HomeTabContent(
     showArchivedOnly: Boolean,
     insightsUiState: InsightsUiState,
     insightsImportState: InsightsElectricityImportState,
+    comparisonPickerState: ComparisonVehiclePickerUiState,
     insightsActions: InsightsActions,
     garageActions: HomeGarageActions,
     cardBoundsRegistry: VehicleCardBoundsRegistry?,
@@ -392,7 +396,8 @@ private fun HomeTabContent(
                 state = insightsUiState,
                 cars = cars,
                 actions = insightsActions,
-                importState = insightsImportState
+                importState = insightsImportState,
+                comparisonPickerState = comparisonPickerState
             )
             GarageNavigationTab.SETTINGS -> settingsContent()
         }
@@ -453,6 +458,14 @@ private fun buildInsightsActions(viewModel: HomeViewModel) = InsightsActions(
     onUpdateBaselineMpg = viewModel::updateComparisonBaselineMpg,
     onUpdateVehicleComparisonVehicle = viewModel::updateVehicleComparisonVehicle,
     onClearVehicleComparisonVehicle = viewModel::clearVehicleComparisonVehicle,
+    onOpenComparisonPicker = viewModel::openComparisonVehiclePicker,
+    onSearchComparisonCatalog = viewModel::searchComparisonCatalog,
+    onOpenLiveComparisonLookup = viewModel::openLiveComparisonLookup,
+    onSelectLiveComparisonYear = viewModel::selectLiveComparisonYear,
+    onSelectLiveComparisonMake = viewModel::selectLiveComparisonMake,
+    onSelectLiveComparisonModel = viewModel::selectLiveComparisonModel,
+    onSelectLiveComparisonOption = viewModel::selectLiveComparisonOption,
+    onRetryLiveComparisonLookup = viewModel::retryLiveComparisonLookup,
     onSelectVenue = viewModel::setInsightsChargingVenue,
     onUploadUtilityBillUri = viewModel::parseUtilityBillUri,
     onUploadChargerUsageUri = viewModel::parseChargerUsageUri,

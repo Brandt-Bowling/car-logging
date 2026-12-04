@@ -26,7 +26,8 @@ object AppViewModelFactories {
                         odometerSyncService = container.odometerSyncService,
                         vehicleImageRepository = container.vehicleImageRepository,
                         geminiAiService = container.geminiAiService,
-                        uriContentReader = container.uriContentReader
+                        uriContentReader = container.uriContentReader,
+                        comparisonVehicleCatalog = container.comparisonVehicleCatalog
                     ) as T
                 }
                 throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
