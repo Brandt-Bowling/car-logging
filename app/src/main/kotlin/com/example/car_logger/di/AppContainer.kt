@@ -11,21 +11,26 @@ import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.UriContentReader
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.ChargingSessionDao
+import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.dao.GloveboxDao
 import com.example.car_logger.data.local.dao.MaintenanceRecordDao
 import com.example.car_logger.data.local.dao.OdometerLogDao
 import com.example.car_logger.data.local.dao.TireDao
 import com.example.car_logger.data.local.dao.UtilityBillDao
+import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.vehicle.ComparisonVehicleCatalog
 import com.example.car_logger.data.vehicle.VehicleImageRepository
 import com.example.car_logger.services.AndroidSyncSchedulerController
 import com.example.car_logger.services.AutoDevService
 import com.example.car_logger.services.DriveReceiptSyncUseCase
 import com.example.car_logger.services.FuelEconomyApiClient
+import com.example.car_logger.services.GasPriceSyncService
 import com.example.car_logger.services.GeminiAiService
 import com.example.car_logger.services.GoogleDriveService
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.SyncSchedulerController
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import okhttp3.OkHttpClient
 import java.io.ByteArrayInputStream
 import java.util.concurrent.TimeUnit
@@ -43,10 +48,12 @@ class AppContainer private constructor(
     odometerLogDaoOverride: OdometerLogDao? = null,
     utilityBillDaoOverride: UtilityBillDao? = null,
     chargingSessionDaoOverride: ChargingSessionDao? = null,
+    gasPriceSnapshotDaoOverride: GasPriceSnapshotDao? = null,
     vehicleImageRepositoryOverride: VehicleImageRepository? = null,
     driveReceiptSyncUseCaseOverride: DriveReceiptSyncUseCase? = null,
     garageBackupControllerOverride: GarageBackupController? = null,
-    comparisonVehicleCatalogOverride: ComparisonVehicleCatalog? = null
+    comparisonVehicleCatalogOverride: ComparisonVehicleCatalog? = null,
+    gasPriceSyncServiceOverride: GasPriceSyncService? = null
 ) {
     constructor(context: Context) : this(context = context, preferencesManagerOverride = null)
 
@@ -79,6 +86,10 @@ class AppContainer private constructor(
 
     val chargingSessionDao: ChargingSessionDao by lazy {
         chargingSessionDaoOverride ?: database.chargingSessionDao()
+    }
+
+    val gasPriceSnapshotDao: GasPriceSnapshotDao by lazy {
+        gasPriceSnapshotDaoOverride ?: database.gasPriceSnapshotDao()
     }
 
     val preferencesManager: PreferencesManager by lazy {
@@ -169,6 +180,14 @@ class AppContainer private constructor(
         )
     }
 
+    val gasPriceSyncService: GasPriceSyncService by lazy {
+        gasPriceSyncServiceOverride ?: GasPriceSyncService(
+            preferencesManager = preferencesManager,
+            gasPriceSnapshotDao = gasPriceSnapshotDao,
+            httpClient = httpClient
+        )
+    }
+
     companion object {
         const val EPA_CATALOG_ASSET_NAME = "epa_comparison_vehicles.json"
         const val CONNECT_TIMEOUT_SECONDS = 20L
@@ -214,7 +233,9 @@ class AppContainer private constructor(
             googleDriveService: GoogleDriveService,
             vehicleImageRepository: VehicleImageRepository,
             garageBackupController: GarageBackupController? = null,
-            comparisonVehicleCatalog: ComparisonVehicleCatalog? = null
+            comparisonVehicleCatalog: ComparisonVehicleCatalog? = null,
+            gasPriceSnapshotDao: GasPriceSnapshotDao? = null,
+            gasPriceSyncService: GasPriceSyncService? = null
         ): AppContainer = AppContainer(
             context = null,
             preferencesManagerOverride = preferencesManager,
@@ -228,6 +249,7 @@ class AppContainer private constructor(
             odometerLogDaoOverride = odometerLogDao,
             utilityBillDaoOverride = utilityBillDao,
             chargingSessionDaoOverride = chargingSessionDao,
+            gasPriceSnapshotDaoOverride = gasPriceSnapshotDao ?: NoOpGasPriceSnapshotDao,
             vehicleImageRepositoryOverride = vehicleImageRepository,
             garageBackupControllerOverride = garageBackupController ?: object : GarageBackupController {
                 override suspend fun exportBackup(uri: android.net.Uri): BackupSummary =
@@ -241,7 +263,18 @@ class AppContainer private constructor(
             comparisonVehicleCatalogOverride = comparisonVehicleCatalog ?: ComparisonVehicleCatalog(
                 bundledEntriesLoader = { ByteArrayInputStream("[]".toByteArray()) },
                 fuelEconomyClient = FuelEconomyApiClient(httpClient = defaultHttpClient)
-            )
+            ),
+            gasPriceSyncServiceOverride = gasPriceSyncService
         )
+
+        private object NoOpGasPriceSnapshotDao : GasPriceSnapshotDao {
+            override fun getAllSnapshots(): Flow<List<GasPriceSnapshotEntity>> = flowOf(emptyList())
+            override suspend fun getAllSnapshotsList(): List<GasPriceSnapshotEntity> = emptyList()
+            override fun getRecentSnapshots(limit: Int): Flow<List<GasPriceSnapshotEntity>> = flowOf(emptyList())
+            override suspend fun getLatestSnapshot(): GasPriceSnapshotEntity? = null
+            override suspend fun upsertSnapshot(snapshot: GasPriceSnapshotEntity) = Unit
+            override suspend fun upsertSnapshots(snapshots: List<GasPriceSnapshotEntity>) = Unit
+            override suspend fun deleteAllSnapshots() = Unit
+        }
     }
 }

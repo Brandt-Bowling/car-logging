@@ -10,10 +10,13 @@ import androidx.lifecycle.viewModelScope
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.WakeProtectionPolicy
 import com.example.car_logger.data.local.dao.CarDao
+import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.entity.CarEntity
+import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.DriveAccount
 import com.example.car_logger.services.DriveAuthorizationClient
+import com.example.car_logger.services.GasPriceSyncService
 import com.example.car_logger.services.GoogleDriveService
 import com.example.car_logger.services.NoOpDriveApiClient
 import com.example.car_logger.services.OdometerSyncService
@@ -39,15 +42,23 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.time.ZoneId
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
@@ -87,13 +98,36 @@ class SettingsViewModelTest {
             CarEntity(id = "ev-tesla", make = "Tesla", model = "Model 3", year = 2024, isEv = true),
             CarEntity(id = "ev-gm", make = "Chevrolet", model = "Blazer EV", year = 2025, isEv = true)
         ),
-        googleDriveService: GoogleDriveService = GoogleDriveService(initialUser = null)
+        googleDriveService: GoogleDriveService = GoogleDriveService(initialUser = null),
+        gasPriceSnapshotDao: GasPriceSnapshotDao? = null,
+        httpHandler: ((okhttp3.Request) -> Pair<Int, String>)? = null
     ): Pair<SettingsViewModel, PreferencesManager> {
         val prefsFile = File(tempFolder.newFolder("settings_vm_${System.nanoTime()}"), "prefs.preferences_pb")
         val dataStore = PreferenceDataStoreFactory.create(scope = testScope) { prefsFile }
         val prefs = PreferencesManager(dataStore)
         val carDao = InMemoryCarDao(cars)
         val odometerSyncService = OdometerSyncService(preferencesManager = prefs, carDao = carDao)
+        val snapshotDao = gasPriceSnapshotDao ?: GasPriceSyncServiceTest.FakeGasPriceSnapshotDao()
+        val mockHttpClient = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                val req = chain.request()
+                val (code, body) = httpHandler?.invoke(req) ?: (200 to "{}")
+                Response.Builder()
+                    .request(req)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(code)
+                    .message("HTTP $code")
+                    .body(body.toResponseBody("application/json".toMediaType()))
+                    .build()
+            })
+            .build()
+        val gasPriceSyncService = GasPriceSyncService(
+            preferencesManager = prefs,
+            gasPriceSnapshotDao = snapshotDao,
+            httpClient = mockHttpClient,
+            clock = { 1_795_176_000_000L },
+            zoneId = ZoneId.of("America/New_York")
+        )
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T = SettingsViewModel(
@@ -101,7 +135,9 @@ class SettingsViewModelTest {
                 preferencesManager = prefs,
                 googleDriveService = googleDriveService,
                 odometerSyncService = odometerSyncService,
-                syncSchedulerController = scheduler
+                syncSchedulerController = scheduler,
+                gasPriceSnapshotDao = snapshotDao,
+                gasPriceSyncService = gasPriceSyncService
             ) as T
         }
         val vm = ViewModelProvider(viewModelStore, factory)[SettingsViewModel::class.java]
@@ -269,6 +305,67 @@ class SettingsViewModelTest {
         }
     }
 
+    @Test
+    fun `local gas price key, state selection, manual sync, and clearing key update uiState and scheduler`() = runBlocking {
+        val scheduler = RecordingScheduler()
+        val snapshotDao = GasPriceSyncServiceTest.FakeGasPriceSnapshotDao()
+        val (vm, prefs) = createViewModel(
+            scheduler = scheduler,
+            gasPriceSnapshotDao = snapshotDao,
+            httpHandler = {
+                200 to """{"status":"success","data":{"price":3.29}}"""
+            }
+        )
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { vm.uiState.collect {} }
+        val events = mutableListOf<SettingsUiEvent>()
+        val eventCollector = launch(start = CoroutineStart.UNDISPATCHED) { vm.events.collect { events.add(it) } }
+        try {
+            vm.openOilPriceApiKeyDialog()
+            withTimeout(5_000) { vm.uiState.first { it.dialog is SettingsDialogState.OilPriceApiKey } }
+            vm.saveOilPriceApiKey("oil_key_abc")
+            withTimeout(5_000) {
+                vm.uiState.first {
+                    it.localGasPrice.oilPriceApiKey == "oil_key_abc" && it.dialog == SettingsDialogState.None
+                }
+            }
+
+            vm.openGasPriceStatePickerDialog()
+            withTimeout(5_000) { vm.uiState.first { it.dialog is SettingsDialogState.GasPriceStatePicker } }
+            vm.selectGasPriceState("OH")
+            withTimeout(5_000) {
+                vm.uiState.first {
+                    it.localGasPrice.stateCode == "OH" && it.dialog == SettingsDialogState.None
+                }
+                while (!scheduler.events.contains("scheduleGasPrice")) kotlinx.coroutines.delay(10)
+            }
+
+            vm.syncLocalGasPriceNow()
+            val syncedState = withTimeout(5_000) {
+                vm.uiState.first {
+                    it.localGasPrice.latestPricePerGallon != null && !it.localGasPrice.isSyncing
+                }
+            }
+            assertEquals(3.29, syncedState.localGasPrice.latestPricePerGallon!!, 0.0001)
+            assertEquals("2026-11-20", syncedState.localGasPrice.latestSnapshotDateIso)
+            withTimeout(5_000) {
+                while (events.none { it is SettingsUiEvent.ShowToast && it.message.contains("OH") }) {
+                    kotlinx.coroutines.delay(10)
+                }
+            }
+            assertTrue(events.any { it is SettingsUiEvent.ShowToast && it.message.contains("OH") })
+
+            vm.saveOilPriceApiKey("")
+            withTimeout(5_000) {
+                vm.uiState.first { it.localGasPrice.oilPriceApiKey.isEmpty() }
+                while (!scheduler.events.contains("cancelGasPrice")) kotlinx.coroutines.delay(10)
+            }
+            assertNull(prefs.getOilPriceApiKey())
+        } finally {
+            collector.cancel()
+            eventCollector.cancel()
+        }
+    }
+
     private class RecordingScheduler : SyncSchedulerController {
         val events = mutableListOf<String>()
         override fun scheduleDailyOdometerPoll() {
@@ -288,6 +385,12 @@ class SettingsViewModelTest {
         }
         override fun cancelWorkChargingSync() {
             events += "cancelWork"
+        }
+        override fun scheduleDailyGasPriceSync() {
+            events += "scheduleGasPrice"
+        }
+        override fun cancelDailyGasPriceSync() {
+            events += "cancelGasPrice"
         }
     }
 

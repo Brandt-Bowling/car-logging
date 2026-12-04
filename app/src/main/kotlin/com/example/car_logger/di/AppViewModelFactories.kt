@@ -89,7 +89,9 @@ object AppViewModelFactories {
                         googleDriveService = container.googleDriveService,
                         odometerSyncService = container.odometerSyncService,
                         syncSchedulerController = container.syncSchedulerController,
-                        garageBackupController = container.garageBackupController
+                        garageBackupController = container.garageBackupController,
+                        gasPriceSnapshotDao = container.gasPriceSnapshotDao,
+                        gasPriceSyncService = container.gasPriceSyncService
                     ) as T
                 }
                 throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

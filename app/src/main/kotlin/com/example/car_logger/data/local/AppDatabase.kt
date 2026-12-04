@@ -8,6 +8,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.ChargingSessionDao
+import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.dao.GloveboxDao
 import com.example.car_logger.data.local.dao.MaintenanceRecordDao
 import com.example.car_logger.data.local.dao.OdometerLogDao
@@ -15,6 +16,7 @@ import com.example.car_logger.data.local.dao.TireDao
 import com.example.car_logger.data.local.dao.UtilityBillDao
 import com.example.car_logger.data.local.entity.CarEntity
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
+import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.GloveboxEntity
 import com.example.car_logger.data.local.entity.MaintenanceRecordEntity
 import com.example.car_logger.data.local.entity.OdometerLogEntity
@@ -29,9 +31,10 @@ import com.example.car_logger.data.local.entity.UtilityBillEntity
         GloveboxEntity::class,
         OdometerLogEntity::class,
         UtilityBillEntity::class,
-        ChargingSessionEntity::class
+        ChargingSessionEntity::class,
+        GasPriceSnapshotEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -42,6 +45,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun odometerLogDao(): OdometerLogDao
     abstract fun utilityBillDao(): UtilityBillDao
     abstract fun chargingSessionDao(): ChargingSessionDao
+    abstract fun gasPriceSnapshotDao(): GasPriceSnapshotDao
 
     companion object {
         private fun ensureAllCarColumns(db: SupportSQLiteDatabase) {
@@ -162,6 +166,25 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS gas_price_snapshots (
+                        dateIso TEXT PRIMARY KEY NOT NULL,
+                        epochDay INTEGER NOT NULL,
+                        stateCode TEXT NOT NULL,
+                        pricePerGallon REAL NOT NULL,
+                        fetchedAtMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_gas_price_snapshots_epochDay ON gas_price_snapshots (epochDay)"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -178,7 +201,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_3_4,
                         MIGRATION_4_5,
                         MIGRATION_5_6,
-                        MIGRATION_6_7
+                        MIGRATION_6_7,
+                        MIGRATION_7_8
                     )
                     .fallbackToDestructiveMigration()
                     .build()

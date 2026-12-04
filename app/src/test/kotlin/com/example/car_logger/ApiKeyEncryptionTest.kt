@@ -231,4 +231,61 @@ class ApiKeyEncryptionTest {
             assertEquals("filename", parsed.source)
             assertEquals("Oil & Filter Change", parsed.title)
         }
+
+    @Test
+    fun `OilPriceAPI key is encrypted, migrated from legacy plaintext, and cleared safely`() =
+        withTestDataStore("oil_price_key") { dataStore ->
+            val cipher = AesGcmSecretCipher.createInMemory()
+            val prefs = PreferencesManager(dataStore, cipher)
+
+            prefs.setOilPriceApiKey("  oil_live_secret_789  ")
+
+            val rawPrefs = dataStore.data.first()
+            val rawOil = rawPrefs[PreferencesManager.KEY_OIL_PRICE_API_KEY]!!
+            assertTrue(rawOil.startsWith("enc:v1:"))
+            assertFalse(rawOil.contains("oil_live_secret_789"))
+            assertEquals("oil_live_secret_789", prefs.oilPriceApiKeyFlow.first())
+            assertEquals("oil_live_secret_789", prefs.getOilPriceApiKey())
+
+            prefs.setOilPriceApiKey("   ")
+            assertNull(prefs.getOilPriceApiKey())
+            assertNull(dataStore.data.first()[PreferencesManager.KEY_OIL_PRICE_API_KEY])
+
+            dataStore.edit {
+                it[PreferencesManager.KEY_OIL_PRICE_API_KEY] = "oil_legacy_plaintext"
+            }
+            assertEquals("oil_legacy_plaintext", prefs.oilPriceApiKeyFlow.first())
+            prefs.migrateLegacySecrets()
+            val migratedRaw = dataStore.data.first()[PreferencesManager.KEY_OIL_PRICE_API_KEY]!!
+            assertTrue(migratedRaw.startsWith("enc:v1:"))
+            assertEquals("oil_legacy_plaintext", prefs.getOilPriceApiKey())
+        }
+
+    @Test
+    fun `pricing gas price preferences round-trip state code, custom mode, and sync metadata`() =
+        withTestDataStore("gas_price_prefs") { dataStore ->
+            val prefs = PreferencesManager(dataStore, AesGcmSecretCipher.createInMemory())
+
+            assertNull(prefs.getGasPriceStateCode())
+            assertFalse(prefs.getUseCustomGasPrice())
+            assertEquals(0L, prefs.getLastGasPriceSyncTimeMs())
+            assertNull(prefs.getLastGasPriceSyncStatus())
+
+            prefs.setGasPriceStateCode(" oh ")
+            prefs.setUseCustomGasPrice(true)
+            prefs.setLastGasPriceSyncTimeMs(1_732_000_000_000L)
+            prefs.setLastGasPriceSyncStatus("Synced OH ($3.15/gal)")
+
+            assertEquals("OH", prefs.gasPriceStateCodeFlow.first())
+            assertEquals("OH", prefs.getGasPriceStateCode())
+            assertTrue(prefs.useCustomGasPriceFlow.first())
+            assertTrue(prefs.getUseCustomGasPrice())
+            assertEquals(1_732_000_000_000L, prefs.lastGasPriceSyncTimeMsFlow.first())
+            assertEquals(1_732_000_000_000L, prefs.getLastGasPriceSyncTimeMs())
+            assertEquals("Synced OH ($3.15/gal)", prefs.lastGasPriceSyncStatusFlow.first())
+            assertEquals("Synced OH ($3.15/gal)", prefs.getLastGasPriceSyncStatus())
+
+            prefs.setGasPriceStateCode("  ")
+            assertNull(prefs.getGasPriceStateCode())
+        }
 }

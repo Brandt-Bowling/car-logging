@@ -21,6 +21,10 @@ interface SyncSchedulerController {
     )
 
     fun cancelWorkChargingSync()
+
+    fun scheduleDailyGasPriceSync()
+
+    fun cancelDailyGasPriceSync()
 }
 
 class AndroidSyncSchedulerController internal constructor(
@@ -30,7 +34,9 @@ class AndroidSyncSchedulerController internal constructor(
     private val onScheduleChargerSync: (Context, Int, Int) -> Unit,
     private val onCancelChargerSync: (Context) -> Unit,
     private val onScheduleWorkChargingSync: (Context, Int, Int, Int, Int) -> Unit,
-    private val onCancelWorkChargingSync: (Context) -> Unit
+    private val onCancelWorkChargingSync: (Context) -> Unit,
+    private val onScheduleDailyGasPriceSync: (Context) -> Unit = GasPriceSyncScheduler::schedule,
+    private val onCancelDailyGasPriceSync: (Context) -> Unit = GasPriceSyncScheduler::cancel
 ) : SyncSchedulerController {
 
     constructor(context: Context) : this(
@@ -40,7 +46,9 @@ class AndroidSyncSchedulerController internal constructor(
         onScheduleChargerSync = ChargerSyncScheduler::schedule,
         onCancelChargerSync = ChargerSyncScheduler::cancel,
         onScheduleWorkChargingSync = WorkChargingSyncScheduler::schedule,
-        onCancelWorkChargingSync = WorkChargingSyncScheduler::cancel
+        onCancelWorkChargingSync = WorkChargingSyncScheduler::cancel,
+        onScheduleDailyGasPriceSync = GasPriceSyncScheduler::schedule,
+        onCancelDailyGasPriceSync = GasPriceSyncScheduler::cancel
     )
 
     override fun scheduleDailyOdometerPoll() {
@@ -70,5 +78,13 @@ class AndroidSyncSchedulerController internal constructor(
 
     override fun cancelWorkChargingSync() {
         onCancelWorkChargingSync(appContext)
+    }
+
+    override fun scheduleDailyGasPriceSync() {
+        onScheduleDailyGasPriceSync(appContext)
+    }
+
+    override fun cancelDailyGasPriceSync() {
+        onCancelDailyGasPriceSync(appContext)
     }
 }
