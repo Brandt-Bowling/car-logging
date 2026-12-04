@@ -4,10 +4,20 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import com.example.car_logger.BuildConfig
+import com.example.car_logger.data.gas.UsStateCatalog
 import com.example.car_logger.data.local.AppDatabase
 import com.example.car_logger.data.local.PreferencesManager
+import com.example.car_logger.data.local.dao.CarDao
+import com.example.car_logger.data.local.dao.ChargingSessionDao
+import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
+import com.example.car_logger.data.local.dao.GloveboxDao
+import com.example.car_logger.data.local.dao.MaintenanceRecordDao
+import com.example.car_logger.data.local.dao.OdometerLogDao
+import com.example.car_logger.data.local.dao.TireDao
+import com.example.car_logger.data.local.dao.UtilityBillDao
 import com.example.car_logger.data.local.entity.CarEntity
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
+import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.GloveboxEntity
 import com.example.car_logger.data.local.entity.MaintenanceRecordEntity
 import com.example.car_logger.data.local.entity.OdometerLogEntity
@@ -15,6 +25,7 @@ import com.example.car_logger.data.local.entity.TireEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.mock.MockDataSeeder
 import java.time.LocalDate
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -33,7 +44,8 @@ data class GarageBackupPayload(
     val gloveboxes: List<GloveboxBackup> = emptyList(),
     val odometerLogs: List<OdometerLogBackup> = emptyList(),
     val utilityBills: List<UtilityBillBackup> = emptyList(),
-    val chargingSessions: List<ChargingSessionBackup> = emptyList()
+    val chargingSessions: List<ChargingSessionBackup> = emptyList(),
+    val gasPriceSnapshots: List<GasPriceSnapshotBackup> = emptyList()
 )
 
 @Serializable
@@ -44,7 +56,9 @@ data class BackupPreferences(
     val defaultElectricityRate: Float? = null,
     val useCustomElectricityRate: Boolean? = null,
     val wallConnectorGen3CarId: String? = null,
-    val wallConnectorUniversalCarId: String? = null
+    val wallConnectorUniversalCarId: String? = null,
+    val gasPriceStateCode: String? = null,
+    val useCustomGasPrice: Boolean? = null
 )
 
 @Serializable
@@ -67,7 +81,11 @@ data class CarBackup(
     val telemetryStatus: String? = null,
     val lastOdometerSyncTime: Long? = null,
     val driveFolderId: String? = null,
-    val driveFolderName: String? = null
+    val driveFolderName: String? = null,
+    val comparisonVehicleName: String? = null,
+    val comparisonVehicleMpg: Float? = null,
+    val comparisonVehicleYear: Int? = null,
+    val comparisonVehicleSource: String? = null
 ) {
     fun toEntity(): CarEntity = CarEntity(
         id = id,
@@ -88,7 +106,11 @@ data class CarBackup(
         telemetryStatus = telemetryStatus,
         lastOdometerSyncTime = lastOdometerSyncTime,
         driveFolderId = driveFolderId,
-        driveFolderName = driveFolderName
+        driveFolderName = driveFolderName,
+        comparisonVehicleName = comparisonVehicleName,
+        comparisonVehicleMpg = comparisonVehicleMpg,
+        comparisonVehicleYear = comparisonVehicleYear,
+        comparisonVehicleSource = comparisonVehicleSource
     ).cleanNullStrings()
 
     companion object {
@@ -111,7 +133,11 @@ data class CarBackup(
             telemetryStatus = entity.telemetryStatus,
             lastOdometerSyncTime = entity.lastOdometerSyncTime,
             driveFolderId = entity.driveFolderId,
-            driveFolderName = entity.driveFolderName
+            driveFolderName = entity.driveFolderName,
+            comparisonVehicleName = entity.comparisonVehicleName,
+            comparisonVehicleMpg = entity.comparisonVehicleMpg,
+            comparisonVehicleYear = entity.comparisonVehicleYear,
+            comparisonVehicleSource = entity.comparisonVehicleSource
         )
     }
 }
@@ -341,6 +367,33 @@ data class ChargingSessionBackup(
     }
 }
 
+@Serializable
+data class GasPriceSnapshotBackup(
+    val dateIso: String,
+    val epochDay: Long,
+    val stateCode: String,
+    val pricePerGallon: Double,
+    val fetchedAtMs: Long
+) {
+    fun toEntity(): GasPriceSnapshotEntity = GasPriceSnapshotEntity(
+        dateIso = dateIso.trim(),
+        epochDay = epochDay,
+        stateCode = stateCode.trim().uppercase(Locale.US),
+        pricePerGallon = pricePerGallon,
+        fetchedAtMs = fetchedAtMs
+    )
+
+    companion object {
+        fun fromEntity(entity: GasPriceSnapshotEntity): GasPriceSnapshotBackup = GasPriceSnapshotBackup(
+            dateIso = entity.dateIso,
+            epochDay = entity.epochDay,
+            stateCode = entity.stateCode,
+            pricePerGallon = entity.pricePerGallon,
+            fetchedAtMs = entity.fetchedAtMs
+        )
+    }
+}
+
 data class BackupSummary(
     val carCount: Int,
     val maintenanceRecordCount: Int,
@@ -348,7 +401,8 @@ data class BackupSummary(
     val gloveboxCount: Int,
     val odometerLogCount: Int,
     val utilityBillCount: Int,
-    val chargingSessionCount: Int
+    val chargingSessionCount: Int,
+    val gasPriceSnapshotCount: Int = 0
 ) {
     fun formatSummary(): String {
         val parts = mutableListOf(
@@ -369,7 +423,8 @@ data class BackupSummary(
             gloveboxCount = payload.gloveboxes.size,
             odometerLogCount = payload.odometerLogs.size,
             utilityBillCount = payload.utilityBills.size,
-            chargingSessionCount = payload.chargingSessions.size
+            chargingSessionCount = payload.chargingSessions.size,
+            gasPriceSnapshotCount = payload.gasPriceSnapshots.size
         )
     }
 }
@@ -406,34 +461,86 @@ object GarageBackupManager {
 
     /**
      * Filters child records that reference missing parent cars so Room foreign key constraints
-     * cannot fail, and deduplicates charging sessions by their unique fingerprint.
+     * cannot fail, deduplicates charging sessions by their unique fingerprint, and filters
+     * invalid gas price snapshots.
      */
     fun sanitizePayload(payload: GarageBackupPayload): GarageBackupPayload {
         val validCarIds = payload.cars.map { it.id }.toSet()
+        val sanitizedSnapshots = payload.gasPriceSnapshots
+            .mapNotNull { snapshot ->
+                val trimmedDate = snapshot.dateIso.trim()
+                val validState = UsStateCatalog.findByCode(snapshot.stateCode)
+                if (
+                    trimmedDate.isEmpty() ||
+                    validState == null ||
+                    !snapshot.pricePerGallon.isFinite() ||
+                    snapshot.pricePerGallon <= 0.0
+                ) {
+                    null
+                } else {
+                    snapshot.copy(
+                        dateIso = trimmedDate,
+                        stateCode = validState.code
+                    )
+                }
+            }
+            .distinctBy { it.dateIso }
         return payload.copy(
             maintenanceRecords = payload.maintenanceRecords.filter { it.carId in validCarIds },
             tires = payload.tires.filter { it.carId in validCarIds },
             gloveboxes = payload.gloveboxes.filter { it.carId in validCarIds },
-            chargingSessions = payload.chargingSessions.distinctBy { it.fingerprint }
+            chargingSessions = payload.chargingSessions.distinctBy { it.fingerprint },
+            gasPriceSnapshots = sanitizedSnapshots
+        )
+    }
+
+    internal class BackupDaos(
+        val carDao: CarDao,
+        val maintenanceRecordDao: MaintenanceRecordDao,
+        val tireDao: TireDao,
+        val gloveboxDao: GloveboxDao,
+        val odometerLogDao: OdometerLogDao,
+        val utilityBillDao: UtilityBillDao,
+        val chargingSessionDao: ChargingSessionDao,
+        val gasPriceSnapshotDao: GasPriceSnapshotDao,
+        val runInTransaction: suspend (suspend () -> Unit) -> Unit
+    ) {
+        constructor(database: AppDatabase) : this(
+            carDao = database.carDao(),
+            maintenanceRecordDao = database.maintenanceRecordDao(),
+            tireDao = database.tireDao(),
+            gloveboxDao = database.gloveboxDao(),
+            odometerLogDao = database.odometerLogDao(),
+            utilityBillDao = database.utilityBillDao(),
+            chargingSessionDao = database.chargingSessionDao(),
+            gasPriceSnapshotDao = database.gasPriceSnapshotDao(),
+            runInTransaction = { block -> database.withTransaction { block() } }
         )
     }
 
     suspend fun createPayload(
         database: AppDatabase,
         preferencesManager: PreferencesManager
+    ): GarageBackupPayload = createPayload(BackupDaos(database), preferencesManager)
+
+    internal suspend fun createPayload(
+        daos: BackupDaos,
+        preferencesManager: PreferencesManager
     ): GarageBackupPayload {
-        val cars = database.carDao().getAllCarsList().map { CarBackup.fromEntity(it) }
-        val maintenanceRecords = database.maintenanceRecordDao().getAllRecordsList()
+        val cars = daos.carDao.getAllCarsList().map { CarBackup.fromEntity(it) }
+        val maintenanceRecords = daos.maintenanceRecordDao.getAllRecordsList()
             .map { MaintenanceRecordBackup.fromEntity(it) }
-        val tires = database.tireDao().getAllTiresList().map { TireBackup.fromEntity(it) }
-        val gloveboxes = database.gloveboxDao().getAllGloveboxesList()
+        val tires = daos.tireDao.getAllTiresList().map { TireBackup.fromEntity(it) }
+        val gloveboxes = daos.gloveboxDao.getAllGloveboxesList()
             .map { GloveboxBackup.fromEntity(it) }
-        val odometerLogs = database.odometerLogDao().getAllLogsList()
+        val odometerLogs = daos.odometerLogDao.getAllLogsList()
             .map { OdometerLogBackup.fromEntity(it) }
-        val utilityBills = database.utilityBillDao().getAllBillsList()
+        val utilityBills = daos.utilityBillDao.getAllBillsList()
             .map { UtilityBillBackup.fromEntity(it) }
-        val chargingSessions = database.chargingSessionDao().getAllSessionsList()
+        val chargingSessions = daos.chargingSessionDao.getAllSessionsList()
             .map { ChargingSessionBackup.fromEntity(it) }
+        val gasPriceSnapshots = daos.gasPriceSnapshotDao.getAllSnapshotsList()
+            .map { GasPriceSnapshotBackup.fromEntity(it) }
 
         val wallConnectorMapping = preferencesManager.getWallConnectorCarMapping()
         val preferences = BackupPreferences(
@@ -443,7 +550,9 @@ object GarageBackupManager {
             defaultElectricityRate = preferencesManager.getDefaultElectricityRate(),
             useCustomElectricityRate = preferencesManager.getUseCustomElectricityRate(),
             wallConnectorGen3CarId = wallConnectorMapping.first,
-            wallConnectorUniversalCarId = wallConnectorMapping.second
+            wallConnectorUniversalCarId = wallConnectorMapping.second,
+            gasPriceStateCode = preferencesManager.getGasPriceStateCode(),
+            useCustomGasPrice = preferencesManager.getUseCustomGasPrice()
         )
 
         return GarageBackupPayload(
@@ -457,7 +566,8 @@ object GarageBackupManager {
             gloveboxes = gloveboxes,
             odometerLogs = odometerLogs,
             utilityBills = utilityBills,
-            chargingSessions = chargingSessions
+            chargingSessions = chargingSessions,
+            gasPriceSnapshots = gasPriceSnapshots
         )
     }
 
@@ -465,35 +575,45 @@ object GarageBackupManager {
         database: AppDatabase,
         preferencesManager: PreferencesManager,
         payload: GarageBackupPayload
+    ): BackupSummary = restorePayload(BackupDaos(database), preferencesManager, payload)
+
+    internal suspend fun restorePayload(
+        daos: BackupDaos,
+        preferencesManager: PreferencesManager,
+        payload: GarageBackupPayload
     ): BackupSummary {
         val sanitized = sanitizePayload(payload)
 
-        database.withTransaction {
-            clearDatabaseTables(database)
+        daos.runInTransaction {
+            clearDatabaseTables(daos)
 
             // Insert parent cars before foreign-key-constrained child tables.
             if (sanitized.cars.isNotEmpty()) {
-                database.carDao().insertCars(sanitized.cars.map { it.toEntity() })
+                daos.carDao.insertCars(sanitized.cars.map { it.toEntity() })
             }
             if (sanitized.maintenanceRecords.isNotEmpty()) {
-                database.maintenanceRecordDao()
+                daos.maintenanceRecordDao
                     .insertRecords(sanitized.maintenanceRecords.map { it.toEntity() })
             }
             if (sanitized.tires.isNotEmpty()) {
-                database.tireDao().insertTires(sanitized.tires.map { it.toEntity() })
+                daos.tireDao.insertTires(sanitized.tires.map { it.toEntity() })
             }
             if (sanitized.gloveboxes.isNotEmpty()) {
-                database.gloveboxDao().upsertGloveboxes(sanitized.gloveboxes.map { it.toEntity() })
+                daos.gloveboxDao.upsertGloveboxes(sanitized.gloveboxes.map { it.toEntity() })
             }
             if (sanitized.odometerLogs.isNotEmpty()) {
-                database.odometerLogDao().insertLogs(sanitized.odometerLogs.map { it.toEntity() })
+                daos.odometerLogDao.insertLogs(sanitized.odometerLogs.map { it.toEntity() })
             }
             if (sanitized.utilityBills.isNotEmpty()) {
-                database.utilityBillDao().insertBills(sanitized.utilityBills.map { it.toEntity() })
+                daos.utilityBillDao.insertBills(sanitized.utilityBills.map { it.toEntity() })
             }
             if (sanitized.chargingSessions.isNotEmpty()) {
-                database.chargingSessionDao()
+                daos.chargingSessionDao
                     .replaceSessions(sanitized.chargingSessions.map { it.toEntity() })
+            }
+            if (sanitized.gasPriceSnapshots.isNotEmpty()) {
+                daos.gasPriceSnapshotDao
+                    .upsertSnapshots(sanitized.gasPriceSnapshots.map { it.toEntity() })
             }
         }
 
@@ -503,6 +623,12 @@ object GarageBackupManager {
             prefs.baselineMpg?.let { preferencesManager.setBaselineMpg(it) }
             prefs.defaultElectricityRate?.let { preferencesManager.setDefaultElectricityRate(it) }
             prefs.useCustomElectricityRate?.let { preferencesManager.setUseCustomElectricityRate(it) }
+            prefs.gasPriceStateCode?.let { stateCode ->
+                UsStateCatalog.findByCode(stateCode)?.let { validState ->
+                    preferencesManager.setGasPriceStateCode(validState.code)
+                }
+            }
+            prefs.useCustomGasPrice?.let { preferencesManager.setUseCustomGasPrice(it) }
 
             val validCarIds = sanitized.cars.map { it.id }.toSet()
             val gen3Id = prefs.wallConnectorGen3CarId?.takeIf { it in validCarIds }
@@ -517,9 +643,14 @@ object GarageBackupManager {
     suspend fun clearAllData(
         database: AppDatabase,
         preferencesManager: PreferencesManager
+    ) = clearAllData(BackupDaos(database), preferencesManager)
+
+    internal suspend fun clearAllData(
+        daos: BackupDaos,
+        preferencesManager: PreferencesManager
     ) {
-        database.withTransaction {
-            clearDatabaseTables(database)
+        daos.runInTransaction {
+            clearDatabaseTables(daos)
         }
         preferencesManager.setMockSeedInitialized(true)
     }
@@ -556,14 +687,15 @@ object GarageBackupManager {
         restorePayload(database, preferencesManager, payload)
     }
 
-    private suspend fun clearDatabaseTables(database: AppDatabase) {
-        database.maintenanceRecordDao().deleteAllRecords()
-        database.tireDao().deleteAllTires()
-        database.gloveboxDao().deleteAllGloveboxes()
-        database.odometerLogDao().deleteAllLogs()
-        database.utilityBillDao().deleteAllBills()
-        database.chargingSessionDao().deleteAllSessions()
-        database.carDao().deleteAllCars()
+    private suspend fun clearDatabaseTables(daos: BackupDaos) {
+        daos.maintenanceRecordDao.deleteAllRecords()
+        daos.tireDao.deleteAllTires()
+        daos.gloveboxDao.deleteAllGloveboxes()
+        daos.odometerLogDao.deleteAllLogs()
+        daos.utilityBillDao.deleteAllBills()
+        daos.chargingSessionDao.deleteAllSessions()
+        daos.gasPriceSnapshotDao.deleteAllSnapshots()
+        daos.carDao.deleteAllCars()
     }
 }
 
