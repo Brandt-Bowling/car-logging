@@ -1,0 +1,81 @@
+package com.example.car_logger.ui.screens.home.tabs.insights
+
+import com.example.car_logger.data.insights.VehicleGasComparisonItem
+import com.example.car_logger.data.insights.formatBaselineMpgLabel
+import com.example.car_logger.data.local.PreferencesManager
+import java.util.Locale
+import kotlin.math.abs
+
+/**
+ * Stateless display and shape-math helpers for the Insights Gas Comparison card.
+ */
+internal object GasComparisonDisplayFormatter {
+
+    private const val RATE_EPSILON = 0.001f
+
+    fun formatGasPriceChipValue(gasPrice: Float): String =
+        "$${String.format(Locale.US, "%.2f", gasPrice)}/gal"
+
+    fun formatGasPriceSubtitle(gasPrice: Float, overrideSubtitle: String? = null): String {
+        val trimmed = overrideSubtitle?.trim()
+        if (!trimmed.isNullOrEmpty()) return trimmed
+        return if (abs(gasPrice - PreferencesManager.DEFAULT_GAS_PRICE) < RATE_EPSILON) {
+            "Default rate"
+        } else {
+            "Custom rate"
+        }
+    }
+
+    fun formatCurrency(amount: Double): String =
+        "$${String.format(Locale.US, "%.2f", amount)}"
+
+    fun formatActualChargingCost(item: VehicleGasComparisonItem): String {
+        val cost = item.chargingCost
+        return if (item.hasChargingData && cost != null) {
+            formatCurrency(cost)
+        } else {
+            "—"
+        }
+    }
+
+    fun formatAllVehiclesComparisonLabel(item: VehicleGasComparisonItem): String =
+        if (item.hasAssignedComparisonVehicle || !item.comparisonVehicleLabel.contains("MPG")) {
+            "vs. ${item.comparisonVehicleLabel} · ${formatBaselineMpgLabel(item.effectiveBaselineMpg)}"
+        } else {
+            "vs. ${item.comparisonVehicleLabel}"
+        }
+
+    fun formatSingleVehicleChargingSubtitle(item: VehicleGasComparisonItem): String = when {
+        item.hasChargingData -> "${String.format(Locale.US, "%.1f", item.chargingKwh)} kWh"
+        item.isEv -> "No charging logged"
+        else -> "ICE · fuel not tracked"
+    }
+
+    fun formatSingleVehicleComparisonSubtitle(item: VehicleGasComparisonItem): String =
+        "${String.format(Locale.US, "%.1f", item.gasGallons)} gal · ${formatBaselineMpgLabel(item.effectiveBaselineMpg)}"
+
+    fun segmentedCornerRadiiDp(index: Int, totalCount: Int, isPressed: Boolean): Pair<Float, Float> {
+        if (totalCount <= 1) return 20f to 20f
+        val top = if (index == 0 || isPressed) 20f else 6f
+        val bottom = if (index == totalCount - 1 || isPressed) 20f else 6f
+        return top to bottom
+    }
+
+    fun splitPillInnerRadiusDp(isPressed: Boolean): Float =
+        if (isPressed) 16f else 4f
+
+    fun resolveVehicleAccentSlot(
+        carId: String,
+        index: Int,
+        car1Id: String?,
+        car2Id: String?
+    ): Int = when {
+        car1Id != null && carId == car1Id -> 0
+        car2Id != null && carId == car2Id -> 1
+        else -> when (index % 3) {
+            0 -> 0
+            1 -> 1
+            else -> 2
+        }
+    }
+}
