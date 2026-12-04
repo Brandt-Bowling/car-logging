@@ -22,12 +22,15 @@ object AppViewModelFactories {
                         odometerLogDao = container.odometerLogDao,
                         utilityBillDao = container.utilityBillDao,
                         chargingSessionDao = container.chargingSessionDao,
+                        gasPriceSnapshotDao = container.gasPriceSnapshotDao,
                         preferencesManager = container.preferencesManager,
                         odometerSyncService = container.odometerSyncService,
                         vehicleImageRepository = container.vehicleImageRepository,
                         geminiAiService = container.geminiAiService,
                         uriContentReader = container.uriContentReader,
-                        comparisonVehicleCatalog = container.comparisonVehicleCatalog
+                        comparisonVehicleCatalog = container.comparisonVehicleCatalog,
+                        gasPriceSyncService = container.gasPriceSyncService,
+                        syncSchedulerController = container.syncSchedulerController
                     ) as T
                 }
                 throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
@@ -53,6 +56,7 @@ object AppViewModelFactories {
                         odometerLogDao = container.odometerLogDao,
                         utilityBillDao = container.utilityBillDao,
                         chargingSessionDao = container.chargingSessionDao,
+                        gasPriceSnapshotDao = container.gasPriceSnapshotDao,
                         preferencesManager = container.preferencesManager,
                         googleDriveService = container.googleDriveService,
                         odometerSyncService = container.odometerSyncService,

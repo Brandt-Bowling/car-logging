@@ -162,32 +162,16 @@ class SettingsViewModel(
         viewModelScope.launch {
             _isGasPriceSyncing.value = true
             try {
-                val event = when (val result = syncService.syncToday()) {
-                    is GasPriceSyncResult.Synced -> {
-                        val priceFormatted = String.format(Locale.US, "$%.2f/gal", result.snapshot.pricePerGallon)
-                        SettingsUiEvent.ShowToast("Synced ${result.snapshot.stateCode} gas price ($priceFormatted)")
-                    }
-                    GasPriceSyncResult.SkippedMissingApiKey ->
-                        SettingsUiEvent.ShowToast("Add an OilPriceAPI key first")
-                    GasPriceSyncResult.SkippedMissingState ->
-                        SettingsUiEvent.ShowToast("Select a U.S. state first")
-                    is GasPriceSyncResult.AuthError ->
-                        SettingsUiEvent.ShowToast(
-                            "OilPriceAPI auth error (${result.code}): ${result.message}",
-                            longDuration = true
-                        )
-                    is GasPriceSyncResult.RateLimited ->
-                        SettingsUiEvent.ShowToast(
-                            "OilPriceAPI rate limited: ${result.message}",
-                            longDuration = true
-                        )
-                    is GasPriceSyncResult.TransientError ->
-                        SettingsUiEvent.ShowToast(
-                            "Gas price sync failed: ${result.message}",
-                            longDuration = true
-                        )
-                }
-                _events.emit(event)
+                val result = syncService.syncToday()
+                val longDuration = result is GasPriceSyncResult.AuthError ||
+                    result is GasPriceSyncResult.RateLimited ||
+                    result is GasPriceSyncResult.TransientError
+                _events.emit(
+                    SettingsUiEvent.ShowToast(
+                        message = GasPriceSyncService.formatSyncResultMessage(result),
+                        longDuration = longDuration
+                    )
+                )
             } catch (e: CancellationException) {
                 throw e
             } finally {

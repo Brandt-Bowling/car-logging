@@ -26,13 +26,14 @@ import com.example.car_logger.ui.screens.home.tabs.insights.CompactElectricityPe
 import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerUiState
 import com.example.car_logger.ui.screens.home.tabs.insights.DrivingActivityCard
-import com.example.car_logger.ui.screens.home.tabs.insights.EditGasComparisonSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.EvElectricityCostCard
 import com.example.car_logger.ui.screens.home.tabs.insights.FleetShareCard
 import com.example.car_logger.ui.screens.home.tabs.insights.GasComparisonCard
+import com.example.car_logger.ui.screens.home.tabs.insights.GasComparisonDisplayFormatter
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsActions
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsElectricityImportState
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsVehicleFilterRow
+import com.example.car_logger.ui.screens.home.tabs.insights.LocalGasPriceSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.ManageElectricityDataSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.NoVehiclesInsightsEmptyState
 import com.example.car_logger.ui.screens.home.tabs.insights.PeriodChargingLogsSheet
@@ -288,13 +289,25 @@ private fun GasComparisonSection(
     onOpenEditSheet: () -> Unit,
     onOpenComparisonVehiclePicker: (String) -> Unit
 ) {
+    val gasPriceSubtitle = remember(
+        state.gasPriceAreaLabel,
+        state.gasPriceIsStale,
+        state.gasPriceAsOfDateIso
+    ) {
+        GasComparisonDisplayFormatter.formatLocalGasPriceChipSubtitle(
+            areaLabel = state.gasPriceAreaLabel,
+            isStale = state.gasPriceIsStale,
+            asOfDateIso = state.gasPriceAsOfDateIso
+        )
+    }
     GasComparisonCard(
         gasComparison = state.gasComparison,
-        gasPrice = state.gasPrice,
+        gasPrice = state.effectiveGasPrice.toFloat(),
         selectedCarId = state.selectedCarId,
         onOpenEditSheet = onOpenEditSheet,
         car1Id = state.car1Id,
         car2Id = state.car2Id,
+        gasPriceSubtitle = gasPriceSubtitle,
         onOpenComparisonVehiclePicker = onOpenComparisonVehiclePicker
     )
 }
@@ -321,15 +334,17 @@ private fun InsightsTabSheetsHost(
     onLaunchChargerPicker: () -> Unit
 ) {
     if (showEditSheet) {
-        EditGasComparisonSheet(
-            currentGasPrice = state.gasPrice,
-            currentBaselineMpg = state.baselineMpg,
+        LocalGasPriceSheet(
+            state = state,
             onDismiss = onDismissEditSheet,
-            onSave = { price, mpg ->
+            onSelectStateCode = actions.onSetGasPriceStateCode,
+            onSetUseCustomGasPrice = actions.onSetUseCustomGasPrice,
+            onSaveCustomGasPrice = { price ->
                 actions.onUpdateGasPrice(price)
-                actions.onUpdateBaselineMpg(mpg)
+                actions.onSetUseCustomGasPrice(true)
                 onDismissEditSheet()
-            }
+            },
+            onSyncGasPriceNow = actions.onSyncGasPriceNow
         )
     }
 

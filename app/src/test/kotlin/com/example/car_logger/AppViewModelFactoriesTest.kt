@@ -137,6 +137,8 @@ class AppViewModelFactoriesTest {
         assertSame(container.odometerLogDao, homeVm.odometerLogDao)
         assertSame(container.utilityBillDao, homeVm.utilityBillDao)
         assertSame(container.chargingSessionDao, homeVm.chargingSessionDao)
+        assertSame(container.gasPriceSnapshotDao, homeVm.gasPriceSnapshotDao)
+        assertSame(container.gasPriceSyncService, homeVm.gasPriceSyncService)
 
         assertEquals("car-42", detailsVm.carId)
         assertEquals(initialCar, detailsVm.car.value)

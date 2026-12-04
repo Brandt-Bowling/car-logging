@@ -1,7 +1,9 @@
 package com.example.car_logger
 
+import com.example.car_logger.data.insights.InsightsCalculationEngine
 import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
+import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.model.Car
@@ -328,6 +330,89 @@ class VehicleInsightsBentoCalculatorTest {
         assertEquals(12.0, unassignedWeekly.gasGallonsSaved, 0.001)
         assertEquals(48.0, unassignedWeekly.gasEquivalentCost, 0.001)
         assertEquals(38.0, unassignedWeekly.netFuelSavings ?: -1.0, 0.001)
+    }
+
+    @Test
+    fun compute_matchesInsightsEngineDateMatchedGasPricesAndStaleMetadata() {
+        val nov15NightMs = LocalDate.of(2026, 11, 15).atTime(23, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val nov16NightMs = LocalDate.of(2026, 11, 16).atTime(23, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val nov17NightMs = LocalDate.of(2026, 11, 17).atTime(23, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val nov19NoonMs = LocalDate.of(2026, 11, 19).atTime(12, 0).atZone(zoneId).toInstant().toEpochMilli()
+
+        // Mon Nov 16: 100 mi @ $3.00/gal; Tue Nov 17: 200 mi @ $3.60/gal -> weighted $3.40/gal
+        val logs = listOf(
+            OdometerLogEntity("l1", "car_m3", 19000, nov15NightMs, "TESLA_FLEET"),
+            OdometerLogEntity("l2", "car_m3", 19100, nov16NightMs, "TESLA_FLEET"),
+            OdometerLogEntity("l3", "car_m3", 19300, nov17NightMs, "TESLA_FLEET")
+        )
+        val snapshots = listOf(
+            GasPriceSnapshotEntity("2026-11-16", LocalDate.of(2026, 11, 16).toEpochDay(), "OH", 3.00, 1_000L),
+            GasPriceSnapshotEntity("2026-11-17", LocalDate.of(2026, 11, 17).toEpochDay(), "OH", 3.60, 1_000L)
+        )
+
+        val expectedInsightsWeekly = InsightsCalculationEngine.computeUiState(
+            cars = listOf(model3),
+            allLogs = logs,
+            granularity = InsightsTimeGranularity.WEEKLY,
+            selectedCarId = model3.id,
+            gasPrice = 4.20f,
+            baselineMpg = 30.0f,
+            nowMs = nov19NoonMs,
+            gasPriceSnapshots = snapshots,
+            useCustomGasPrice = false,
+            gasPriceStateCode = "OH"
+        )
+
+        val autoBento = VehicleInsightsBentoCalculator.compute(
+            targetCar = model3,
+            allCars = listOf(model3),
+            allLogs = logs,
+            records = emptyList(),
+            costHistory = VehicleCostHistory(0.0, null, emptyList(), 0.0),
+            utilityBills = emptyList(),
+            chargingSessions = emptyList(),
+            gasPrice = 4.20f,
+            baselineMpg = 30.0f,
+            defaultElectricityRate = 0.16f,
+            useCustomElectricityRate = false,
+            nowMs = nov19NoonMs,
+            gasPriceSnapshots = snapshots,
+            useCustomGasPrice = false,
+            gasPriceStateCode = "OH"
+        )
+
+        val autoWeekly = autoBento.metricsFor(InsightsTimeGranularity.WEEKLY)
+        assertEquals(expectedInsightsWeekly.gasComparison.totalCost, autoWeekly.gasEquivalentCost, 0.001)
+        assertEquals(expectedInsightsWeekly.effectiveGasPrice, autoWeekly.effectiveGasPrice, 0.001)
+        assertEquals(3.40, autoWeekly.effectiveGasPrice, 0.001)
+        assertEquals("OH · Avg", autoWeekly.gasPriceSourceLabel)
+        assertTrue(autoWeekly.gasPriceIsStale)
+        assertEquals("2026-11-17", autoWeekly.gasPriceAsOfDateIso)
+
+        val customBento = VehicleInsightsBentoCalculator.compute(
+            targetCar = model3,
+            allCars = listOf(model3),
+            allLogs = logs,
+            records = emptyList(),
+            costHistory = VehicleCostHistory(0.0, null, emptyList(), 0.0),
+            utilityBills = emptyList(),
+            chargingSessions = emptyList(),
+            gasPrice = 4.20f,
+            baselineMpg = 30.0f,
+            defaultElectricityRate = 0.16f,
+            useCustomElectricityRate = false,
+            nowMs = nov19NoonMs,
+            gasPriceSnapshots = snapshots,
+            useCustomGasPrice = true,
+            gasPriceStateCode = "OH"
+        )
+
+        val customWeekly = customBento.metricsFor(InsightsTimeGranularity.WEEKLY)
+        assertEquals(4.20, customWeekly.effectiveGasPrice, 0.001)
+        assertEquals(42.00, customWeekly.gasEquivalentCost, 0.001)
+        assertEquals("Custom fixed", customWeekly.gasPriceSourceLabel)
+        assertFalse(customWeekly.gasPriceIsStale)
+        assertNull(customWeekly.gasPriceAsOfDateIso)
     }
 }
 

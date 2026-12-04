@@ -1,5 +1,6 @@
 package com.example.car_logger.ui.screens.home.tabs.insights
 
+import com.example.car_logger.data.insights.GasPriceResolver
 import com.example.car_logger.data.insights.VehicleGasComparisonItem
 import com.example.car_logger.data.insights.formatBaselineMpgLabel
 import com.example.car_logger.data.local.PreferencesManager
@@ -23,6 +24,19 @@ internal object GasComparisonDisplayFormatter {
             "Default rate"
         } else {
             "Custom rate"
+        }
+    }
+
+    fun formatLocalGasPriceChipSubtitle(
+        areaLabel: String,
+        isStale: Boolean,
+        asOfDateIso: String?
+    ): String {
+        val base = areaLabel.ifBlank { "Default rate" }
+        return if (isStale && !asOfDateIso.isNullOrBlank()) {
+            "$base · ${GasPriceResolver.formatAsOfDate(asOfDateIso)}"
+        } else {
+            base
         }
     }
 
