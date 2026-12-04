@@ -285,15 +285,10 @@ private fun GasComparisonSection(
     GasComparisonCard(
         gasComparison = state.gasComparison,
         gasPrice = state.gasPrice,
-        baselineMpg = state.baselineMpg,
-        car1Name = state.car1Name,
-        car1Miles = state.car1Miles,
-        car2Name = state.car2Name,
-        car2Miles = state.car2Miles,
         selectedCarId = state.selectedCarId,
+        onOpenEditSheet = onOpenEditSheet,
         car1Id = state.car1Id,
         car2Id = state.car2Id,
-        onOpenEditSheet = onOpenEditSheet,
         onOpenComparisonVehiclePicker = onOpenComparisonVehiclePicker
     )
 }
