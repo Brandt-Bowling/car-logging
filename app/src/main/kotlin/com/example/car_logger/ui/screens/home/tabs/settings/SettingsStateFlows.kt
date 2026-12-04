@@ -2,6 +2,8 @@ package com.example.car_logger.ui.screens.home.tabs.settings
 
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.WakeProtectionPolicy
+import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
+import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.DriveAuthState
 import com.example.car_logger.services.GoogleDriveService
@@ -9,12 +11,28 @@ import com.example.car_logger.services.OdometerSyncService
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 private data class SettingsSyncSectionsSnapshot(
     val vehicleSync: VehicleSyncSettingsState,
     val homeCharging: HomeChargingSettingsState,
     val workCharging: WorkChargingSettingsState,
-    val publicCharging: PublicChargingSettingsState
+    val publicCharging: PublicChargingSettingsState,
+    val localGasPrice: LocalGasPriceSettingsState
+)
+
+private data class LocalGasPriceConfigSnapshot(
+    val oilPriceApiKey: String,
+    val stateCode: String?,
+    val useCustomGasPrice: Boolean,
+    val isSyncing: Boolean
+)
+
+private data class LocalGasPriceSyncSnapshot(
+    val latestSnapshot: GasPriceSnapshotEntity?,
+    val lastSyncTimeMs: Long,
+    val lastSyncStatus: String?
 )
 
 private data class GeneralBackupPrimarySnapshot(
@@ -108,6 +126,8 @@ internal fun buildSettingsUiStateFlow(
     carsFlow: Flow<List<Car>>,
     preferencesManager: PreferencesManager,
     googleDriveService: GoogleDriveService,
+    gasPriceSnapshotDao: GasPriceSnapshotDao?,
+    isGasPriceSyncing: StateFlow<Boolean>,
     dialogState: StateFlow<SettingsDialogState>
 ): Flow<SettingsUiState> {
     val generalBackupFlow = buildGeneralBackupFlow(preferencesManager, googleDriveService)
@@ -115,16 +135,18 @@ internal fun buildSettingsUiStateFlow(
     val homeChargingFlow = buildHomeChargingFlow(carsFlow, preferencesManager)
     val workChargingFlow = buildWorkChargingFlow(carsFlow, preferencesManager)
     val publicChargingFlow = buildPublicChargingFlow(carsFlow, preferencesManager)
+    val localGasPriceFlow = buildLocalGasPriceFlow(preferencesManager, gasPriceSnapshotDao, isGasPriceSyncing)
 
     return combine(
         generalBackupFlow,
-        combine(vehicleSyncFlow, homeChargingFlow, workChargingFlow, publicChargingFlow) {
-            vehicleSync, homeCharging, workCharging, publicCharging ->
+        combine(vehicleSyncFlow, homeChargingFlow, workChargingFlow, publicChargingFlow, localGasPriceFlow) {
+            vehicleSync, homeCharging, workCharging, publicCharging, localGasPrice ->
             SettingsSyncSectionsSnapshot(
                 vehicleSync = vehicleSync,
                 homeCharging = homeCharging,
                 workCharging = workCharging,
-                publicCharging = publicCharging
+                publicCharging = publicCharging,
+                localGasPrice = localGasPrice
             )
         },
         dialogState
@@ -135,7 +157,54 @@ internal fun buildSettingsUiStateFlow(
             homeCharging = sections.homeCharging,
             workCharging = sections.workCharging,
             publicCharging = sections.publicCharging,
+            localGasPrice = sections.localGasPrice,
             dialog = dialog
+        )
+    }
+}
+
+private fun buildLocalGasPriceFlow(
+    preferencesManager: PreferencesManager,
+    gasPriceSnapshotDao: GasPriceSnapshotDao?,
+    isGasPriceSyncing: StateFlow<Boolean>
+): Flow<LocalGasPriceSettingsState> {
+    val latestSnapshotFlow: Flow<GasPriceSnapshotEntity?> =
+        gasPriceSnapshotDao?.getRecentSnapshots(1)?.map { it.firstOrNull() } ?: flowOf(null)
+    return combine(
+        combine(
+            preferencesManager.oilPriceApiKeyFlow,
+            preferencesManager.gasPriceStateCodeFlow,
+            preferencesManager.useCustomGasPriceFlow,
+            isGasPriceSyncing
+        ) { apiKey, stateCode, useCustom, isSyncing ->
+            LocalGasPriceConfigSnapshot(
+                oilPriceApiKey = apiKey.orEmpty(),
+                stateCode = stateCode,
+                useCustomGasPrice = useCustom,
+                isSyncing = isSyncing
+            )
+        },
+        combine(
+            latestSnapshotFlow,
+            preferencesManager.lastGasPriceSyncTimeMsFlow,
+            preferencesManager.lastGasPriceSyncStatusFlow
+        ) { latestSnapshot, lastSyncTimeMs, lastSyncStatus ->
+            LocalGasPriceSyncSnapshot(
+                latestSnapshot = latestSnapshot,
+                lastSyncTimeMs = lastSyncTimeMs,
+                lastSyncStatus = lastSyncStatus
+            )
+        }
+    ) { config, sync ->
+        LocalGasPriceSettingsState(
+            oilPriceApiKey = config.oilPriceApiKey,
+            stateCode = config.stateCode,
+            latestPricePerGallon = sync.latestSnapshot?.pricePerGallon,
+            latestSnapshotDateIso = sync.latestSnapshot?.dateIso,
+            lastSyncTimeMs = sync.lastSyncTimeMs,
+            lastSyncStatus = sync.lastSyncStatus,
+            useCustomGasPrice = config.useCustomGasPrice,
+            isSyncing = config.isSyncing
         )
     }
 }

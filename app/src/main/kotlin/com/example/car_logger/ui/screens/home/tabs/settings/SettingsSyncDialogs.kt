@@ -17,6 +17,8 @@ internal data class SettingsDialogCallbacks(
     val onSaveGarageName: (String) -> Unit,
     val onSaveGeminiKey: (String) -> Unit,
     val onSaveAutoDevKey: (String) -> Unit,
+    val onSaveOilPriceApiKey: (String) -> Unit,
+    val onSelectGasPriceState: (String) -> Unit,
     val onSaveSmartcarCredentials: (String, String, String) -> Unit,
     val onSignInSmartcar: (String, String, String) -> Unit,
     val onDisconnectSmartcar: () -> Unit,
@@ -64,6 +66,20 @@ internal fun SettingsActiveDialogHost(
             initialKey = dialog.currentKey,
             onDismiss = callbacks.onDismiss,
             onSave = callbacks.onSaveAutoDevKey
+        )
+        is SettingsDialogState.OilPriceApiKey -> ApiKeyConfigDialog(
+            title = "OilPriceAPI key",
+            description = "Add an OilPriceAPI key to fetch daily regular unleaded gas prices for your selected U.S. state.",
+            linkLabel = "Open OilPriceAPI dashboard",
+            linkUrl = DeveloperDashboardUrls.OIL_PRICE_API,
+            initialKey = dialog.currentKey,
+            onDismiss = callbacks.onDismiss,
+            onSave = callbacks.onSaveOilPriceApiKey
+        )
+        is SettingsDialogState.GasPriceStatePicker -> GasPriceStatePickerDialog(
+            selectedCode = dialog.selectedCode,
+            onDismiss = callbacks.onDismiss,
+            onSelectState = callbacks.onSelectGasPriceState
         )
         is SettingsDialogState.SmartcarCredentials -> SmartcarCredentialsDialog(
             state = dialog,

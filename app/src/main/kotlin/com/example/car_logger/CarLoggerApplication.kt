@@ -2,6 +2,7 @@ package com.example.car_logger
 
 import android.app.Application
 import android.util.Log
+import com.example.car_logger.data.gas.UsStateCatalog
 import com.example.car_logger.data.local.AppDatabase
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.migration.FlutterDataMigrator
@@ -77,6 +78,11 @@ class CarLoggerApplication : Application() {
                         endHour = preferencesManager.getWorkChargingWindowEndHour(),
                         endMinute = preferencesManager.getWorkChargingWindowEndMinute()
                     )
+                }
+                if (!preferencesManager.getOilPriceApiKey().isNullOrBlank() &&
+                    UsStateCatalog.isValidCode(preferencesManager.getGasPriceStateCode())
+                ) {
+                    scheduler.scheduleDailyGasPriceSync()
                 }
             } catch (e: Exception) {
                 Log.e("CarLoggerApplication", "Scheduler init error: ${e.message}", e)

@@ -220,6 +220,8 @@ class AppViewModelFactoriesTest {
             endMinute: Int
         ) = Unit
         override fun cancelWorkChargingSync() = Unit
+        override fun scheduleDailyGasPriceSync() = Unit
+        override fun cancelDailyGasPriceSync() = Unit
     }
 
     private class FakeCarDao : CarDao {

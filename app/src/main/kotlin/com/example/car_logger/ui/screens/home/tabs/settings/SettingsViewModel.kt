@@ -6,17 +6,22 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.car_logger.BuildConfig
 import com.example.car_logger.data.backup.GarageBackupController
+import com.example.car_logger.data.gas.UsStateCatalog
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.WakeProtectionPolicy
 import com.example.car_logger.data.local.dao.CarDao
+import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.entity.CarEntity
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.DriveAuthState
 import com.example.car_logger.services.DriveAuthorizationRequestResult
+import com.example.car_logger.services.GasPriceSyncResult
+import com.example.car_logger.services.GasPriceSyncService
 import com.example.car_logger.services.GoogleDriveService
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.SyncSchedulerController
 import com.example.car_logger.services.WallConnectorType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -26,6 +31,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 class SettingsViewModel(
     private val carDao: CarDao,
@@ -33,10 +39,13 @@ class SettingsViewModel(
     private val googleDriveService: GoogleDriveService,
     private val odometerSyncService: OdometerSyncService,
     private val syncSchedulerController: SyncSchedulerController,
-    private val garageBackupController: GarageBackupController? = null
+    private val garageBackupController: GarageBackupController? = null,
+    private val gasPriceSnapshotDao: GasPriceSnapshotDao? = null,
+    private val gasPriceSyncService: GasPriceSyncService? = null
 ) : ViewModel() {
 
     private val _dialogState = MutableStateFlow<SettingsDialogState>(SettingsDialogState.None)
+    private val _isGasPriceSyncing = MutableStateFlow(false)
     private val _events = MutableSharedFlow<SettingsUiEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<SettingsUiEvent> = _events.asSharedFlow()
 
@@ -44,6 +53,8 @@ class SettingsViewModel(
         carsFlow = carDao.getAllCars().map { list -> list.map(CarEntity::toModel) },
         preferencesManager = preferencesManager,
         googleDriveService = googleDriveService,
+        gasPriceSnapshotDao = gasPriceSnapshotDao,
+        isGasPriceSyncing = _isGasPriceSyncing,
         dialogState = _dialogState
     ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SettingsUiState())
 
@@ -109,6 +120,79 @@ class SettingsViewModel(
         viewModelScope.launch {
             preferencesManager.setAutoDevApiKey(key)
             _dialogState.value = SettingsDialogState.None
+        }
+    }
+
+    fun openOilPriceApiKeyDialog() {
+        _dialogState.value = SettingsDialogState.OilPriceApiKey(uiState.value.localGasPrice.oilPriceApiKey)
+    }
+
+    fun saveOilPriceApiKey(key: String) {
+        viewModelScope.launch {
+            preferencesManager.setOilPriceApiKey(key)
+            _dialogState.value = SettingsDialogState.None
+            val hasKey = key.trim().isNotEmpty()
+            val hasValidState = UsStateCatalog.isValidCode(preferencesManager.getGasPriceStateCode())
+            if (hasKey && hasValidState) {
+                syncSchedulerController.scheduleDailyGasPriceSync()
+            } else if (!hasKey) {
+                syncSchedulerController.cancelDailyGasPriceSync()
+            }
+        }
+    }
+
+    fun openGasPriceStatePickerDialog() {
+        _dialogState.value = SettingsDialogState.GasPriceStatePicker(uiState.value.localGasPrice.stateCode)
+    }
+
+    fun selectGasPriceState(stateCode: String) {
+        viewModelScope.launch {
+            val state = UsStateCatalog.findByCode(stateCode) ?: return@launch
+            preferencesManager.setGasPriceStateCode(state.code)
+            _dialogState.value = SettingsDialogState.None
+            if (!preferencesManager.getOilPriceApiKey().isNullOrBlank()) {
+                syncSchedulerController.scheduleDailyGasPriceSync()
+            }
+        }
+    }
+
+    fun syncLocalGasPriceNow() {
+        val syncService = gasPriceSyncService ?: return
+        if (_isGasPriceSyncing.value) return
+        viewModelScope.launch {
+            _isGasPriceSyncing.value = true
+            try {
+                val event = when (val result = syncService.syncToday()) {
+                    is GasPriceSyncResult.Synced -> {
+                        val priceFormatted = String.format(Locale.US, "$%.2f/gal", result.snapshot.pricePerGallon)
+                        SettingsUiEvent.ShowToast("Synced ${result.snapshot.stateCode} gas price ($priceFormatted)")
+                    }
+                    GasPriceSyncResult.SkippedMissingApiKey ->
+                        SettingsUiEvent.ShowToast("Add an OilPriceAPI key first")
+                    GasPriceSyncResult.SkippedMissingState ->
+                        SettingsUiEvent.ShowToast("Select a U.S. state first")
+                    is GasPriceSyncResult.AuthError ->
+                        SettingsUiEvent.ShowToast(
+                            "OilPriceAPI auth error (${result.code}): ${result.message}",
+                            longDuration = true
+                        )
+                    is GasPriceSyncResult.RateLimited ->
+                        SettingsUiEvent.ShowToast(
+                            "OilPriceAPI rate limited: ${result.message}",
+                            longDuration = true
+                        )
+                    is GasPriceSyncResult.TransientError ->
+                        SettingsUiEvent.ShowToast(
+                            "Gas price sync failed: ${result.message}",
+                            longDuration = true
+                        )
+                }
+                _events.emit(event)
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                _isGasPriceSyncing.value = false
+            }
         }
     }
 
