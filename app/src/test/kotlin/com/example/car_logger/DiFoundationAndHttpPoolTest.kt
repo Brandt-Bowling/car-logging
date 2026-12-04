@@ -187,6 +187,8 @@ class DiFoundationAndHttpPoolTest {
         assertSame(container.httpClient, container.httpClient)
         assertSame(container.uriContentReader, container.uriContentReader)
         assertSame(container.syncSchedulerController, container.syncSchedulerController)
+        assertSame(container.fuelEconomyApiClient, container.fuelEconomyApiClient)
+        assertSame(container.comparisonVehicleCatalog, container.comparisonVehicleCatalog)
     }
 
     @Test

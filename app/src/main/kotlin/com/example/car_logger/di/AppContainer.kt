@@ -16,15 +16,18 @@ import com.example.car_logger.data.local.dao.MaintenanceRecordDao
 import com.example.car_logger.data.local.dao.OdometerLogDao
 import com.example.car_logger.data.local.dao.TireDao
 import com.example.car_logger.data.local.dao.UtilityBillDao
+import com.example.car_logger.data.vehicle.ComparisonVehicleCatalog
 import com.example.car_logger.data.vehicle.VehicleImageRepository
 import com.example.car_logger.services.AndroidSyncSchedulerController
 import com.example.car_logger.services.AutoDevService
 import com.example.car_logger.services.DriveReceiptSyncUseCase
+import com.example.car_logger.services.FuelEconomyApiClient
 import com.example.car_logger.services.GeminiAiService
 import com.example.car_logger.services.GoogleDriveService
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.SyncSchedulerController
 import okhttp3.OkHttpClient
+import java.io.ByteArrayInputStream
 import java.util.concurrent.TimeUnit
 
 class AppContainer private constructor(
@@ -42,7 +45,8 @@ class AppContainer private constructor(
     chargingSessionDaoOverride: ChargingSessionDao? = null,
     vehicleImageRepositoryOverride: VehicleImageRepository? = null,
     driveReceiptSyncUseCaseOverride: DriveReceiptSyncUseCase? = null,
-    garageBackupControllerOverride: GarageBackupController? = null
+    garageBackupControllerOverride: GarageBackupController? = null,
+    comparisonVehicleCatalogOverride: ComparisonVehicleCatalog? = null
 ) {
     constructor(context: Context) : this(context = context, preferencesManagerOverride = null)
 
@@ -154,7 +158,19 @@ class AppContainer private constructor(
         )
     }
 
+    val fuelEconomyApiClient: FuelEconomyApiClient by lazy {
+        FuelEconomyApiClient(httpClient = httpClient)
+    }
+
+    val comparisonVehicleCatalog: ComparisonVehicleCatalog by lazy {
+        comparisonVehicleCatalogOverride ?: ComparisonVehicleCatalog(
+            bundledEntriesLoader = { requireAppContext().assets.open(EPA_CATALOG_ASSET_NAME) },
+            fuelEconomyClient = fuelEconomyApiClient
+        )
+    }
+
     companion object {
+        const val EPA_CATALOG_ASSET_NAME = "epa_comparison_vehicles.json"
         const val CONNECT_TIMEOUT_SECONDS = 20L
         const val READ_TIMEOUT_SECONDS = 60L
         const val WRITE_TIMEOUT_SECONDS = 60L
@@ -197,7 +213,8 @@ class AppContainer private constructor(
             syncSchedulerController: SyncSchedulerController,
             googleDriveService: GoogleDriveService,
             vehicleImageRepository: VehicleImageRepository,
-            garageBackupController: GarageBackupController? = null
+            garageBackupController: GarageBackupController? = null,
+            comparisonVehicleCatalog: ComparisonVehicleCatalog? = null
         ): AppContainer = AppContainer(
             context = null,
             preferencesManagerOverride = preferencesManager,
@@ -220,7 +237,11 @@ class AppContainer private constructor(
                 override suspend fun loadMockData(): BackupSummary =
                     BackupSummary(0, 0, 0, 0, 0, 0, 0)
                 override suspend fun resetDatabase() = Unit
-            }
+            },
+            comparisonVehicleCatalogOverride = comparisonVehicleCatalog ?: ComparisonVehicleCatalog(
+                bundledEntriesLoader = { ByteArrayInputStream("[]".toByteArray()) },
+                fuelEconomyClient = FuelEconomyApiClient(httpClient = defaultHttpClient)
+            )
         )
     }
 }

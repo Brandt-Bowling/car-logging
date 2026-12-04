@@ -24,6 +24,7 @@ import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.ui.screens.home.tabs.insights.ChargerUsageReviewSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.CompactElectricityPeriodBar
 import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerSheet
+import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerUiState
 import com.example.car_logger.ui.screens.home.tabs.insights.DrivingActivityCard
 import com.example.car_logger.ui.screens.home.tabs.insights.EditGasComparisonSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.EvElectricityCostCard
@@ -44,7 +45,8 @@ fun InsightsTab(
     cars: List<Car>,
     actions: InsightsActions,
     modifier: Modifier = Modifier,
-    importState: InsightsElectricityImportState = InsightsElectricityImportState()
+    importState: InsightsElectricityImportState = InsightsElectricityImportState(),
+    comparisonPickerState: ComparisonVehiclePickerUiState = ComparisonVehiclePickerUiState()
 ) {
     if (cars.isEmpty()) {
         NoVehiclesInsightsEmptyState(modifier = modifier)
@@ -83,7 +85,10 @@ fun InsightsTab(
         actions = actions,
         onLaunchChargerPicker = launchChargerPicker,
         onOpenEditGasSheet = { showEditSheet = true },
-        onOpenComparisonVehiclePicker = { comparisonPickerCarId = it },
+        onOpenComparisonVehiclePicker = { carId ->
+            actions.onOpenComparisonPicker()
+            comparisonPickerCarId = carId
+        },
         onOpenManageElectricity = { showManageElectricitySheet = true },
         onOpenPeriodLogs = { periodLogsVenue = it },
         modifier = modifier
@@ -93,6 +98,7 @@ fun InsightsTab(
         state = state,
         activeCars = activeCars,
         importState = importState,
+        comparisonPickerState = comparisonPickerState,
         actions = actions,
         lastUploadBatch = lastUploadBatch,
         showEditSheet = showEditSheet,
@@ -303,6 +309,7 @@ private fun InsightsTabSheetsHost(
     state: InsightsUiState,
     activeCars: List<Car>,
     importState: InsightsElectricityImportState,
+    comparisonPickerState: ComparisonVehiclePickerUiState,
     actions: InsightsActions,
     lastUploadBatch: List<ChargingSessionEntity>,
     showEditSheet: Boolean,
@@ -337,9 +344,17 @@ private fun InsightsTabSheetsHost(
             ComparisonVehiclePickerSheet(
                 car = targetCar,
                 fallbackBaselineMpg = state.baselineMpg,
+                pickerState = comparisonPickerState,
+                onSearchQueryChange = actions.onSearchComparisonCatalog,
+                onOpenLiveLookup = actions.onOpenLiveComparisonLookup,
+                onSelectLiveYear = actions.onSelectLiveComparisonYear,
+                onSelectLiveMake = actions.onSelectLiveComparisonMake,
+                onSelectLiveModel = actions.onSelectLiveComparisonModel,
+                onSelectLiveOption = actions.onSelectLiveComparisonOption,
+                onRetryLiveLookup = actions.onRetryLiveComparisonLookup,
                 onDismiss = onDismissComparisonVehiclePicker,
-                onSaveCustom = { name, mpg, year ->
-                    actions.onUpdateVehicleComparisonVehicle(targetCar.id, name, mpg, year, "CUSTOM")
+                onSaveSelection = { name, mpg, year, source ->
+                    actions.onUpdateVehicleComparisonVehicle(targetCar.id, name, mpg, year, source)
                     onDismissComparisonVehiclePicker()
                 },
                 onResetToFallback = {

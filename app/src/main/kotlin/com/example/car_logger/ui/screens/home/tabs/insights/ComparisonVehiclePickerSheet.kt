@@ -1,21 +1,37 @@
 package com.example.car_logger.ui.screens.home.tabs.insights
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.LocalGasStation
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -36,24 +52,602 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.car_logger.data.insights.formatBaselineMpgLabel
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.data.vehicle.EpaCatalogVehicle
+import com.example.car_logger.services.FuelEconomyMenuOption
+import com.example.car_logger.services.FuelEconomyVehicleDetail
 import com.example.car_logger.ui.theme.expressiveBounceClick
 import java.util.Locale
+
+private enum class ComparisonPickerMode(val title: String) {
+    EPA_CATALOG("EPA Catalog"),
+    LIVE_LOOKUP("Newer Years Live"),
+    CUSTOM("Custom MPG")
+}
+
+private const val SOURCE_EPA_CATALOG = "EPA_CATALOG"
+private const val SOURCE_FUELECONOMY_LIVE = "FUELECONOMY_LIVE"
+private const val SOURCE_CUSTOM = "CUSTOM"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ComparisonVehiclePickerSheet(
     car: Car,
     fallbackBaselineMpg: Float,
+    pickerState: ComparisonVehiclePickerUiState,
+    onSearchQueryChange: (String) -> Unit,
+    onOpenLiveLookup: () -> Unit,
+    onSelectLiveYear: (Int) -> Unit,
+    onSelectLiveMake: (String) -> Unit,
+    onSelectLiveModel: (String) -> Unit,
+    onSelectLiveOption: (FuelEconomyMenuOption) -> Unit,
+    onRetryLiveLookup: () -> Unit,
     onDismiss: () -> Unit,
-    onSaveCustom: (name: String, mpg: Float, year: Int?) -> Unit,
+    onSaveSelection: (name: String, mpg: Float, year: Int?, source: String) -> Unit,
     onResetToFallback: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
+    var selectedMode by remember(car.id) {
+        mutableStateOf(
+            if (car.comparisonVehicleSource == SOURCE_CUSTOM) {
+                ComparisonPickerMode.CUSTOM
+            } else {
+                ComparisonPickerMode.EPA_CATALOG
+            }
+        )
+    }
+
+    val hasAssignedVehicle = car.effectiveComparisonVehicleDisplay != null || car.comparisonVehicleMpg != null
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 24.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Comparison vehicle",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Set the gas vehicle baseline for ${car.displayName}.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            PrimaryTabRow(selectedTabIndex = selectedMode.ordinal) {
+                ComparisonPickerMode.entries.forEach { mode ->
+                    Tab(
+                        selected = selectedMode == mode,
+                        onClick = {
+                            selectedMode = mode
+                            if (mode == ComparisonPickerMode.LIVE_LOOKUP) {
+                                onOpenLiveLookup()
+                            }
+                        },
+                        text = {
+                            Text(
+                                text = mode.title,
+                                style = MaterialTheme.typography.labelMedium,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    )
+                }
+            }
+
+            CurrentBaselineBanner(
+                car = car,
+                fallbackBaselineMpg = fallbackBaselineMpg
+            )
+
+            when (selectedMode) {
+                ComparisonPickerMode.EPA_CATALOG -> EpaCatalogModeContent(
+                    searchQuery = pickerState.searchQuery,
+                    results = pickerState.searchResults,
+                    onSearchQueryChange = onSearchQueryChange,
+                    onSelectVehicle = { vehicle ->
+                        onSaveSelection(
+                            vehicle.displayName,
+                            vehicle.combinedMpg,
+                            vehicle.year,
+                            SOURCE_EPA_CATALOG
+                        )
+                    },
+                    onSwitchToLiveLookup = {
+                        selectedMode = ComparisonPickerMode.LIVE_LOOKUP
+                        onOpenLiveLookup()
+                    },
+                    onSwitchToCustom = { selectedMode = ComparisonPickerMode.CUSTOM }
+                )
+
+                ComparisonPickerMode.LIVE_LOOKUP -> LiveLookupModeContent(
+                    pickerState = pickerState,
+                    onSelectYear = onSelectLiveYear,
+                    onSelectMake = onSelectLiveMake,
+                    onSelectModel = onSelectLiveModel,
+                    onSelectOption = onSelectLiveOption,
+                    onRetry = onRetryLiveLookup,
+                    onSwitchToCustom = { selectedMode = ComparisonPickerMode.CUSTOM },
+                    onSaveLiveVehicle = { detail ->
+                        onSaveSelection(
+                            detail.comparisonDisplayName(),
+                            detail.combinedMpg,
+                            detail.year.takeIf { it > 0 },
+                            SOURCE_FUELECONOMY_LIVE
+                        )
+                    }
+                )
+
+                ComparisonPickerMode.CUSTOM -> CustomMpgModeContent(
+                    car = car,
+                    fallbackBaselineMpg = fallbackBaselineMpg,
+                    onSaveCustom = { name, mpg, year ->
+                        onSaveSelection(name, mpg, year, SOURCE_CUSTOM)
+                    }
+                )
+            }
+
+            if (hasAssignedVehicle) {
+                OutlinedButton(
+                    onClick = onResetToFallback,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .expressiveBounceClick()
+                ) {
+                    Text("Reset to fallback MPG (${formatBaselineMpgLabel(fallbackBaselineMpg)})")
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.expressiveBounceClick()
+                ) {
+                    Text("Cancel")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CurrentBaselineBanner(
+    car: Car,
+    fallbackBaselineMpg: Float,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        val activeBaselineText = car.effectiveComparisonVehicleDisplay?.let { display ->
+            "$display (${formatBaselineMpgLabel(car.effectiveBaselineMpg(fallbackBaselineMpg))})"
+        } ?: "Using garage fallback (${formatBaselineMpgLabel(fallbackBaselineMpg)})"
+        Text(
+            text = "Current: $activeBaselineText",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+        )
+    }
+}
+
+@Composable
+private fun EpaCatalogModeContent(
+    searchQuery: String,
+    results: List<EpaCatalogVehicle>,
+    onSearchQueryChange: (String) -> Unit,
+    onSelectVehicle: (EpaCatalogVehicle) -> Unit,
+    onSwitchToLiveLookup: () -> Unit,
+    onSwitchToCustom: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = onSearchQueryChange,
+            label = { Text("Search EPA catalog") },
+            placeholder = { Text("e.g. 2024 Escape Hybrid or Odyssey") },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            trailingIcon = if (searchQuery.isNotEmpty()) {
+                {
+                    IconButton(onClick = { onSearchQueryChange("") }) {
+                        Icon(
+                            imageVector = Icons.Outlined.Clear,
+                            contentDescription = "Clear search"
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Text(
+            text = if (results.isEmpty()) {
+                "No bundled offline matches"
+            } else {
+                "Showing ${results.size} offline EPA benchmarks — tap to select"
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        if (results.isEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "No bundled EPA match for \"$searchQuery\".",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onSwitchToLiveLookup) {
+                            Text("Try Newer Years Live")
+                        }
+                        TextButton(onClick = onSwitchToCustom) {
+                            Text("Custom MPG")
+                        }
+                    }
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 160.dp, max = 280.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(
+                    items = results,
+                    key = { "${it.year}_${it.make}_${it.model}_${it.trim}" }
+                ) { vehicle ->
+                    EpaCatalogVehicleRow(
+                        vehicle = vehicle,
+                        onClick = { onSelectVehicle(vehicle) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpaCatalogVehicleRow(
+    vehicle: EpaCatalogVehicle,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier
+            .fillMaxWidth()
+            .expressiveBounceClick()
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "${vehicle.year} ${vehicle.make} ${vehicle.model}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (vehicle.trim.isNotBlank()) {
+                    Text(
+                        text = vehicle.trim,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            MpgBadge(combinedMpg = vehicle.combinedMpg)
+        }
+    }
+}
+
+@Composable
+private fun LiveLookupModeContent(
+    pickerState: ComparisonVehiclePickerUiState,
+    onSelectYear: (Int) -> Unit,
+    onSelectMake: (String) -> Unit,
+    onSelectModel: (String) -> Unit,
+    onSelectOption: (FuelEconomyMenuOption) -> Unit,
+    onRetry: () -> Unit,
+    onSwitchToCustom: () -> Unit,
+    onSaveLiveVehicle: (FuelEconomyVehicleDetail) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = "Look up any model year directly from FuelEconomy.gov.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        if (pickerState.isLiveLoading) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+
+        CascadingDropdownSelector(
+            label = "Model Year",
+            selectedLabel = pickerState.selectedYear?.toString().orEmpty(),
+            placeholder = if (pickerState.isLoadingYears) "Loading years…" else "Select year",
+            options = pickerState.availableYears,
+            optionLabel = { it.toString() },
+            enabled = pickerState.availableYears.isNotEmpty() && !pickerState.isLoadingYears,
+            onSelect = onSelectYear
+        )
+
+        CascadingDropdownSelector(
+            label = "Make",
+            selectedLabel = pickerState.selectedMake.orEmpty(),
+            placeholder = when {
+                pickerState.selectedYear == null -> "Select year first"
+                pickerState.isLoadingMakes -> "Loading makes…"
+                else -> "Select make"
+            },
+            options = pickerState.availableMakes,
+            optionLabel = { it },
+            enabled = pickerState.selectedYear != null && pickerState.availableMakes.isNotEmpty() && !pickerState.isLoadingMakes,
+            onSelect = onSelectMake
+        )
+
+        CascadingDropdownSelector(
+            label = "Model",
+            selectedLabel = pickerState.selectedModel.orEmpty(),
+            placeholder = when {
+                pickerState.selectedMake == null -> "Select make first"
+                pickerState.isLoadingModels -> "Loading models…"
+                else -> "Select model"
+            },
+            options = pickerState.availableModels,
+            optionLabel = { it },
+            enabled = pickerState.selectedMake != null && pickerState.availableModels.isNotEmpty() && !pickerState.isLoadingModels,
+            onSelect = onSelectModel
+        )
+
+        CascadingDropdownSelector(
+            label = "Powertrain / Trim",
+            selectedLabel = pickerState.selectedOption?.text.orEmpty(),
+            placeholder = when {
+                pickerState.selectedModel == null -> "Select model first"
+                pickerState.isLoadingOptions -> "Loading trims…"
+                else -> "Select powertrain"
+            },
+            options = pickerState.availableOptions,
+            optionLabel = { it.text },
+            enabled = pickerState.selectedModel != null && pickerState.availableOptions.isNotEmpty() && !pickerState.isLoadingOptions,
+            onSelect = onSelectOption
+        )
+
+        pickerState.liveErrorMessage?.let { errorMsg ->
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CloudOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = errorMsg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onRetry) {
+                            Text("Retry")
+                        }
+                        TextButton(onClick = onSwitchToCustom) {
+                            Text("Use Custom MPG")
+                        }
+                    }
+                }
+            }
+        }
+
+        pickerState.resolvedVehicle?.let { detail ->
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = detail.displayName,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            val subtitle = listOfNotNull(detail.drive, detail.transmission)
+                                .joinToString(" • ")
+                            if (subtitle.isNotEmpty()) {
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        MpgBadge(combinedMpg = detail.combinedMpg)
+                    }
+
+                    Button(
+                        onClick = { onSaveLiveVehicle(detail) },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .expressiveBounceClick()
+                    ) {
+                        Text("Use ${detail.displayName}")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun <T> CascadingDropdownSelector(
+    label: String,
+    selectedLabel: String,
+    placeholder: String,
+    options: List<T>,
+    optionLabel: (T) -> String,
+    enabled: Boolean,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    ExposedDropdownMenuBox(
+        expanded = expanded && enabled,
+        onExpandedChange = { if (enabled) expanded = !expanded },
+        modifier = modifier.fillMaxWidth()
+    ) {
+        OutlinedTextField(
+            value = selectedLabel,
+            onValueChange = {},
+            readOnly = true,
+            enabled = enabled,
+            label = { Text(label) },
+            placeholder = { Text(placeholder) },
+            trailingIcon = {
+                ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded && enabled)
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+        )
+        ExposedDropdownMenu(
+            expanded = expanded && enabled,
+            onDismissRequest = { expanded = false }
+        ) {
+            options.forEach { item ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = optionLabel(item),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelect(item)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomMpgModeContent(
+    car: Car,
+    fallbackBaselineMpg: Float,
+    onSaveCustom: (name: String, mpg: Float, year: Int?) -> Unit,
+    modifier: Modifier = Modifier
+) {
     var nameText by remember(car.id) {
         mutableStateOf(car.comparisonVehicleName.orEmpty())
     }
@@ -76,184 +670,129 @@ fun ComparisonVehiclePickerSheet(
     var yearError by remember { mutableStateOf<String?>(null) }
     var mpgError by remember { mutableStateOf<String?>(null) }
 
-    val hasAssignedVehicle = car.effectiveComparisonVehicleDisplay != null || car.comparisonVehicleMpg != null
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = modifier
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .navigationBarsPadding()
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        OutlinedTextField(
+            value = nameText,
+            onValueChange = {
+                nameText = it
+                nameError = null
+            },
+            label = { Text("Comparison vehicle name") },
+            placeholder = { Text("e.g. Toyota Camry") },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Outlined.DirectionsCar,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            isError = nameError != null,
+            supportingText = nameError?.let { { Text(it) } },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "Comparison vehicle",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Set the gas vehicle baseline for ${car.displayName}.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            // Tab header scaffold so EPA catalog & live lookup tabs slot in cleanly (#109)
-            PrimaryTabRow(selectedTabIndex = 0) {
-                Tab(
-                    selected = true,
-                    onClick = {},
-                    text = { Text("Custom") }
-                )
-            }
-
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                val activeBaselineText = car.effectiveComparisonVehicleDisplay?.let { display ->
-                    "$display (${formatBaselineMpgLabel(car.effectiveBaselineMpg(fallbackBaselineMpg))})"
-                } ?: "Using garage fallback (${formatBaselineMpgLabel(fallbackBaselineMpg)})"
-                Text(
-                    text = "Current: $activeBaselineText",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                )
-            }
+            OutlinedTextField(
+                value = yearText,
+                onValueChange = {
+                    yearText = it
+                    yearError = null
+                },
+                label = { Text("Year (optional)") },
+                placeholder = { Text("2022") },
+                isError = yearError != null,
+                supportingText = yearError?.let { { Text(it) } },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.weight(1f)
+            )
 
             OutlinedTextField(
-                value = nameText,
+                value = mpgText,
                 onValueChange = {
-                    nameText = it
-                    nameError = null
+                    mpgText = it
+                    mpgError = null
                 },
-                label = { Text("Comparison vehicle name") },
-                placeholder = { Text("e.g. Toyota Camry") },
+                label = { Text("Combined MPG") },
+                placeholder = { Text(formatBaselineMpgLabel(fallbackBaselineMpg)) },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Outlined.DirectionsCar,
+                        imageVector = Icons.Outlined.LocalGasStation,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary
                     )
                 },
-                isError = nameError != null,
-                supportingText = nameError?.let { { Text(it) } },
+                isError = mpgError != null,
+                supportingText = mpgError?.let { { Text(it) } },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.weight(1.3f)
             )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedTextField(
-                    value = yearText,
-                    onValueChange = {
-                        yearText = it
-                        yearError = null
-                    },
-                    label = { Text("Year (optional)") },
-                    placeholder = { Text("2022") },
-                    isError = yearError != null,
-                    supportingText = yearError?.let { { Text(it) } },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.weight(1f)
-                )
-
-                OutlinedTextField(
-                    value = mpgText,
-                    onValueChange = {
-                        mpgText = it
-                        mpgError = null
-                    },
-                    label = { Text("Combined MPG") },
-                    placeholder = { Text(formatBaselineMpgLabel(fallbackBaselineMpg)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Outlined.LocalGasStation,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    },
-                    isError = mpgError != null,
-                    supportingText = mpgError?.let { { Text(it) } },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.weight(1.3f)
-                )
-            }
-
-            if (hasAssignedVehicle) {
-                OutlinedButton(
-                    onClick = onResetToFallback,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .expressiveBounceClick()
-                ) {
-                    Text("Reset to fallback MPG (${formatBaselineMpgLabel(fallbackBaselineMpg)})")
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.expressiveBounceClick()
-                ) {
-                    Text("Cancel")
-                }
-                Button(
-                    onClick = {
-                        val trimmedName = nameText.trim()
-                        val parsedMpg = mpgText.trim().toFloatOrNull()
-                        val trimmedYear = yearText.trim()
-                        val parsedYear = if (trimmedYear.isEmpty()) null else trimmedYear.toIntOrNull()
-
-                        var valid = true
-                        if (trimmedName.isEmpty()) {
-                            nameError = "Enter a vehicle name"
-                            valid = false
-                        }
-                        if (trimmedYear.isNotEmpty() && (parsedYear == null || parsedYear !in 1980..2035)) {
-                            yearError = "Enter valid year"
-                            valid = false
-                        }
-                        if (parsedMpg == null || parsedMpg <= 0f) {
-                            mpgError = "Enter MPG above 0"
-                            valid = false
-                        }
-                        if (valid && parsedMpg != null) {
-                            onSaveCustom(trimmedName, parsedMpg, parsedYear)
-                        }
-                    },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.expressiveBounceClick()
-                ) {
-                    Text("Save")
-                }
-            }
         }
+
+        Spacer(modifier = Modifier.height(2.dp))
+
+        Button(
+            onClick = {
+                val trimmedName = nameText.trim()
+                val parsedMpg = mpgText.trim().toFloatOrNull()
+                val trimmedYear = yearText.trim()
+                val parsedYear = if (trimmedYear.isEmpty()) null else trimmedYear.toIntOrNull()
+
+                var valid = true
+                if (trimmedName.isEmpty()) {
+                    nameError = "Enter a vehicle name"
+                    valid = false
+                }
+                if (trimmedYear.isNotEmpty() && (parsedYear == null || parsedYear !in 1980..2035)) {
+                    yearError = "Enter valid year"
+                    valid = false
+                }
+                if (parsedMpg == null || parsedMpg <= 0f) {
+                    mpgError = "Enter MPG above 0"
+                    valid = false
+                }
+                if (valid && parsedMpg != null) {
+                    onSaveCustom(trimmedName, parsedMpg, parsedYear)
+                }
+            },
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .expressiveBounceClick()
+        ) {
+            Text("Save custom comparison")
+        }
+    }
+}
+
+@Composable
+private fun MpgBadge(
+    combinedMpg: Float,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        modifier = modifier
+    ) {
+        Text(
+            text = formatBaselineMpgLabel(combinedMpg),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        )
     }
 }
