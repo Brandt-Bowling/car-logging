@@ -203,6 +203,7 @@ private fun SettingsContentList(
                 state = uiState.localGasPrice,
                 onOpenApiKeyDialog = callbacks.onOpenOilPriceApiKeyDialog,
                 onOpenStatePicker = callbacks.onOpenGasPriceStatePicker,
+                onOpenFallbackBaselineMpgDialog = callbacks.onOpenFallbackBaselineMpgDialog,
                 onSyncNow = callbacks.onSyncLocalGasPriceNow
             )
         }

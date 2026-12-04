@@ -8,6 +8,7 @@ import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.security.AesGcmSecretCipher
 import com.example.car_logger.services.GasPriceSyncResult
 import com.example.car_logger.services.GasPriceSyncService
+import com.example.car_logger.services.GasPriceSyncStatusDisplay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,7 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
@@ -276,6 +278,78 @@ class GasPriceSyncServiceTest {
                 assertEquals("Cancelled", e.message)
             }
         }
+
+    @Test
+    fun `isErrorSyncStatus and formatSyncStatusSubtitle handle error, stale, custom, and missing config states`() {
+        assertFalse(GasPriceSyncService.isErrorSyncStatus(null))
+        assertFalse(GasPriceSyncService.isErrorSyncStatus("Synced OH ($3.15/gal)"))
+        assertTrue(GasPriceSyncService.isErrorSyncStatus("Auth error (401): Invalid token"))
+        assertTrue(GasPriceSyncService.isErrorSyncStatus("Rate limited (429): Too many requests"))
+        assertTrue(GasPriceSyncService.isErrorSyncStatus("Sync failed (HTTP 503): Unavailable"))
+
+        val fixedNowMs = 1_800_000_000_000L
+        val twoHoursAgoMs = fixedNowMs - (2 * 3_600_000L)
+
+        assertEquals(
+            "Add your OilPriceAPI key in Settings to enable daily state pricing.",
+            GasPriceSyncService.formatSyncStatusSubtitle(
+                GasPriceSyncStatusDisplay(
+                    oilPriceApiKeyConfigured = false,
+                    stateCode = "OH",
+                    lastSyncTimeMs = null,
+                    lastSyncStatus = null,
+                    includeMissingKeyShortCircuit = true
+                ),
+                nowMs = fixedNowMs
+            )
+        )
+
+        assertEquals(
+            "Cached as of Nov 18 · Synced OH ($3.15/gal) · 2h ago",
+            GasPriceSyncService.formatSyncStatusSubtitle(
+                GasPriceSyncStatusDisplay(
+                    oilPriceApiKeyConfigured = true,
+                    stateCode = "OH",
+                    lastSyncTimeMs = twoHoursAgoMs,
+                    lastSyncStatus = "Synced OH ($3.15/gal)",
+                    isStale = true,
+                    asOfDateIso = "2026-11-18",
+                    separator = " · "
+                ),
+                nowMs = fixedNowMs
+            )
+        )
+
+        assertEquals(
+            "$3.15/gal (2026-11-20) • Synced OH ($3.15/gal) • 2h ago • Custom override active",
+            GasPriceSyncService.formatSyncStatusSubtitle(
+                GasPriceSyncStatusDisplay(
+                    oilPriceApiKeyConfigured = true,
+                    stateCode = "OH",
+                    lastSyncTimeMs = twoHoursAgoMs,
+                    lastSyncStatus = "Synced OH ($3.15/gal)",
+                    latestPricePerGallon = 3.15,
+                    latestSnapshotDateIso = "2026-11-20",
+                    useCustomGasPrice = true,
+                    separator = " • "
+                ),
+                nowMs = fixedNowMs
+            )
+        )
+
+        assertEquals(
+            "Ready to sync OH daily at 7:00 AM",
+            GasPriceSyncService.formatSyncStatusSubtitle(
+                GasPriceSyncStatusDisplay(
+                    oilPriceApiKeyConfigured = true,
+                    stateCode = "oh",
+                    lastSyncTimeMs = 0L,
+                    lastSyncStatus = null
+                ),
+                nowMs = fixedNowMs
+            )
+        )
+    }
 
     class FakeGasPriceSnapshotDao : GasPriceSnapshotDao {
         val snapshots = linkedMapOf<String, GasPriceSnapshotEntity>()

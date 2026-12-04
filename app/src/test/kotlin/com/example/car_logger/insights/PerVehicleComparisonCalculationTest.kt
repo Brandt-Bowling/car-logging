@@ -483,4 +483,70 @@ class PerVehicleComparisonCalculationTest {
         assertEquals(5.0, item.chargingCost ?: -1.0, 0.01)
         assertEquals(11.67, state.gasComparison.netFuelSavings ?: -1.0, 0.01)
     }
+
+    @Test
+    fun allVehicles_twoEvsOneWithoutCharging_excludesUnchargedEvFromNetFuelSavings() {
+        val ev1 = Car(
+            id = "ev1",
+            year = 2024,
+            make = "Tesla",
+            model = "Model 3",
+            isEv = true,
+            comparisonVehicleName = "BMW 330i",
+            comparisonVehicleMpg = 25.0f,
+            comparisonVehicleYear = 2021,
+            comparisonVehicleSource = "CUSTOM"
+        )
+        val ev2 = Car(
+            id = "ev2",
+            year = 2025,
+            make = "Chevrolet",
+            model = "Blazer EV",
+            isEv = true,
+            comparisonVehicleName = "Honda CR-V",
+            comparisonVehicleMpg = 28.0f,
+            comparisonVehicleYear = 2024,
+            comparisonVehicleSource = "CUSTOM"
+        )
+        val logs = listOf(
+            OdometerLogEntity("l1", "ev1", 10_000, tsAtHour("2026-11-09", 16), "TELEMETRY"),
+            OdometerLogEntity("l2", "ev1", 10_250, tsAtHour("2026-11-14", 16), "TELEMETRY"),
+            OdometerLogEntity("l3", "ev2", 5_000, tsAtHour("2026-11-09", 16), "TELEMETRY"),
+            OdometerLogEntity("l4", "ev2", 5_280, tsAtHour("2026-11-14", 16), "TELEMETRY")
+        )
+        // Only EV1 has charging logged (50 kWh @ $0.20 = $10.00); EV2 has 0 charging sessions.
+        val sessions = listOf(
+            ChargingSessionEntity(
+                id = "s_ev1",
+                carId = "ev1",
+                startDateMs = tsAtHour("2026-11-10", 12),
+                endDateMs = tsAtHour("2026-11-10", 14),
+                kwh = 50.0,
+                venue = "HOME",
+                fingerprint = "fp_s_ev1_only"
+            )
+        )
+
+        val state = InsightsCalculationEngine.computeUiState(
+            cars = listOf(ev1, ev2),
+            allLogs = logs,
+            granularity = InsightsTimeGranularity.WEEKLY,
+            selectedCarId = null,
+            gasPrice = 4.00f,
+            baselineMpg = 28.0f,
+            nowMs = tsAtHour("2026-11-14", 12),
+            chargingSessions = sessions,
+            defaultElectricityRate = 0.20f
+        )
+
+        // Fleet gas equiv: ev1 = 250/25*$4 = $40.00, ev2 = 280/28*$4 = $40.00 -> totalCost = $80.00
+        assertEquals(80.0, state.gasComparison.totalCost, 0.001)
+        val byId = state.gasComparison.vehicleItems.associateBy { it.carId }
+        assertTrue(byId.getValue("ev1").hasChargingData)
+        assertFalse(byId.getValue("ev2").hasChargingData)
+        assertNull(byId.getValue("ev2").chargingCost)
+
+        // Net fuel savings must ONLY credit EV1 ($40.00 - $10.00 = $30.00), NOT EV2's uncharged $40.00
+        assertEquals(30.0, state.gasComparison.netFuelSavings ?: -1.0, 0.001)
+    }
 }

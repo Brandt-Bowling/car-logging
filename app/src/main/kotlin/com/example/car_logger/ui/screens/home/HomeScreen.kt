@@ -459,7 +459,9 @@ private fun buildInsightsActions(viewModel: HomeViewModel) = InsightsActions(
     onSetUseCustomGasPrice = viewModel::setUseCustomGasPrice,
     onSyncGasPriceNow = viewModel::syncLocalGasPriceNow,
     onUpdateBaselineMpg = viewModel::updateComparisonBaselineMpg,
-    onUpdateVehicleComparisonVehicle = viewModel::updateVehicleComparisonVehicle,
+    onUpdateVehicleComparisonVehicle = { carId, selection ->
+        viewModel.updateVehicleComparisonVehicle(carId, selection)
+    },
     onClearVehicleComparisonVehicle = viewModel::clearVehicleComparisonVehicle,
     onOpenComparisonPicker = viewModel::openComparisonVehiclePicker,
     onSearchComparisonCatalog = viewModel::searchComparisonCatalog,

@@ -1,6 +1,8 @@
 package com.example.car_logger.services
 
+import androidx.compose.runtime.Immutable
 import com.example.car_logger.data.gas.UsStateCatalog
+import com.example.car_logger.data.insights.GasPriceResolver
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
@@ -19,6 +21,21 @@ import okhttp3.Request
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
+
+@Immutable
+data class GasPriceSyncStatusDisplay(
+    val oilPriceApiKeyConfigured: Boolean,
+    val stateCode: String?,
+    val lastSyncTimeMs: Long?,
+    val lastSyncStatus: String?,
+    val isStale: Boolean = false,
+    val asOfDateIso: String? = null,
+    val latestPricePerGallon: Double? = null,
+    val latestSnapshotDateIso: String? = null,
+    val useCustomGasPrice: Boolean = false,
+    val includeMissingKeyShortCircuit: Boolean = false,
+    val separator: String = " · "
+)
 
 sealed interface GasPriceSyncResult {
     data class Synced(val snapshot: GasPriceSnapshotEntity) : GasPriceSyncResult
@@ -40,9 +57,99 @@ class GasPriceSyncService(
     companion object {
         const val DEFAULT_BASE_URL = "https://api.oilpriceapi.com"
 
+        private const val PREFIX_AUTH_ERROR = "Auth error"
+        private const val PREFIX_RATE_LIMITED = "Rate limited"
+        private const val PREFIX_SYNC_FAILED = "Sync failed"
+        private val ERROR_STATUS_PREFIXES = listOf(
+            PREFIX_AUTH_ERROR,
+            PREFIX_RATE_LIMITED,
+            PREFIX_SYNC_FAILED
+        )
+
         private val json = Json {
             ignoreUnknownKeys = true
             isLenient = true
+        }
+
+        fun isErrorSyncStatus(status: String?): Boolean {
+            val trimmed = status?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+            return ERROR_STATUS_PREFIXES.any { prefix ->
+                trimmed.startsWith(prefix, ignoreCase = true)
+            }
+        }
+
+        fun formatSyncStatusSubtitle(
+            display: GasPriceSyncStatusDisplay,
+            nowMs: Long = System.currentTimeMillis()
+        ): String {
+            if (display.includeMissingKeyShortCircuit && !display.oilPriceApiKeyConfigured) {
+                return "Add your OilPriceAPI key in Settings to enable daily state pricing."
+            }
+            val parts = mutableListOf<String>()
+            val price = display.latestPricePerGallon
+            if (price != null) {
+                val formattedPrice = String.format(Locale.US, "$%.2f/gal", price)
+                val dateSuffix = display.latestSnapshotDateIso?.let { " ($it)" }.orEmpty()
+                parts.add("$formattedPrice$dateSuffix")
+            } else if (display.isStale && !display.asOfDateIso.isNullOrBlank()) {
+                parts.add("Cached ${GasPriceResolver.formatAsOfDate(display.asOfDateIso)}")
+            }
+            val status = display.lastSyncStatus?.trim()?.takeIf { it.isNotEmpty() }
+            val relTime = OdometerSyncService.formatRelativeTime(
+                display.lastSyncTimeMs?.takeIf { it > 0L },
+                nowMs
+            )
+            when {
+                status != null && relTime != null -> parts.add("$status${display.separator}$relTime")
+                status != null -> parts.add(status)
+                relTime != null -> parts.add("Synced $relTime")
+            }
+            if (parts.isNotEmpty()) {
+                if (display.useCustomGasPrice) {
+                    parts.add("Custom override active")
+                }
+                return parts.joinToString(display.separator)
+            }
+            val code = display.stateCode?.trim()?.uppercase(Locale.US)?.takeIf { it.isNotEmpty() }
+            return when {
+                !display.oilPriceApiKeyConfigured && code == null ->
+                    "Add OilPriceAPI key & select state"
+                !display.oilPriceApiKeyConfigured -> "Add OilPriceAPI key to enable sync"
+                code == null -> "Select a U.S. state to enable sync"
+                else -> "Ready to sync $code daily at 7:00 AM"
+            }
+        }
+
+        suspend fun updateStateCodeAndScheduleSync(
+            stateCode: String,
+            preferencesManager: PreferencesManager,
+            syncSchedulerController: SyncSchedulerController
+        ): Boolean {
+            val state = UsStateCatalog.findByCode(stateCode) ?: return false
+            preferencesManager.setGasPriceStateCode(state.code)
+            reconcileDailySyncSchedule(preferencesManager, syncSchedulerController)
+            return true
+        }
+
+        suspend fun updateApiKeyAndScheduleSync(
+            apiKey: String,
+            preferencesManager: PreferencesManager,
+            syncSchedulerController: SyncSchedulerController
+        ) {
+            preferencesManager.setOilPriceApiKey(apiKey)
+            reconcileDailySyncSchedule(preferencesManager, syncSchedulerController)
+        }
+
+        suspend fun reconcileDailySyncSchedule(
+            preferencesManager: PreferencesManager,
+            syncSchedulerController: SyncSchedulerController
+        ) {
+            val hasKey = !preferencesManager.getOilPriceApiKey().isNullOrBlank()
+            val hasValidState = UsStateCatalog.isValidCode(preferencesManager.getGasPriceStateCode())
+            when {
+                hasKey && hasValidState -> syncSchedulerController.scheduleDailyGasPriceSync()
+                !hasKey -> syncSchedulerController.cancelDailyGasPriceSync()
+            }
         }
 
         fun formatSyncResultMessage(result: GasPriceSyncResult): String = when (result) {
@@ -87,7 +194,7 @@ class GasPriceSyncService(
                 val price = parsePricePerGallon(bodyString)
                 if (price == null || !price.isFinite() || price <= 0.0) {
                     val message = "Invalid price response from OilPriceAPI"
-                    recordSyncMetadata(nowMs, "Sync failed: $message")
+                    recordSyncMetadata(nowMs, "$PREFIX_SYNC_FAILED: $message")
                     return@withContext GasPriceSyncResult.TransientError(message)
                 }
 
@@ -108,7 +215,7 @@ class GasPriceSyncService(
             throw e
         } catch (e: Exception) {
             val message = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
-            recordSyncMetadata(nowMs, "Sync failed: $message")
+            recordSyncMetadata(nowMs, "$PREFIX_SYNC_FAILED: $message")
             GasPriceSyncResult.TransientError(message)
         }
     }
@@ -121,15 +228,15 @@ class GasPriceSyncService(
         val detail = extractErrorMessage(bodyString) ?: "HTTP $code"
         return when (code) {
             401, 402, 403 -> {
-                recordSyncMetadata(nowMs, "Auth error ($code): $detail")
+                recordSyncMetadata(nowMs, "$PREFIX_AUTH_ERROR ($code): $detail")
                 GasPriceSyncResult.AuthError(code = code, message = detail)
             }
             429 -> {
-                recordSyncMetadata(nowMs, "Rate limited (429): $detail")
+                recordSyncMetadata(nowMs, "$PREFIX_RATE_LIMITED (429): $detail")
                 GasPriceSyncResult.RateLimited(message = detail)
             }
             else -> {
-                recordSyncMetadata(nowMs, "Sync failed (HTTP $code): $detail")
+                recordSyncMetadata(nowMs, "$PREFIX_SYNC_FAILED (HTTP $code): $detail")
                 GasPriceSyncResult.TransientError(message = "HTTP $code: $detail")
             }
         }

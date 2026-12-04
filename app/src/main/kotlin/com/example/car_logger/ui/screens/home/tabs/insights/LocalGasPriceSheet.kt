@@ -58,12 +58,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.car_logger.data.gas.UsStateCatalog
-import com.example.car_logger.data.insights.GasPriceResolver
 import com.example.car_logger.data.insights.InsightsUiState
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
-import com.example.car_logger.services.OdometerSyncService
+import com.example.car_logger.services.GasPriceSyncService
+import com.example.car_logger.services.GasPriceSyncStatusDisplay
 import com.example.car_logger.ui.screens.home.tabs.settings.GasPriceStatePickerDialog
-import com.example.car_logger.ui.screens.home.tabs.settings.isLocalGasPriceErrorStatus
 import com.example.car_logger.ui.theme.AmberUrgent
 import com.example.car_logger.ui.theme.expressiveBounceClick
 import java.time.LocalDate
@@ -323,7 +322,7 @@ private fun GasPriceSyncStatusCard(
     onSyncGasPriceNow: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val hasError = isLocalGasPriceErrorStatus(state.lastGasPriceSyncStatus)
+    val hasError = GasPriceSyncService.isErrorSyncStatus(state.lastGasPriceSyncStatus)
     val statusText = remember(
         state.oilPriceApiKeyConfigured,
         state.gasPriceIsStale,
@@ -332,7 +331,18 @@ private fun GasPriceSyncStatusCard(
         state.lastGasPriceSyncTimeMs,
         state.gasPriceStateCode
     ) {
-        buildSyncStatusText(state)
+        GasPriceSyncService.formatSyncStatusSubtitle(
+            display = GasPriceSyncStatusDisplay(
+                oilPriceApiKeyConfigured = state.oilPriceApiKeyConfigured,
+                stateCode = state.gasPriceStateCode,
+                lastSyncTimeMs = state.lastGasPriceSyncTimeMs,
+                lastSyncStatus = state.lastGasPriceSyncStatus,
+                isStale = state.gasPriceIsStale,
+                asOfDateIso = state.gasPriceAsOfDateIso,
+                includeMissingKeyShortCircuit = true,
+                separator = " · "
+            )
+        )
     }
 
     Surface(
@@ -397,31 +407,6 @@ private fun GasPriceSyncStatusCard(
                 }
             }
         }
-    }
-}
-
-private fun buildSyncStatusText(state: InsightsUiState): String {
-    if (!state.oilPriceApiKeyConfigured) {
-        return "Add your OilPriceAPI key in Settings to enable daily state pricing."
-    }
-    val parts = mutableListOf<String>()
-    if (state.gasPriceIsStale && !state.gasPriceAsOfDateIso.isNullOrBlank()) {
-        parts.add("Cached ${GasPriceResolver.formatAsOfDate(state.gasPriceAsOfDateIso)}")
-    }
-    val status = state.lastGasPriceSyncStatus?.trim()?.takeIf { it.isNotEmpty() }
-    val relTime = OdometerSyncService.formatRelativeTime(state.lastGasPriceSyncTimeMs)
-    when {
-        status != null && relTime != null -> parts.add("$status · $relTime")
-        status != null -> parts.add(status)
-        relTime != null -> parts.add("Synced $relTime")
-    }
-    if (parts.isNotEmpty()) {
-        return parts.joinToString(" · ")
-    }
-    return if (state.gasPriceStateCode.isNullOrBlank()) {
-        "Select a U.S. state above, then tap Refresh."
-    } else {
-        "Ready to sync ${state.gasPriceStateCode} daily at 7:00 AM"
     }
 }
 

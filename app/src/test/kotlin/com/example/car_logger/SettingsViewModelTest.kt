@@ -360,6 +360,22 @@ class SettingsViewModelTest {
                 while (!scheduler.events.contains("cancelGasPrice")) kotlinx.coroutines.delay(10)
             }
             assertNull(prefs.getOilPriceApiKey())
+
+            vm.openFallbackBaselineMpgDialog()
+            val dialogState = withTimeout(5_000) {
+                vm.uiState.first { it.dialog is SettingsDialogState.FallbackBaselineMpg }
+            }.dialog as SettingsDialogState.FallbackBaselineMpg
+            assertEquals(PreferencesManager.DEFAULT_BASELINE_MPG, dialogState.currentMpg, 0.001f)
+
+            vm.saveFallbackBaselineMpg(32.5f)
+            val updatedMpgState = withTimeout(5_000) {
+                vm.uiState.first {
+                    kotlin.math.abs(it.localGasPrice.fallbackBaselineMpg - 32.5f) < 0.001f &&
+                        it.dialog == SettingsDialogState.None
+                }
+            }
+            assertEquals(32.5f, updatedMpgState.localGasPrice.fallbackBaselineMpg, 0.001f)
+            assertEquals(32.5f, prefs.getBaselineMpg(), 0.001f)
         } finally {
             collector.cancel()
             eventCollector.cancel()

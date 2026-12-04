@@ -32,8 +32,8 @@ internal object GasComparisonDisplayFormatter {
         isStale: Boolean,
         asOfDateIso: String?
     ): String {
-        val base = areaLabel.ifBlank { "Default rate" }
-        return if (isStale && !asOfDateIso.isNullOrBlank()) {
+        val base = areaLabel.ifBlank { "Default · Week" }
+        return if (isStale && !asOfDateIso.isNullOrBlank() && base != "Custom fixed") {
             "$base · ${GasPriceResolver.formatAsOfDate(asOfDateIso)}"
         } else {
             base

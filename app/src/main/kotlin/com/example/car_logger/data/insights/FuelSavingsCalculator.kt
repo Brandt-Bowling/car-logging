@@ -7,9 +7,9 @@ internal object FuelSavingsCalculator {
         electricityCost: ElectricityCostData
     ): Double? {
         if (electricityCost.combinedTotalKwh <= 0.0) return null
-        val evItems = vehicleItems.filter { it.isEv || it.hasChargingData }
-        if (evItems.none { it.hasChargingData }) return null
-        val evGasEquivalentCost = evItems.sumOf { it.gasEquivalentCost }
+        val chargedEvItems = vehicleItems.filter { (it.isEv || it.hasChargingData) && it.hasChargingData }
+        if (chargedEvItems.isEmpty()) return null
+        val evGasEquivalentCost = chargedEvItems.sumOf { it.gasEquivalentCost }
         if (evGasEquivalentCost <= 0.0) return null
         return evGasEquivalentCost - electricityCost.combinedTotalCost
     }

@@ -119,64 +119,44 @@ class FuelEconomyApiClient(
         return fetchMenuOptions(url).filter { it.value.isNotBlank() }
     }
 
-    suspend fun fetchVehicleDetail(vehicleId: String): FuelEconomyVehicleDetail? = withContext(Dispatchers.IO) {
+    suspend fun fetchVehicleDetail(vehicleId: String): FuelEconomyVehicleDetail? {
         val trimmedId = vehicleId.trim()
-        if (trimmedId.isEmpty()) return@withContext null
+        if (trimmedId.isEmpty()) return null
 
-        val url = buildUrl("vehicle/$trimmedId")
-        val request = Request.Builder()
-            .url(url)
-            .header("Accept", ACCEPT_JSON)
-            .get()
-            .build()
+        val obj = executeJsonRequest(
+            url = buildUrl("vehicle/$trimmedId"),
+            allowNotFound = true
+        ) ?: return null
 
-        try {
-            httpClient.newCall(request).execute().use { response ->
-                if (response.code == 404) return@withContext null
-                val bodyString = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    throw FuelEconomyApiException(
-                        message = "FuelEconomy.gov returned HTTP ${response.code}",
-                        httpCode = response.code
-                    )
-                }
-                if (bodyString.isBlank()) {
-                    throw FuelEconomyApiException("Empty response from FuelEconomy.gov")
-                }
-                val obj = json.parseToJsonElement(bodyString) as? JsonObject
-                    ?: throw FuelEconomyApiException("Invalid vehicle payload from FuelEconomy.gov")
-                val combinedMpg = obj.stringOrNull("comb08")?.toFloatOrNull()?.takeIf { it > 0f }
-                    ?: return@withContext null
-                val year = obj.stringOrNull("year")?.toIntOrNull() ?: 0
-                val make = obj.stringOrNull("make").orEmpty().trim()
-                val model = obj.stringOrNull("model").orEmpty().trim()
-                if (make.isEmpty() || model.isEmpty()) return@withContext null
+        val combinedMpg = obj.stringOrNull("comb08")?.toFloatOrNull()?.takeIf { it > 0f }
+            ?: return null
+        val year = obj.stringOrNull("year")?.toIntOrNull() ?: 0
+        val make = obj.stringOrNull("make").orEmpty().trim()
+        val model = obj.stringOrNull("model").orEmpty().trim()
+        if (make.isEmpty() || model.isEmpty()) return null
 
-                FuelEconomyVehicleDetail(
-                    id = obj.stringOrNull("id")?.takeIf { it.isNotEmpty() } ?: trimmedId,
-                    year = year,
-                    make = make,
-                    model = model,
-                    combinedMpg = combinedMpg,
-                    transmission = obj.stringOrNull("trany")?.takeIf { it.isNotEmpty() },
-                    drive = obj.stringOrNull("drive")?.takeIf { it.isNotEmpty() },
-                    vehicleClass = obj.stringOrNull("VClass")?.takeIf { it.isNotEmpty() }
-                )
-            }
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (e: FuelEconomyApiException) {
-            throw e
-        } catch (e: IOException) {
-            throw FuelEconomyApiException("Unable to reach FuelEconomy.gov: ${e.message}", cause = e)
-        } catch (e: SerializationException) {
-            throw FuelEconomyApiException("Invalid response from FuelEconomy.gov", cause = e)
-        } catch (e: IllegalArgumentException) {
-            throw FuelEconomyApiException("Invalid response from FuelEconomy.gov", cause = e)
-        }
+        return FuelEconomyVehicleDetail(
+            id = obj.stringOrNull("id")?.takeIf { it.isNotEmpty() } ?: trimmedId,
+            year = year,
+            make = make,
+            model = model,
+            combinedMpg = combinedMpg,
+            transmission = obj.stringOrNull("trany")?.takeIf { it.isNotEmpty() },
+            drive = obj.stringOrNull("drive")?.takeIf { it.isNotEmpty() },
+            vehicleClass = obj.stringOrNull("VClass")?.takeIf { it.isNotEmpty() }
+        )
     }
 
-    private suspend fun fetchMenuOptions(url: String): List<FuelEconomyMenuOption> = withContext(Dispatchers.IO) {
+    private suspend fun fetchMenuOptions(url: String): List<FuelEconomyMenuOption> {
+        val root = executeJsonRequest(url)
+            ?: throw FuelEconomyApiException("Invalid menu payload from FuelEconomy.gov")
+        return parseMenuItems(root["menuItem"])
+    }
+
+    private suspend fun executeJsonRequest(
+        url: String,
+        allowNotFound: Boolean = false
+    ): JsonObject? = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(url)
             .header("Accept", ACCEPT_JSON)
@@ -185,6 +165,7 @@ class FuelEconomyApiClient(
 
         try {
             httpClient.newCall(request).execute().use { response ->
+                if (allowNotFound && response.code == 404) return@withContext null
                 val bodyString = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
                     throw FuelEconomyApiException(
@@ -195,9 +176,8 @@ class FuelEconomyApiClient(
                 if (bodyString.isBlank()) {
                     throw FuelEconomyApiException("Empty response from FuelEconomy.gov")
                 }
-                val root = json.parseToJsonElement(bodyString) as? JsonObject
-                    ?: throw FuelEconomyApiException("Invalid menu payload from FuelEconomy.gov")
-                parseMenuItems(root["menuItem"])
+                json.parseToJsonElement(bodyString) as? JsonObject
+                    ?: throw FuelEconomyApiException("Invalid response payload from FuelEconomy.gov")
             }
         } catch (ce: CancellationException) {
             throw ce

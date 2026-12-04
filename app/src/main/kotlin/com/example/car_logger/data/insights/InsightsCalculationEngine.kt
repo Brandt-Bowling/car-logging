@@ -10,6 +10,7 @@ import java.time.LocalDate
 import java.time.Year
 import java.time.YearMonth
 import java.time.ZoneId
+import java.util.Locale
 import kotlin.math.roundToInt
 
 object InsightsCalculationEngine {
@@ -155,6 +156,7 @@ object InsightsCalculationEngine {
         val effectiveMpg = baselineMpg.coerceAtLeast(1.0f)
         val (gasComparison, gasMetadata) = computeGasComparison(
             context = electricityContext,
+            granularity = granularity,
             logsByCarId = logsByCarId,
             fallbackBaselineMpg = effectiveMpg,
             gasPrice = gasPrice,
@@ -239,7 +241,8 @@ object InsightsCalculationEngine {
             fallbackGasPrice = input.gasPrice,
             useCustomGasPrice = input.useCustomGasPrice,
             gasPriceStateCode = input.gasPriceStateCode,
-            today = today
+            today = today,
+            granularity = input.granularity
         )
         return InsightsUiState(
             selectedCarId = input.selectedCarId,
@@ -307,6 +310,7 @@ object InsightsCalculationEngine {
 
     private fun computeGasComparison(
         context: ElectricityCalculationContext,
+        granularity: InsightsTimeGranularity,
         logsByCarId: Map<String, List<OdometerLogEntity>>,
         fallbackBaselineMpg: Float,
         gasPrice: Float,
@@ -333,7 +337,7 @@ object InsightsCalculationEngine {
         val carWeightedPriceSum = mutableMapOf<String, Double>()
         var totalExactMiles = 0.0
         var totalWeightedPriceSum = 0.0
-        val distinctPricesUsed = mutableSetOf<Double>()
+        val matchedStateCodes = linkedSetOf<String>()
 
         if (!useCustomGasPrice && validSnapshots.isNotEmpty() && context.intervals.isNotEmpty()) {
             val windowStartDay = Instant.ofEpochMilli(context.intervals.first().startMs).atZone(zoneId).toLocalDate()
@@ -342,12 +346,13 @@ object InsightsCalculationEngine {
             while (!day.isAfter(windowEndDay)) {
                 val dayStartMs = day.atStartOfDay(zoneId).toInstant().toEpochMilli()
                 val dayEndMs = day.atTime(23, 59, 59, 999_000_000).atZone(zoneId).toInstant().toEpochMilli()
-                val dayPrice = GasPriceResolver.resolvePriceForDate(
+                val dayResolved = GasPriceResolver.resolvePriceForDate(
                     date = day,
                     snapshots = validSnapshots,
                     fallbackGasPrice = gasPrice,
                     useCustomGasPrice = false
-                ).pricePerGallon
+                )
+                val dayPrice = dayResolved.pricePerGallon
 
                 for (car in carsInScope) {
                     val logs = logsByCarId[car.id].orEmpty()
@@ -363,7 +368,11 @@ object InsightsCalculationEngine {
                         carWeightedPriceSum[car.id] = (carWeightedPriceSum[car.id] ?: 0.0) + (milesOnDay * dayPrice)
                         totalExactMiles += milesOnDay
                         totalWeightedPriceSum += milesOnDay * dayPrice
-                        distinctPricesUsed.add(dayPrice)
+                        dayResolved.snapshot?.stateCode
+                            ?.trim()
+                            ?.uppercase(Locale.US)
+                            ?.takeIf { it.isNotEmpty() }
+                            ?.let(matchedStateCodes::add)
                     }
                 }
                 day = day.plusDays(1)
@@ -381,8 +390,9 @@ object InsightsCalculationEngine {
             useCustomGasPrice = useCustomGasPrice,
             gasPriceStateCode = gasPriceStateCode,
             today = today,
+            granularity = granularity,
             effectivePriceOverride = overallEffectivePrice,
-            isMultiDayAveraged = distinctPricesUsed.size > 1
+            matchedStateCodes = matchedStateCodes
         )
 
         val items = carsInScope.map { car ->

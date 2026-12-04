@@ -34,6 +34,25 @@ data class EpaCatalogVehicle(
         get() = "$year $displayName"
 }
 
+enum class ComparisonVehicleSource(val storageValue: String) {
+    EPA_CATALOG("EPA_CATALOG"),
+    FUELECONOMY_LIVE("FUELECONOMY_LIVE"),
+    CUSTOM("CUSTOM");
+
+    companion object {
+        fun fromStorageValue(value: String?): ComparisonVehicleSource? =
+            entries.firstOrNull { it.storageValue.equals(value?.trim(), ignoreCase = true) }
+    }
+}
+
+@Immutable
+data class ComparisonVehicleSelection(
+    val name: String,
+    val mpg: Float,
+    val year: Int? = null,
+    val source: ComparisonVehicleSource
+)
+
 class ComparisonVehicleCatalog(
     private val bundledEntriesLoader: () -> InputStream,
     private val fuelEconomyClient: FuelEconomyApiClient

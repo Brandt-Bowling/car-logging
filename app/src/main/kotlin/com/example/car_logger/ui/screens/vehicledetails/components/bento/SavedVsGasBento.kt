@@ -137,7 +137,7 @@ internal fun SavedVsGasDrawerContent(
     val isPositive = netVal >= 0.0
 
     val sourceParts = buildList {
-        if (metrics.gasPriceSourceLabel.isNotBlank() && metrics.gasPriceSourceLabel != "Default rate") {
+        if (metrics.gasPriceSourceLabel.isNotBlank() && !metrics.gasPriceSourceLabel.startsWith("Default")) {
             add(metrics.gasPriceSourceLabel)
         }
         if (metrics.gasPriceIsStale && !metrics.gasPriceAsOfDateIso.isNullOrBlank()) {

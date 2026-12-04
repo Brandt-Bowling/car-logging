@@ -86,7 +86,8 @@ internal object InsightsStateFallbacks {
             fallbackGasPrice = input.gasPrice,
             useCustomGasPrice = input.useCustomGasPrice,
             gasPriceStateCode = input.gasPriceStateCode,
-            today = today
+            today = today,
+            granularity = input.granularity
         )
         return InsightsUiState(
             selectedCarId = input.selectedCarId,

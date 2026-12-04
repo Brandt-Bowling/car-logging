@@ -593,7 +593,7 @@ class ViewModelUdfStateTest {
                 vm.insightsUiState.first { it.recentGasPriceSnapshots.size == 1 && !it.isSyncingGasPrice }
             }
             assertEquals(3.18, afterSync.effectiveGasPrice, 0.001)
-            assertEquals("OH · Daily", afterSync.gasPriceAreaLabel)
+            assertEquals("OH · Week", afterSync.gasPriceAreaLabel)
             assertFalse(afterSync.gasPriceIsStale)
             assertNotNull(afterSync.lastGasPriceSyncTimeMs)
 
@@ -609,7 +609,15 @@ class ViewModelUdfStateTest {
             val autoRestored = withTimeout(5_000) {
                 vm.insightsUiState.first { !it.useCustomGasPrice && kotlin.math.abs(it.effectiveGasPrice - 3.18) < 0.01 }
             }
-            assertEquals("OH · Daily", autoRestored.gasPriceAreaLabel)
+            assertEquals("OH · Week", autoRestored.gasPriceAreaLabel)
+
+            // 4. Updating garage-wide fallback baseline MPG persists and updates Insights state
+            vm.updateComparisonBaselineMpg(35.0f)
+            val updatedMpg = withTimeout(5_000) {
+                vm.insightsUiState.first { kotlin.math.abs(it.baselineMpg - 35.0f) < 0.001f }
+            }
+            assertEquals(35.0f, updatedMpg.baselineMpg, 0.001f)
+            assertEquals(35.0f, prefs.getBaselineMpg(), 0.001f)
         } finally {
             collector.cancel()
         }
@@ -678,7 +686,7 @@ class ViewModelUdfStateTest {
             val bentoAuto = withTimeout(5_000) {
                 vm.vehicleBentoState.first { kotlin.math.abs(it.weekly.effectiveGasPrice - 3.22) < 0.01 }
             }
-            assertEquals("OH · Daily", bentoAuto.weekly.gasPriceSourceLabel)
+            assertEquals("OH · Week", bentoAuto.weekly.gasPriceSourceLabel)
 
             prefs.setGasPrice(4.10f)
             prefs.setUseCustomGasPrice(true)

@@ -385,7 +385,7 @@ class VehicleInsightsBentoCalculatorTest {
         assertEquals(expectedInsightsWeekly.gasComparison.totalCost, autoWeekly.gasEquivalentCost, 0.001)
         assertEquals(expectedInsightsWeekly.effectiveGasPrice, autoWeekly.effectiveGasPrice, 0.001)
         assertEquals(3.40, autoWeekly.effectiveGasPrice, 0.001)
-        assertEquals("OH · Avg", autoWeekly.gasPriceSourceLabel)
+        assertEquals("OH · Week", autoWeekly.gasPriceSourceLabel)
         assertTrue(autoWeekly.gasPriceIsStale)
         assertEquals("2026-11-17", autoWeekly.gasPriceAsOfDateIso)
 

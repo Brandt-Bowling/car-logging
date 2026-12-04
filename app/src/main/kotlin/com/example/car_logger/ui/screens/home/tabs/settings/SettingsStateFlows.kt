@@ -25,6 +25,7 @@ private data class SettingsSyncSectionsSnapshot(
 private data class LocalGasPriceConfigSnapshot(
     val oilPriceApiKey: String,
     val stateCode: String?,
+    val fallbackBaselineMpg: Float,
     val useCustomGasPrice: Boolean,
     val isSyncing: Boolean
 )
@@ -174,12 +175,14 @@ private fun buildLocalGasPriceFlow(
         combine(
             preferencesManager.oilPriceApiKeyFlow,
             preferencesManager.gasPriceStateCodeFlow,
+            preferencesManager.baselineMpgFlow,
             preferencesManager.useCustomGasPriceFlow,
             isGasPriceSyncing
-        ) { apiKey, stateCode, useCustom, isSyncing ->
+        ) { apiKey, stateCode, baselineMpg, useCustom, isSyncing ->
             LocalGasPriceConfigSnapshot(
                 oilPriceApiKey = apiKey.orEmpty(),
                 stateCode = stateCode,
+                fallbackBaselineMpg = baselineMpg,
                 useCustomGasPrice = useCustom,
                 isSyncing = isSyncing
             )
@@ -199,6 +202,7 @@ private fun buildLocalGasPriceFlow(
         LocalGasPriceSettingsState(
             oilPriceApiKey = config.oilPriceApiKey,
             stateCode = config.stateCode,
+            fallbackBaselineMpg = config.fallbackBaselineMpg,
             latestPricePerGallon = sync.latestSnapshot?.pricePerGallon,
             latestSnapshotDateIso = sync.latestSnapshot?.dateIso,
             lastSyncTimeMs = sync.lastSyncTimeMs,

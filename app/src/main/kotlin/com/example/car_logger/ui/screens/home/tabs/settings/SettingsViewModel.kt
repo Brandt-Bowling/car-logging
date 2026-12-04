@@ -6,7 +6,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.car_logger.BuildConfig
 import com.example.car_logger.data.backup.GarageBackupController
-import com.example.car_logger.data.gas.UsStateCatalog
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.WakeProtectionPolicy
 import com.example.car_logger.data.local.dao.CarDao
@@ -129,15 +128,12 @@ class SettingsViewModel(
 
     fun saveOilPriceApiKey(key: String) {
         viewModelScope.launch {
-            preferencesManager.setOilPriceApiKey(key)
+            GasPriceSyncService.updateApiKeyAndScheduleSync(
+                apiKey = key,
+                preferencesManager = preferencesManager,
+                syncSchedulerController = syncSchedulerController
+            )
             _dialogState.value = SettingsDialogState.None
-            val hasKey = key.trim().isNotEmpty()
-            val hasValidState = UsStateCatalog.isValidCode(preferencesManager.getGasPriceStateCode())
-            if (hasKey && hasValidState) {
-                syncSchedulerController.scheduleDailyGasPriceSync()
-            } else if (!hasKey) {
-                syncSchedulerController.cancelDailyGasPriceSync()
-            }
         }
     }
 
@@ -147,12 +143,26 @@ class SettingsViewModel(
 
     fun selectGasPriceState(stateCode: String) {
         viewModelScope.launch {
-            val state = UsStateCatalog.findByCode(stateCode) ?: return@launch
-            preferencesManager.setGasPriceStateCode(state.code)
-            _dialogState.value = SettingsDialogState.None
-            if (!preferencesManager.getOilPriceApiKey().isNullOrBlank()) {
-                syncSchedulerController.scheduleDailyGasPriceSync()
+            if (GasPriceSyncService.updateStateCodeAndScheduleSync(
+                    stateCode = stateCode,
+                    preferencesManager = preferencesManager,
+                    syncSchedulerController = syncSchedulerController
+                )
+            ) {
+                _dialogState.value = SettingsDialogState.None
             }
+        }
+    }
+
+    fun openFallbackBaselineMpgDialog() {
+        _dialogState.value = SettingsDialogState.FallbackBaselineMpg(uiState.value.localGasPrice.fallbackBaselineMpg)
+    }
+
+    fun saveFallbackBaselineMpg(mpg: Float) {
+        val sanitized = mpg.takeIf { it.isFinite() && it > 0f } ?: return
+        viewModelScope.launch {
+            preferencesManager.setBaselineMpg(sanitized)
+            _dialogState.value = SettingsDialogState.None
         }
     }
 

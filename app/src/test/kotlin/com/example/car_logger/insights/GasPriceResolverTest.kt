@@ -1,6 +1,7 @@
 package com.example.car_logger.insights
 
 import com.example.car_logger.data.insights.GasPriceResolver
+import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -117,5 +118,93 @@ class GasPriceResolverTest {
         )
         assertFalse(custom.isStale)
         assertNull(custom.formattedAsOf)
+    }
+
+    @Test
+    fun buildAreaLabel_prefersSnapshotState_supportsMultiStateAndPeriodLabels_andPreservesStateOnUnsyncedSwitch() {
+        val ohSnapshot = listOf(snapshot("2026-11-20", 3.15, stateCode = "OH"))
+
+        // 1. Period labels for Week, Month, YTD
+        assertEquals(
+            "OH · Week",
+            GasPriceResolver.buildAreaLabel(
+                validSnapshots = ohSnapshot,
+                useCustomGasPrice = false,
+                gasPriceStateCode = "OH",
+                granularity = InsightsTimeGranularity.WEEKLY
+            )
+        )
+        assertEquals(
+            "OH · Month",
+            GasPriceResolver.buildAreaLabel(
+                validSnapshots = ohSnapshot,
+                useCustomGasPrice = false,
+                gasPriceStateCode = "OH",
+                granularity = InsightsTimeGranularity.MONTHLY
+            )
+        )
+        assertEquals(
+            "OH · YTD",
+            GasPriceResolver.buildAreaLabel(
+                validSnapshots = ohSnapshot,
+                useCustomGasPrice = false,
+                gasPriceStateCode = "OH",
+                granularity = InsightsTimeGranularity.YTD
+            )
+        )
+
+        // 2. Switching state to CA before syncing preserves cached OH snapshot's state label
+        assertEquals(
+            "OH · Week",
+            GasPriceResolver.buildAreaLabel(
+                validSnapshots = ohSnapshot,
+                useCustomGasPrice = false,
+                gasPriceStateCode = "CA",
+                granularity = InsightsTimeGranularity.WEEKLY
+            )
+        )
+
+        // 3. Multi-state when distinct snapshot states were matched in the period
+        assertEquals(
+            "Multi-state · Month",
+            GasPriceResolver.buildAreaLabel(
+                validSnapshots = ohSnapshot + snapshot("2026-11-21", 4.45, stateCode = "CA"),
+                useCustomGasPrice = false,
+                gasPriceStateCode = "CA",
+                granularity = InsightsTimeGranularity.MONTHLY,
+                matchedStateCodes = setOf("OH", "CA")
+            )
+        )
+
+        // 4. Empty snapshots fall back to configured state code, or Default when none configured
+        assertEquals(
+            "CA · Week",
+            GasPriceResolver.buildAreaLabel(
+                validSnapshots = emptyList(),
+                useCustomGasPrice = false,
+                gasPriceStateCode = "CA",
+                granularity = InsightsTimeGranularity.WEEKLY
+            )
+        )
+        assertEquals(
+            "Default · Week",
+            GasPriceResolver.buildAreaLabel(
+                validSnapshots = emptyList(),
+                useCustomGasPrice = false,
+                gasPriceStateCode = null,
+                granularity = InsightsTimeGranularity.WEEKLY
+            )
+        )
+
+        // 5. Custom fixed always returns "Custom fixed"
+        assertEquals(
+            "Custom fixed",
+            GasPriceResolver.buildAreaLabel(
+                validSnapshots = ohSnapshot,
+                useCustomGasPrice = true,
+                gasPriceStateCode = "OH",
+                granularity = InsightsTimeGranularity.YTD
+            )
+        )
     }
 }

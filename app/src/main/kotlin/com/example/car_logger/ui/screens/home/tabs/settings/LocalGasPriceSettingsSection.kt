@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.LocalGasStation
@@ -30,18 +31,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.car_logger.data.gas.UsStateCatalog
-import com.example.car_logger.services.OdometerSyncService
-import java.util.Locale
+import com.example.car_logger.data.insights.formatBaselineMpgLabel
+import com.example.car_logger.services.GasPriceSyncService
+import com.example.car_logger.services.GasPriceSyncStatusDisplay
 
 @Composable
 internal fun LocalGasPriceSettingsSection(
     state: LocalGasPriceSettingsState,
     onOpenApiKeyDialog: () -> Unit,
     onOpenStatePicker: () -> Unit,
+    onOpenFallbackBaselineMpgDialog: () -> Unit,
     onSyncNow: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val hasError = isLocalGasPriceErrorStatus(state.lastSyncStatus)
+    val hasError = GasPriceSyncService.isErrorSyncStatus(state.lastSyncStatus)
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -78,6 +81,20 @@ internal fun LocalGasPriceSettingsSection(
                 trailing = {
                     IconButton(onClick = onOpenStatePicker) {
                         Icon(Icons.Filled.Edit, contentDescription = "Select U.S. state")
+                    }
+                }
+            )
+            SettingsItemDivider()
+            SettingsRowItem(
+                icon = Icons.Filled.DirectionsCar,
+                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                title = "Fallback Baseline MPG",
+                subtitle = "${formatBaselineMpgLabel(state.fallbackBaselineMpg)} • Used when no comparison vehicle is assigned",
+                onClick = onOpenFallbackBaselineMpgDialog,
+                trailing = {
+                    IconButton(onClick = onOpenFallbackBaselineMpgDialog) {
+                        Icon(Icons.Filled.Edit, contentDescription = "Edit fallback baseline MPG")
                     }
                 }
             )
@@ -171,45 +188,19 @@ internal fun formatSelectedStateSubtitle(stateCode: String?): String {
     return "${state.name} (${state.code})"
 }
 
-internal fun isLocalGasPriceErrorStatus(status: String?): Boolean {
-    if (status.isNullOrBlank()) return false
-    return status.contains("error", ignoreCase = true) ||
-        status.contains("failed", ignoreCase = true) ||
-        status.contains("rate limited", ignoreCase = true) ||
-        status.contains("401") ||
-        status.contains("402") ||
-        status.contains("429")
-}
-
 internal fun formatLocalGasPriceSyncSubtitle(
     state: LocalGasPriceSettingsState,
     nowMs: Long = System.currentTimeMillis()
-): String {
-    val parts = mutableListOf<String>()
-    val price = state.latestPricePerGallon
-    if (price != null) {
-        val formattedPrice = String.format(Locale.US, "$%.2f/gal", price)
-        val dateSuffix = state.latestSnapshotDateIso?.let { " ($it)" }.orEmpty()
-        parts.add("$formattedPrice$dateSuffix")
-    }
-    val relTime = OdometerSyncService.formatRelativeTime(state.lastSyncTimeMs.takeIf { it > 0L }, nowMs)
-    val status = state.lastSyncStatus?.trim()?.takeIf { it.isNotEmpty() }
-    when {
-        relTime != null && status != null -> parts.add("$status • $relTime")
-        status != null -> parts.add(status)
-        relTime != null -> parts.add("Synced $relTime")
-    }
-    if (parts.isEmpty()) {
-        return when {
-            state.oilPriceApiKey.isBlank() && state.stateCode.isNullOrBlank() ->
-                "Add OilPriceAPI key & select state"
-            state.oilPriceApiKey.isBlank() -> "Add OilPriceAPI key to enable sync"
-            state.stateCode.isNullOrBlank() -> "Select a U.S. state to enable sync"
-            else -> "Ready • Daily sync at 7:00 AM"
-        }
-    }
-    if (state.useCustomGasPrice) {
-        parts.add("Custom override active")
-    }
-    return parts.joinToString(" • ")
-}
+): String = GasPriceSyncService.formatSyncStatusSubtitle(
+    display = GasPriceSyncStatusDisplay(
+        oilPriceApiKeyConfigured = state.oilPriceApiKey.isNotBlank(),
+        stateCode = state.stateCode,
+        lastSyncTimeMs = state.lastSyncTimeMs,
+        lastSyncStatus = state.lastSyncStatus,
+        latestPricePerGallon = state.latestPricePerGallon,
+        latestSnapshotDateIso = state.latestSnapshotDateIso,
+        useCustomGasPrice = state.useCustomGasPrice,
+        separator = " • "
+    ),
+    nowMs = nowMs
+)

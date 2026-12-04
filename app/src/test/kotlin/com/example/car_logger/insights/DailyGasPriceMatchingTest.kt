@@ -79,7 +79,7 @@ class DailyGasPriceMatchingTest {
         // 400 mi / 25 MPG = 16.0 gal; 16.0 gal * $3.75 = $60.00
         assertEquals(16.0, state.gasComparison.totalGallons, 0.001)
         assertEquals(60.00, state.gasComparison.totalCost, 0.01)
-        assertEquals("OH · Avg", state.gasPriceAreaLabel)
+        assertEquals("OH · Week", state.gasPriceAreaLabel)
         assertFalse(state.gasPriceIsStale)
         assertEquals("2026-11-18", state.gasPriceAsOfDateIso)
 
@@ -98,7 +98,7 @@ class DailyGasPriceMatchingTest {
         )
         assertEquals(3.75, monthState.effectiveGasPrice, 0.001)
         assertEquals(60.00, monthState.gasComparison.totalCost, 0.01)
-        assertEquals("OH · Avg", monthState.gasPriceAreaLabel)
+        assertEquals("OH · Month", monthState.gasPriceAreaLabel)
     }
 
     @Test
@@ -133,7 +133,7 @@ class DailyGasPriceMatchingTest {
         assertEquals(3.30, ytdState.effectiveGasPrice, 0.001)
         // 200 mi / 25 MPG = 8.0 gal; 8.0 * $3.30 = $26.40
         assertEquals(26.40, ytdState.gasComparison.totalCost, 0.01)
-        assertEquals("OH · Avg", ytdState.gasPriceAreaLabel)
+        assertEquals("OH · YTD", ytdState.gasPriceAreaLabel)
     }
 
     @Test
@@ -173,7 +173,7 @@ class DailyGasPriceMatchingTest {
         assertEquals(28.80, autoState.gasComparison.totalCost, 0.01)
         assertTrue(autoState.gasPriceIsStale)
         assertEquals("2026-11-18", autoState.gasPriceAsOfDateIso)
-        assertEquals("OH · Avg", autoState.gasPriceAreaLabel)
+        assertEquals("OH · Week", autoState.gasPriceAreaLabel)
 
         // Custom Fixed mode: overrides snapshots across all calculations and suppresses stale flag
         val customState = InsightsCalculationEngine.computeUiState(
@@ -221,8 +221,51 @@ class DailyGasPriceMatchingTest {
         assertEquals("2026-11-13", emptyLogsState.recentGasPriceSnapshots.first().dateIso)
         assertEquals("2026-11-19", emptyLogsState.recentGasPriceSnapshots.last().dateIso)
         assertEquals(3.45, emptyLogsState.effectiveGasPrice, 0.001)
-        assertEquals("OH · Daily", emptyLogsState.gasPriceAreaLabel)
+        assertEquals("OH · Week", emptyLogsState.gasPriceAreaLabel)
         assertTrue(emptyLogsState.gasPriceIsStale)
         assertEquals("2026-11-19", emptyLogsState.gasPriceAsOfDateIso)
+    }
+
+    @Test
+    fun switchingStateBeforeSyncing_preservesCachedSnapshotState_andMultiStatePeriodUsesMultiStateLabel() {
+        val logs = listOf(
+            OdometerLogEntity("l1", "car_1", 10_000, tsAtHour("2026-11-16", 23), "TESLA_FLEET"),
+            OdometerLogEntity("l2", "car_1", 10_100, tsAtHour("2026-11-17", 23), "TESLA_FLEET"),
+            OdometerLogEntity("l3", "car_1", 10_200, tsAtHour("2026-11-18", 23), "TESLA_FLEET")
+        )
+        val ohOnlySnapshots = listOf(snapshot("2026-11-17", 3.10, stateCode = "OH"))
+
+        // User switched preferred state to CA, but has not synced CA yet
+        val beforeSyncState = InsightsCalculationEngine.computeUiState(
+            cars = listOf(model3),
+            allLogs = logs,
+            granularity = InsightsTimeGranularity.WEEKLY,
+            selectedCarId = "car_1",
+            gasPrice = 3.65f,
+            baselineMpg = 25.0f,
+            nowMs = tsAtHour("2026-11-18", 23),
+            gasPriceSnapshots = ohOnlySnapshots,
+            useCustomGasPrice = false,
+            gasPriceStateCode = "CA"
+        )
+        assertEquals(3.10, beforeSyncState.effectiveGasPrice, 0.001)
+        assertEquals("OH · Week", beforeSyncState.gasPriceAreaLabel)
+
+        // Once CA syncs on Nov 18, this week spans OH (Nov 17) and CA (Nov 18) -> Multi-state · Week
+        val multiStateSnapshots = ohOnlySnapshots + snapshot("2026-11-18", 4.50, stateCode = "CA")
+        val afterSyncState = InsightsCalculationEngine.computeUiState(
+            cars = listOf(model3),
+            allLogs = logs,
+            granularity = InsightsTimeGranularity.WEEKLY,
+            selectedCarId = "car_1",
+            gasPrice = 3.65f,
+            baselineMpg = 25.0f,
+            nowMs = tsAtHour("2026-11-18", 23),
+            gasPriceSnapshots = multiStateSnapshots,
+            useCustomGasPrice = false,
+            gasPriceStateCode = "CA"
+        )
+        assertEquals(3.80, afterSyncState.effectiveGasPrice, 0.001)
+        assertEquals("Multi-state · Week", afterSyncState.gasPriceAreaLabel)
     }
 }

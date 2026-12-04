@@ -57,8 +57,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.car_logger.data.insights.formatBaselineMpgLabel
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.data.vehicle.ComparisonVehicleSelection
+import com.example.car_logger.data.vehicle.ComparisonVehicleSource
 import com.example.car_logger.data.vehicle.EpaCatalogVehicle
-import com.example.car_logger.services.FuelEconomyMenuOption
 import com.example.car_logger.services.FuelEconomyVehicleDetail
 import com.example.car_logger.ui.theme.expressiveBounceClick
 import java.util.Locale
@@ -69,33 +70,20 @@ private enum class ComparisonPickerMode(val title: String) {
     CUSTOM("Custom MPG")
 }
 
-private const val SOURCE_EPA_CATALOG = "EPA_CATALOG"
-private const val SOURCE_FUELECONOMY_LIVE = "FUELECONOMY_LIVE"
-private const val SOURCE_CUSTOM = "CUSTOM"
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ComparisonVehiclePickerSheet(
     car: Car,
     fallbackBaselineMpg: Float,
     pickerState: ComparisonVehiclePickerUiState,
-    onSearchQueryChange: (String) -> Unit,
-    onOpenLiveLookup: () -> Unit,
-    onSelectLiveYear: (Int) -> Unit,
-    onSelectLiveMake: (String) -> Unit,
-    onSelectLiveModel: (String) -> Unit,
-    onSelectLiveOption: (FuelEconomyMenuOption) -> Unit,
-    onRetryLiveLookup: () -> Unit,
-    onDismiss: () -> Unit,
-    onSaveSelection: (name: String, mpg: Float, year: Int?, source: String) -> Unit,
-    onResetToFallback: () -> Unit,
+    callbacks: ComparisonPickerCallbacks,
     modifier: Modifier = Modifier
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var selectedMode by remember(car.id) {
         mutableStateOf(
-            if (car.comparisonVehicleSource == SOURCE_CUSTOM) {
+            if (ComparisonVehicleSource.fromStorageValue(car.comparisonVehicleSource) == ComparisonVehicleSource.CUSTOM) {
                 ComparisonPickerMode.CUSTOM
             } else {
                 ComparisonPickerMode.EPA_CATALOG
@@ -106,7 +94,7 @@ fun ComparisonVehiclePickerSheet(
     val hasAssignedVehicle = car.effectiveComparisonVehicleDisplay != null || car.comparisonVehicleMpg != null
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = callbacks.onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -142,7 +130,7 @@ fun ComparisonVehiclePickerSheet(
                         onClick = {
                             selectedMode = mode
                             if (mode == ComparisonPickerMode.LIVE_LOOKUP) {
-                                onOpenLiveLookup()
+                                callbacks.onOpenLiveLookup()
                             }
                         },
                         text = {
@@ -167,47 +155,157 @@ fun ComparisonVehiclePickerSheet(
                 ComparisonPickerMode.EPA_CATALOG -> EpaCatalogModeContent(
                     searchQuery = pickerState.searchQuery,
                     results = pickerState.searchResults,
-                    onSearchQueryChange = onSearchQueryChange,
+                    onSearchQueryChange = callbacks.onSearchQueryChange,
                     onSelectVehicle = { vehicle ->
-                        onSaveSelection(
-                            vehicle.displayName,
-                            vehicle.combinedMpg,
-                            vehicle.year,
-                            SOURCE_EPA_CATALOG
+                        callbacks.onSaveSelection(
+                            ComparisonVehicleSelection(
+                                name = vehicle.displayName,
+                                mpg = vehicle.combinedMpg,
+                                year = vehicle.year,
+                                source = ComparisonVehicleSource.EPA_CATALOG
+                            )
                         )
                     },
                     onSwitchToLiveLookup = {
                         selectedMode = ComparisonPickerMode.LIVE_LOOKUP
-                        onOpenLiveLookup()
+                        callbacks.onOpenLiveLookup()
                     },
                     onSwitchToCustom = { selectedMode = ComparisonPickerMode.CUSTOM }
                 )
 
                 ComparisonPickerMode.LIVE_LOOKUP -> LiveLookupModeContent(
                     pickerState = pickerState,
-                    onSelectYear = onSelectLiveYear,
-                    onSelectMake = onSelectLiveMake,
-                    onSelectModel = onSelectLiveModel,
-                    onSelectOption = onSelectLiveOption,
-                    onRetry = onRetryLiveLookup,
-                    onSwitchToCustom = { selectedMode = ComparisonPickerMode.CUSTOM },
-                    onSaveLiveVehicle = { detail ->
-                        onSaveSelection(
-                            detail.comparisonDisplayName(),
-                            detail.combinedMpg,
-                            detail.year.takeIf { it > 0 },
-                            SOURCE_FUELECONOMY_LIVE
-                        )
-                    }
+                    callbacks = callbacks,
+                    onSwitchToCustom = { selectedMode = ComparisonPickerMode.CUSTOM }
                 )
 
                 ComparisonPickerMode.CUSTOM -> CustomMpgModeContent(
                     car = car,
                     fallbackBaselineMpg = fallbackBaselineMpg,
-                    onSaveCustom = { name, mpg, year ->
-                        onSaveSelection(name, mpg, year, SOURCE_CUSTOM)
-                    }
+                    onSaveCustom = { selection -> callbacks.onSaveSelection(selection) }
                 )
+            }
+
+            FallbackBaselineMpgSection(
+                fallbackBaselineMpg = fallbackBaselineMpg,
+                hasAssignedVehicle = hasAssignedVehicle,
+                onResetToFallback = callbacks.onResetToFallback,
+                onUpdateFallbackBaselineMpg = callbacks.onUpdateFallbackBaselineMpg
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = callbacks.onDismiss,
+                    modifier = Modifier.expressiveBounceClick()
+                ) {
+                    Text("Cancel")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FallbackBaselineMpgSection(
+    fallbackBaselineMpg: Float,
+    hasAssignedVehicle: Boolean,
+    onResetToFallback: () -> Unit,
+    onUpdateFallbackBaselineMpg: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var isEditingFallback by remember { mutableStateOf(false) }
+    var fallbackMpgText by remember(fallbackBaselineMpg) {
+        mutableStateOf(formatEditableMpg(fallbackBaselineMpg))
+    }
+    var fallbackMpgError by remember { mutableStateOf<String?>(null) }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Garage fallback MPG",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Default ${formatBaselineMpgLabel(fallbackBaselineMpg)} for unassigned vehicles",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(
+                    onClick = {
+                        fallbackMpgText = formatEditableMpg(fallbackBaselineMpg)
+                        fallbackMpgError = null
+                        isEditingFallback = !isEditingFallback
+                    }
+                ) {
+                    Text(if (isEditingFallback) "Close" else "Edit")
+                }
+            }
+
+            if (isEditingFallback) {
+                OutlinedTextField(
+                    value = fallbackMpgText,
+                    onValueChange = {
+                        fallbackMpgText = it
+                        fallbackMpgError = null
+                    },
+                    label = { Text("Garage fallback MPG") },
+                    isError = fallbackMpgError != null,
+                    supportingText = fallbackMpgError?.let { { Text(it) } },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = {
+                            isEditingFallback = false
+                            fallbackMpgError = null
+                        }
+                    ) {
+                        Text("Cancel")
+                    }
+                    Button(
+                        onClick = {
+                            val parsed = fallbackMpgText.trim().toFloatOrNull()
+                            if (parsed == null || !parsed.isFinite() || parsed <= 0f) {
+                                fallbackMpgError = "Enter MPG above 0"
+                            } else {
+                                onUpdateFallbackBaselineMpg(parsed)
+                                isEditingFallback = false
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Save fallback")
+                    }
+                }
             }
 
             if (hasAssignedVehicle) {
@@ -221,22 +319,16 @@ fun ComparisonVehiclePickerSheet(
                     Text("Reset to fallback MPG (${formatBaselineMpgLabel(fallbackBaselineMpg)})")
                 }
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.expressiveBounceClick()
-                ) {
-                    Text("Cancel")
-                }
-            }
         }
     }
 }
+
+private fun formatEditableMpg(mpg: Float): String =
+    if (mpg == mpg.toInt().toFloat()) {
+        mpg.toInt().toString()
+    } else {
+        String.format(Locale.US, "%.1f", mpg)
+    }
 
 @Composable
 private fun CurrentBaselineBanner(
@@ -413,13 +505,8 @@ private fun EpaCatalogVehicleRow(
 @Composable
 private fun LiveLookupModeContent(
     pickerState: ComparisonVehiclePickerUiState,
-    onSelectYear: (Int) -> Unit,
-    onSelectMake: (String) -> Unit,
-    onSelectModel: (String) -> Unit,
-    onSelectOption: (FuelEconomyMenuOption) -> Unit,
-    onRetry: () -> Unit,
+    callbacks: ComparisonPickerCallbacks,
     onSwitchToCustom: () -> Unit,
-    onSaveLiveVehicle: (FuelEconomyVehicleDetail) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -443,7 +530,7 @@ private fun LiveLookupModeContent(
             options = pickerState.availableYears,
             optionLabel = { it.toString() },
             enabled = pickerState.availableYears.isNotEmpty() && !pickerState.isLoadingYears,
-            onSelect = onSelectYear
+            onSelect = callbacks.onSelectLiveYear
         )
 
         CascadingDropdownSelector(
@@ -457,7 +544,7 @@ private fun LiveLookupModeContent(
             options = pickerState.availableMakes,
             optionLabel = { it },
             enabled = pickerState.selectedYear != null && pickerState.availableMakes.isNotEmpty() && !pickerState.isLoadingMakes,
-            onSelect = onSelectMake
+            onSelect = callbacks.onSelectLiveMake
         )
 
         CascadingDropdownSelector(
@@ -471,7 +558,7 @@ private fun LiveLookupModeContent(
             options = pickerState.availableModels,
             optionLabel = { it },
             enabled = pickerState.selectedMake != null && pickerState.availableModels.isNotEmpty() && !pickerState.isLoadingModels,
-            onSelect = onSelectModel
+            onSelect = callbacks.onSelectLiveModel
         )
 
         CascadingDropdownSelector(
@@ -485,7 +572,7 @@ private fun LiveLookupModeContent(
             options = pickerState.availableOptions,
             optionLabel = { it.text },
             enabled = pickerState.selectedModel != null && pickerState.availableOptions.isNotEmpty() && !pickerState.isLoadingOptions,
-            onSelect = onSelectOption
+            onSelect = callbacks.onSelectLiveOption
         )
 
         pickerState.liveErrorMessage?.let { errorMsg ->
@@ -515,7 +602,7 @@ private fun LiveLookupModeContent(
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onRetry) {
+                        OutlinedButton(onClick = callbacks.onRetryLiveLookup) {
                             Text("Retry")
                         }
                         TextButton(onClick = onSwitchToCustom) {
@@ -527,57 +614,78 @@ private fun LiveLookupModeContent(
         }
 
         pickerState.resolvedVehicle?.let { detail ->
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth()
+            LiveResolvedVehicleCard(
+                detail = detail,
+                onSaveLiveVehicle = {
+                    callbacks.onSaveSelection(
+                        ComparisonVehicleSelection(
+                            name = detail.comparisonDisplayName(),
+                            mpg = detail.combinedMpg,
+                            year = detail.year.takeIf { it > 0 },
+                            source = ComparisonVehicleSource.FUELECONOMY_LIVE
+                        )
+                    )
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiveResolvedVehicleCard(
+    detail: FuelEconomyVehicleDetail,
+    onSaveLiveVehicle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = detail.displayName,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            val subtitle = listOfNotNull(detail.drive, detail.transmission)
-                                .joinToString(" • ")
-                            if (subtitle.isNotEmpty()) {
-                                Text(
-                                    text = subtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        MpgBadge(combinedMpg = detail.combinedMpg)
-                    }
-
-                    Button(
-                        onClick = { onSaveLiveVehicle(detail) },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .expressiveBounceClick()
-                    ) {
-                        Text("Use ${detail.displayName}")
+                    Text(
+                        text = detail.displayName,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    val subtitle = listOfNotNull(detail.drive, detail.transmission)
+                        .joinToString(" • ")
+                    if (subtitle.isNotEmpty()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
+                MpgBadge(combinedMpg = detail.combinedMpg)
+            }
+
+            Button(
+                onClick = onSaveLiveVehicle,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .expressiveBounceClick()
+            ) {
+                Text("Use ${detail.displayName}")
             }
         }
     }
@@ -645,7 +753,7 @@ private fun <T> CascadingDropdownSelector(
 private fun CustomMpgModeContent(
     car: Car,
     fallbackBaselineMpg: Float,
-    onSaveCustom: (name: String, mpg: Float, year: Int?) -> Unit,
+    onSaveCustom: (ComparisonVehicleSelection) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var nameText by remember(car.id) {
@@ -655,15 +763,7 @@ private fun CustomMpgModeContent(
         mutableStateOf(car.comparisonVehicleYear?.toString().orEmpty())
     }
     var mpgText by remember(car.id) {
-        mutableStateOf(
-            car.comparisonVehicleMpg?.let { mpg ->
-                if (mpg == mpg.toInt().toFloat()) {
-                    mpg.toInt().toString()
-                } else {
-                    String.format(Locale.US, "%.1f", mpg)
-                }
-            }.orEmpty()
-        )
+        mutableStateOf(car.comparisonVehicleMpg?.let(::formatEditableMpg).orEmpty())
     }
 
     var nameError by remember { mutableStateOf<String?>(null) }
@@ -764,7 +864,14 @@ private fun CustomMpgModeContent(
                     valid = false
                 }
                 if (valid && parsedMpg != null) {
-                    onSaveCustom(trimmedName, parsedMpg, parsedYear)
+                    onSaveCustom(
+                        ComparisonVehicleSelection(
+                            name = trimmedName,
+                            mpg = parsedMpg,
+                            year = parsedYear,
+                            source = ComparisonVehicleSource.CUSTOM
+                        )
+                    )
                 }
             },
             shape = RoundedCornerShape(16.dp),

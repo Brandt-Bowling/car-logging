@@ -96,8 +96,9 @@ internal object GasPriceResolver {
         useCustomGasPrice: Boolean,
         gasPriceStateCode: String?,
         today: LocalDate,
+        granularity: InsightsTimeGranularity = InsightsTimeGranularity.WEEKLY,
         effectivePriceOverride: Double? = null,
-        isMultiDayAveraged: Boolean = false
+        matchedStateCodes: Set<String> = emptySet()
     ): GasPricePeriodMetadata {
         val valid = validSnapshots(snapshots)
         val defaultResolved = resolvePriceForDate(
@@ -111,7 +112,8 @@ internal object GasPriceResolver {
             validSnapshots = valid,
             useCustomGasPrice = useCustomGasPrice,
             gasPriceStateCode = gasPriceStateCode,
-            isMultiDayAveraged = isMultiDayAveraged
+            granularity = granularity,
+            matchedStateCodes = matchedStateCodes
         )
         val stale = resolveStaleStatus(valid, today, useCustomGasPrice)
         return GasPricePeriodMetadata(
@@ -127,17 +129,34 @@ internal object GasPriceResolver {
         validSnapshots: List<GasPriceSnapshotEntity>,
         useCustomGasPrice: Boolean,
         gasPriceStateCode: String?,
-        isMultiDayAveraged: Boolean
+        granularity: InsightsTimeGranularity = InsightsTimeGranularity.WEEKLY,
+        matchedStateCodes: Set<String> = emptySet()
     ): String {
         if (useCustomGasPrice) return "Custom fixed"
-        val latest = latestSnapshot(validSnapshots) ?: return "Default rate"
-        val areaCode = gasPriceStateCode
-            ?.trim()
-            ?.uppercase(Locale.US)
-            ?.takeIf { it.isNotEmpty() }
-            ?: latest.stateCode.trim().uppercase(Locale.US).ifBlank { "Auto" }
-        val suffix = if (isMultiDayAveraged) "Avg" else "Daily"
-        return "$areaCode · $suffix"
+        val period = periodLabel(granularity)
+        val distinctMatchedStates = matchedStateCodes
+            .map { it.trim().uppercase(Locale.US) }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        if (distinctMatchedStates.size > 1) {
+            return "Multi-state · $period"
+        }
+        val latest = latestSnapshot(validSnapshots)
+        val areaCode = if (latest != null) {
+            distinctMatchedStates.singleOrNull()
+                ?: latest.stateCode.trim().uppercase(Locale.US)
+                    .ifBlank { gasPriceStateCode?.trim()?.uppercase(Locale.US).orEmpty() }
+                    .ifBlank { "Default" }
+        } else {
+            gasPriceStateCode?.trim()?.uppercase(Locale.US)?.takeIf { it.isNotEmpty() } ?: "Default"
+        }
+        return "$areaCode · $period"
+    }
+
+    fun periodLabel(granularity: InsightsTimeGranularity): String = when (granularity) {
+        InsightsTimeGranularity.WEEKLY -> "Week"
+        InsightsTimeGranularity.MONTHLY -> "Month"
+        InsightsTimeGranularity.YTD -> "YTD"
     }
 
     fun recentChronologicalSnapshots(

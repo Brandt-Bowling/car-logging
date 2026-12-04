@@ -30,11 +30,35 @@ class GasComparisonDisplayFormatterTest {
             GasComparisonDisplayFormatter.formatGasPriceChipValue(4.25f)
         )
         assertEquals(
-            "OH · Avg · as of Nov 20",
+            "OH · Week · as of Nov 20",
             GasComparisonDisplayFormatter.formatLocalGasPriceChipSubtitle(
-                areaLabel = "OH · Avg",
+                areaLabel = "OH · Week",
                 isStale = true,
                 asOfDateIso = "2026-11-20"
+            )
+        )
+        assertEquals(
+            "OH · Month",
+            GasComparisonDisplayFormatter.formatLocalGasPriceChipSubtitle(
+                areaLabel = "OH · Month",
+                isStale = false,
+                asOfDateIso = "2026-11-20"
+            )
+        )
+        assertEquals(
+            "OH · YTD · as of Nov 20",
+            GasComparisonDisplayFormatter.formatLocalGasPriceChipSubtitle(
+                areaLabel = "OH · YTD",
+                isStale = true,
+                asOfDateIso = "2026-11-20"
+            )
+        )
+        assertEquals(
+            "Default · Week",
+            GasComparisonDisplayFormatter.formatLocalGasPriceChipSubtitle(
+                areaLabel = "Default · Week",
+                isStale = false,
+                asOfDateIso = null
             )
         )
         assertEquals(

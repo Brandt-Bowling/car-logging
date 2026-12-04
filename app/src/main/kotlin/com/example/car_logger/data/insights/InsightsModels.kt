@@ -172,7 +172,7 @@ data class InsightsUiState(
     val effectiveGasPrice: Double = gasPrice.toDouble(),
     val useCustomGasPrice: Boolean = false,
     val gasPriceStateCode: String? = null,
-    val gasPriceAreaLabel: String = "Default rate",
+    val gasPriceAreaLabel: String = "Default · Week",
     val gasPriceIsStale: Boolean = false,
     val gasPriceAsOfDateIso: String? = null,
     val recentGasPriceSnapshots: List<GasPriceSnapshotEntity> = emptyList(),
