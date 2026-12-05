@@ -12,6 +12,7 @@ import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.UriContentReader
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.ChargingSessionDao
+import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.dao.GloveboxDao
 import com.example.car_logger.data.local.dao.MaintenanceRecordDao
 import com.example.car_logger.data.local.dao.OdometerLogDao
@@ -19,18 +20,24 @@ import com.example.car_logger.data.local.dao.TireDao
 import com.example.car_logger.data.local.dao.UtilityBillDao
 import com.example.car_logger.data.local.entity.CarEntity
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
+import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.GloveboxEntity
 import com.example.car_logger.data.local.entity.MaintenanceRecordEntity
 import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.local.entity.TireEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.data.vehicle.ComparisonVehicleCatalog
 import com.example.car_logger.data.vehicle.VehicleImageRepository
 import com.example.car_logger.services.AutoDevService
 import com.example.car_logger.services.DriveReceiptSyncUseCase
+import com.example.car_logger.services.FuelEconomyApiClient
+import com.example.car_logger.services.GasPriceSyncService
 import com.example.car_logger.services.GeminiAiService
 import com.example.car_logger.services.GoogleDriveService
 import com.example.car_logger.services.OdometerSyncService
+import com.example.car_logger.services.SyncSchedulerController
+import com.example.car_logger.telemetry.TelemetryTestFixtures
 import com.example.car_logger.ui.components.GarageNavigationTab
 import com.example.car_logger.ui.components.VehicleSubView
 import com.example.car_logger.ui.screens.addcar.AddCarViewModel
@@ -48,11 +55,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -65,6 +74,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ViewModelUdfStateTest {
@@ -161,22 +172,14 @@ class ViewModelUdfStateTest {
         val uriContentReader = NoOpUriContentReader()
 
         val vm = registerInStore("home_udf", HomeViewModel::class.java) {
-            HomeViewModel(
+            createHomeViewModel(
+                prefs = prefs,
                 carDao = carDao,
                 recordDao = recordDao,
-                tireDao = NoOpTireDao(),
                 odometerLogDao = odometerLogDao,
-                utilityBillDao = NoOpUtilityBillDao(),
                 chargingSessionDao = chargingSessionDao,
-                preferencesManager = prefs,
-                odometerSyncService = OdometerSyncService(prefs, carDao, odometerLogDao, chargingSessionDao),
-                vehicleImageRepository = VehicleImageRepository(
-                    imagesDir = tempFolder.newFolder("home_images"),
-                    uriContentReader = uriContentReader,
-                    carDao = carDao
-                ),
-                geminiAiService = GeminiAiService(prefs),
-                uriContentReader = uriContentReader
+                uriContentReader = uriContentReader,
+                imagesFolderName = "home_images"
             )
         }
 
@@ -256,22 +259,14 @@ class ViewModelUdfStateTest {
         )
 
         val vm = registerInStore("home_delete_rec", HomeViewModel::class.java) {
-            HomeViewModel(
+            createHomeViewModel(
+                prefs = prefs,
                 carDao = carDao,
                 recordDao = recordDao,
-                tireDao = NoOpTireDao(),
                 odometerLogDao = odometerLogDao,
-                utilityBillDao = NoOpUtilityBillDao(),
                 chargingSessionDao = chargingSessionDao,
-                preferencesManager = prefs,
-                odometerSyncService = OdometerSyncService(prefs, carDao, odometerLogDao, chargingSessionDao),
-                vehicleImageRepository = VehicleImageRepository(
-                    imagesDir = tempFolder.newFolder("home_delete_images"),
-                    uriContentReader = uriContentReader,
-                    carDao = carDao
-                ),
-                geminiAiService = GeminiAiService(prefs),
-                uriContentReader = uriContentReader
+                uriContentReader = uriContentReader,
+                imagesFolderName = "home_delete_images"
             )
         }
 
@@ -287,6 +282,169 @@ class ViewModelUdfStateTest {
         assertEquals("Deleted maintenance record", toast)
         assertEquals(listOf("rec-1"), recordDao.deletedIds)
         assertTrue(recordDao.recordsFlow.value.isEmpty())
+    }
+
+    @Test
+    fun homeViewModelUpdatesAndClearsPerVehicleComparisonVehicle() = runTest {
+        val prefs = createPrefs("home_comp_vehicle")
+        val carDao = MutableCarDao()
+        carDao.carsFlow.value = listOf(
+            CarEntity(
+                id = "ev-1",
+                make = "Tesla",
+                model = "Model 3",
+                year = 2024,
+                isEv = true,
+                comparisonVehicleName = "null",
+                comparisonVehicleSource = "   "
+            )
+        )
+        val recordDao = MutableRecordDao()
+        val odometerLogDao = NoOpOdometerLogDao()
+        val chargingSessionDao = NoOpChargingSessionDao()
+        val uriContentReader = NoOpUriContentReader()
+
+        val vm = registerInStore("home_comp_vehicle", HomeViewModel::class.java) {
+            createHomeViewModel(
+                prefs = prefs,
+                carDao = carDao,
+                recordDao = recordDao,
+                odometerLogDao = odometerLogDao,
+                chargingSessionDao = chargingSessionDao,
+                uriContentReader = uriContentReader,
+                imagesFolderName = "home_comp_images"
+            )
+        }
+
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        backgroundScope.launch(dispatcher) { vm.cars.collect {} }
+
+        val initialCar = withTimeout(5_000) { vm.cars.first { it.isNotEmpty() } }.first()
+        assertNull(initialCar.comparisonVehicleName)
+        assertNull(initialCar.comparisonVehicleSource)
+        assertNull(initialCar.effectiveComparisonVehicleDisplay)
+        assertEquals(28.0f, initialCar.effectiveBaselineMpg(28.0f), 0.001f)
+
+        vm.updateVehicleComparisonVehicle(
+            carId = "ev-1",
+            name = "Toyota Camry",
+            mpg = 32.5f,
+            year = 2022,
+            source = "CUSTOM"
+        )
+        val assigned = withTimeout(5_000) {
+            vm.cars.first { list -> list.firstOrNull()?.comparisonVehicleName == "Toyota Camry" }
+        }.first()
+        assertEquals("2022 Toyota Camry", assigned.effectiveComparisonVehicleDisplay)
+        assertEquals(32.5f, assigned.effectiveBaselineMpg(28.0f), 0.001f)
+        assertEquals("CUSTOM", assigned.comparisonVehicleSource)
+
+        vm.updateVehicleComparisonVehicle(
+            carId = "ev-1",
+            name = "2022 Toyota Camry",
+            mpg = 32.5f,
+            year = 2022,
+            source = "EPA"
+        )
+        val alreadyPrefixed = withTimeout(5_000) {
+            vm.cars.first { list -> list.firstOrNull()?.comparisonVehicleSource == "EPA" }
+        }.first()
+        assertEquals("2022 Toyota Camry", alreadyPrefixed.effectiveComparisonVehicleDisplay)
+
+        vm.clearVehicleComparisonVehicle("ev-1")
+        val cleared = withTimeout(5_000) {
+            vm.cars.first { list -> list.firstOrNull()?.comparisonVehicleName == null && list.firstOrNull()?.comparisonVehicleMpg == null }
+        }.first()
+        assertNull(cleared.comparisonVehicleYear)
+        assertNull(cleared.comparisonVehicleSource)
+        assertNull(cleared.effectiveComparisonVehicleDisplay)
+        assertEquals(28.0f, cleared.effectiveBaselineMpg(28.0f), 0.001f)
+    }
+
+    @Test
+    fun homeViewModelDrivesComparisonCatalogSearchAndLiveLookupStates() = runTest {
+        val prefs = createPrefs("home_picker_state")
+        val carDao = MutableCarDao()
+        val recordDao = MutableRecordDao()
+        val odometerLogDao = NoOpOdometerLogDao()
+        val chargingSessionDao = NoOpChargingSessionDao()
+        val uriContentReader = NoOpUriContentReader()
+
+        var failYears = true
+        val catalogJson = """
+            [
+              {"year": 2024, "make": "Ford", "model": "Escape", "trim": "HEV FWD", "combinedMpg": 39.0},
+              {"year": 2024, "make": "Honda", "model": "Odyssey", "trim": "3.5L V6 FWD", "combinedMpg": 22.0}
+            ]
+        """.trimIndent()
+        val mockClient = TelemetryTestFixtures.createMockClient { url, _ ->
+            when {
+                url.endsWith("/vehicle/menu/year") && failYears -> 503 to """{}"""
+                url.endsWith("/vehicle/menu/year") ->
+                    200 to """{"menuItem":[{"text":"2026","value":"2026"}]}"""
+                url.contains("/vehicle/menu/make?year=2026") ->
+                    200 to """{"menuItem":{"text":"Honda","value":"Honda"}}"""
+                url.contains("/vehicle/menu/model?year=2026&make=Honda") ->
+                    200 to """{"menuItem":{"text":"Odyssey","value":"Odyssey"}}"""
+                url.contains("/vehicle/menu/options?year=2026&make=Honda&model=Odyssey") ->
+                    200 to """{"menuItem":{"text":"10-Speed Auto, 3.5L V6","value":"50123"}}"""
+                url.endsWith("/vehicle/50123") ->
+                    200 to """{"id":"50123","year":"2026","make":"Honda","model":"Odyssey","comb08":"22","drive":"Front-Wheel Drive"}"""
+                else -> 404 to """{}"""
+            }
+        }
+        val catalog = ComparisonVehicleCatalog(
+            bundledEntriesLoader = { java.io.ByteArrayInputStream(catalogJson.toByteArray()) },
+            fuelEconomyClient = FuelEconomyApiClient(httpClient = mockClient)
+        )
+
+        val vm = registerInStore("home_picker_state", HomeViewModel::class.java) {
+            createHomeViewModel(
+                prefs = prefs,
+                carDao = carDao,
+                recordDao = recordDao,
+                odometerLogDao = odometerLogDao,
+                chargingSessionDao = chargingSessionDao,
+                uriContentReader = uriContentReader,
+                imagesFolderName = "home_picker_images",
+                comparisonVehicleCatalog = catalog
+            )
+        }
+
+        suspend fun awaitState(
+            predicate: (com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerUiState) -> Boolean
+        ) = withContext(Dispatchers.Default.limitedParallelism(1)) {
+            withTimeout(5_000) { vm.comparisonPickerState.first(predicate) }
+        }
+
+        vm.openComparisonVehiclePicker()
+        val initialResults = awaitState { it.searchResults.size == 2 }.searchResults
+        assertEquals(2, initialResults.size)
+
+        vm.searchComparisonCatalog("Escape Hybrid")
+        val filtered = awaitState { it.searchQuery == "Escape Hybrid" && it.searchResults.size == 1 }.searchResults
+        assertEquals("HEV FWD", filtered.first().trim)
+
+        vm.openLiveComparisonLookup()
+        val errorState = awaitState { !it.isLoadingYears && it.liveErrorMessage != null }
+        assertNotNull(errorState.liveErrorMessage)
+
+        failYears = false
+        vm.retryLiveComparisonLookup()
+        val yearsState = awaitState { it.availableYears == listOf(2026) }
+        assertNull(yearsState.liveErrorMessage)
+
+        vm.selectLiveComparisonYear(2026)
+        awaitState { it.availableMakes == listOf("Honda") }
+
+        vm.selectLiveComparisonMake("Honda")
+        awaitState { it.availableModels == listOf("Odyssey") }
+
+        // Single-option model automatically resolves vehicle detail
+        vm.selectLiveComparisonModel("Odyssey")
+        val resolved = awaitState { it.resolvedVehicle != null }.resolvedVehicle!!
+        assertEquals(22.0f, resolved.combinedMpg, 0.001f)
+        assertEquals("Honda Odyssey FWD", resolved.comparisonDisplayName())
     }
 
     @Test
@@ -331,6 +489,7 @@ class ViewModelUdfStateTest {
                 odometerLogDao = odometerLogDao,
                 utilityBillDao = NoOpUtilityBillDao(),
                 chargingSessionDao = chargingSessionDao,
+                gasPriceSnapshotDao = GasPriceSyncServiceTest.FakeGasPriceSnapshotDao(),
                 preferencesManager = prefs,
                 googleDriveService = googleDriveService,
                 odometerSyncService = OdometerSyncService(prefs, carDao, odometerLogDao, chargingSessionDao),
@@ -371,10 +530,237 @@ class ViewModelUdfStateTest {
         assertEquals(listOf("r1"), vm.filteredRecords.first { it.size == 1 && it.first().id == "r1" }.map { it.id })
     }
 
+    @Test
+    fun homeViewModelDrivesLocalGasPriceStateAutoVsCustomToggleAndManualSync() = kotlinx.coroutines.runBlocking {
+        val prefs = createPrefs("home_gas_price")
+        prefs.setOilPriceApiKey("oil-secret-key")
+        val carDao = MutableCarDao()
+        val snapshotDao = GasPriceSyncServiceTest.FakeGasPriceSnapshotDao()
+        val scheduler = RecordingGasScheduler()
+        val mockClient = TelemetryTestFixtures.createMockClient { url, _ ->
+            if (url.contains("GASOLINE_RETAIL_STATE_OH_USD")) {
+                200 to """{"status":"success","data":{"code":"GASOLINE_RETAIL_STATE_OH_USD","price":3.18}}"""
+            } else {
+                404 to "{}"
+            }
+        }
+        val fixedClockMs = LocalDate.now().atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val gasSyncService = GasPriceSyncService(
+            preferencesManager = prefs,
+            gasPriceSnapshotDao = snapshotDao,
+            httpClient = mockClient,
+            clock = { fixedClockMs }
+        )
+        val vm = registerInStore("home_gas_price", HomeViewModel::class.java) {
+            createHomeViewModel(
+                prefs = prefs,
+                carDao = carDao,
+                recordDao = MutableRecordDao(),
+                odometerLogDao = NoOpOdometerLogDao(),
+                chargingSessionDao = NoOpChargingSessionDao(),
+                uriContentReader = NoOpUriContentReader(),
+                imagesFolderName = "home_gas_images",
+                gasPriceSnapshotDao = snapshotDao,
+                gasPriceSyncService = gasSyncService,
+                syncSchedulerController = scheduler
+            )
+        }
+
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { vm.insightsUiState.collect {} }
+        try {
+            withTimeout(5_000) { vm.insightsUiState.first { it.oilPriceApiKeyConfigured } }
+
+            // 1. State change persists code and schedules daily sync
+            vm.setGasPriceStateCode("oh")
+            val afterState = withTimeout(5_000) {
+                val state = vm.insightsUiState.first { it.gasPriceStateCode == "OH" }
+                while (scheduler.scheduleGasSyncCalls == 0) kotlinx.coroutines.delay(10)
+                state
+            }
+            assertEquals("OH", afterState.gasPriceStateCode)
+            assertEquals(1, scheduler.scheduleGasSyncCalls)
+
+            // 2. Manual sync fetches snapshot and updates InsightsUiState
+            val toastDeferred = CompletableDeferred<String>()
+            val toastJob = launch(start = CoroutineStart.UNDISPATCHED) {
+                toastDeferred.complete(vm.toastMessage.first())
+            }
+            vm.syncLocalGasPriceNow()
+            val toast = withTimeout(5_000) { toastDeferred.await() }
+            toastJob.cancel()
+            assertTrue(toast.contains("OH"))
+            val afterSync = withTimeout(5_000) {
+                vm.insightsUiState.first { it.recentGasPriceSnapshots.size == 1 && !it.isSyncingGasPrice }
+            }
+            assertEquals(3.18, afterSync.effectiveGasPrice, 0.001)
+            assertEquals("OH · Week", afterSync.gasPriceAreaLabel)
+            assertFalse(afterSync.gasPriceIsStale)
+            assertNotNull(afterSync.lastGasPriceSyncTimeMs)
+
+            // 3. Custom Fixed toggle overrides snapshot, and toggling back restores Auto
+            vm.updateComparisonGasPrice(4.45f)
+            vm.setUseCustomGasPrice(true)
+            val customState = withTimeout(5_000) {
+                vm.insightsUiState.first { it.useCustomGasPrice && kotlin.math.abs(it.effectiveGasPrice - 4.45) < 0.01 }
+            }
+            assertEquals("Custom fixed", customState.gasPriceAreaLabel)
+
+            vm.setUseCustomGasPrice(false)
+            val autoRestored = withTimeout(5_000) {
+                vm.insightsUiState.first { !it.useCustomGasPrice && kotlin.math.abs(it.effectiveGasPrice - 3.18) < 0.01 }
+            }
+            assertEquals("OH · Week", autoRestored.gasPriceAreaLabel)
+
+            // 4. Updating garage-wide fallback baseline MPG persists and updates Insights state
+            vm.updateComparisonBaselineMpg(35.0f)
+            val updatedMpg = withTimeout(5_000) {
+                vm.insightsUiState.first { kotlin.math.abs(it.baselineMpg - 35.0f) < 0.001f }
+            }
+            assertEquals(35.0f, updatedMpg.baselineMpg, 0.001f)
+            assertEquals(35.0f, prefs.getBaselineMpg(), 0.001f)
+        } finally {
+            collector.cancel()
+        }
+    }
+
+    @Test
+    fun vehicleDetailsViewModelCombinesGasSnapshotsAndCustomToggleIntoBentoState() = kotlinx.coroutines.runBlocking {
+        val prefs = createPrefs("details_gas_parity")
+        val carDao = MutableCarDao()
+        carDao.carsFlow.value = listOf(
+            CarEntity(id = "car-1", make = "Tesla", model = "Model 3", year = 2024, isEv = true)
+        )
+        val snapshotDao = GasPriceSyncServiceTest.FakeGasPriceSnapshotDao()
+        val today = LocalDate.now()
+        snapshotDao.upsertSnapshot(
+            GasPriceSnapshotEntity(
+                dateIso = today.toString(),
+                epochDay = today.toEpochDay(),
+                stateCode = "OH",
+                pricePerGallon = 3.22,
+                fetchedAtMs = 1_000L
+            )
+        )
+        prefs.setGasPriceStateCode("OH")
+
+        val googleDriveService = GoogleDriveService(initialUser = null)
+        val geminiAiService = GeminiAiService(prefs)
+        val odometerLogDao = NoOpOdometerLogDao()
+        val chargingSessionDao = NoOpChargingSessionDao()
+        val recordDao = MutableRecordDao()
+
+        val vm = registerInStore("details_gas_parity", VehicleDetailsViewModel::class.java) {
+            VehicleDetailsViewModel(
+                carId = "car-1",
+                initialCar = Car(id = "car-1", make = "Tesla", model = "Model 3", year = 2024, isEv = true),
+                carDao = carDao,
+                recordDao = recordDao,
+                tireDao = NoOpTireDao(),
+                gloveboxDao = NoOpGloveboxDao(),
+                odometerLogDao = odometerLogDao,
+                utilityBillDao = NoOpUtilityBillDao(),
+                chargingSessionDao = chargingSessionDao,
+                gasPriceSnapshotDao = snapshotDao,
+                preferencesManager = prefs,
+                googleDriveService = googleDriveService,
+                odometerSyncService = OdometerSyncService(prefs, carDao, odometerLogDao, chargingSessionDao),
+                vehicleImageRepository = VehicleImageRepository(
+                    imagesDir = tempFolder.newFolder("details_gas_images"),
+                    uriContentReader = NoOpUriContentReader(),
+                    carDao = carDao
+                ),
+                geminiAiService = geminiAiService,
+                driveReceiptSyncUseCase = DriveReceiptSyncUseCase(
+                    googleDriveService = googleDriveService,
+                    preferencesManager = prefs,
+                    geminiAiService = geminiAiService,
+                    recordDao = recordDao,
+                    carDao = carDao,
+                    odometerLogDao = odometerLogDao
+                )
+            )
+        }
+
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { vm.vehicleBentoState.collect {} }
+        try {
+            val bentoAuto = withTimeout(5_000) {
+                vm.vehicleBentoState.first { kotlin.math.abs(it.weekly.effectiveGasPrice - 3.22) < 0.01 }
+            }
+            assertEquals("OH · Week", bentoAuto.weekly.gasPriceSourceLabel)
+
+            prefs.setGasPrice(4.10f)
+            prefs.setUseCustomGasPrice(true)
+            val bentoCustom = withTimeout(5_000) {
+                vm.vehicleBentoState.first { kotlin.math.abs(it.weekly.effectiveGasPrice - 4.10) < 0.01 }
+            }
+            assertEquals("Custom fixed", bentoCustom.weekly.gasPriceSourceLabel)
+        } finally {
+            collector.cancel()
+        }
+    }
+
+    private fun createHomeViewModel(
+        prefs: PreferencesManager,
+        carDao: CarDao,
+        recordDao: MaintenanceRecordDao,
+        odometerLogDao: OdometerLogDao,
+        chargingSessionDao: ChargingSessionDao,
+        uriContentReader: UriContentReader,
+        imagesFolderName: String,
+        comparisonVehicleCatalog: ComparisonVehicleCatalog = createTestComparisonCatalog(),
+        gasPriceSnapshotDao: GasPriceSnapshotDao = GasPriceSyncServiceTest.FakeGasPriceSnapshotDao(),
+        gasPriceSyncService: GasPriceSyncService = GasPriceSyncService(
+            preferencesManager = prefs,
+            gasPriceSnapshotDao = gasPriceSnapshotDao,
+            httpClient = TelemetryTestFixtures.createMockClient { _, _ -> 500 to "{}" }
+        ),
+        syncSchedulerController: SyncSchedulerController = RecordingGasScheduler()
+    ): HomeViewModel = HomeViewModel(
+        carDao = carDao,
+        recordDao = recordDao,
+        tireDao = NoOpTireDao(),
+        odometerLogDao = odometerLogDao,
+        utilityBillDao = NoOpUtilityBillDao(),
+        chargingSessionDao = chargingSessionDao,
+        gasPriceSnapshotDao = gasPriceSnapshotDao,
+        preferencesManager = prefs,
+        odometerSyncService = OdometerSyncService(prefs, carDao, odometerLogDao, chargingSessionDao),
+        vehicleImageRepository = VehicleImageRepository(
+            imagesDir = tempFolder.newFolder(imagesFolderName),
+            uriContentReader = uriContentReader,
+            carDao = carDao
+        ),
+        geminiAiService = GeminiAiService(prefs),
+        uriContentReader = uriContentReader,
+        comparisonVehicleCatalog = comparisonVehicleCatalog,
+        gasPriceSyncService = gasPriceSyncService,
+        syncSchedulerController = syncSchedulerController
+    )
+
+    private class RecordingGasScheduler : SyncSchedulerController {
+        var scheduleGasSyncCalls = 0
+        override fun scheduleDailyOdometerPoll() = Unit
+        override fun cancelDailyOdometerPoll() = Unit
+        override fun scheduleChargerSync(targetHour: Int, targetMinute: Int) = Unit
+        override fun cancelChargerSync() = Unit
+        override fun scheduleWorkChargingSync(startHour: Int, startMinute: Int, endHour: Int, endMinute: Int) = Unit
+        override fun cancelWorkChargingSync() = Unit
+        override fun scheduleDailyGasPriceSync() { scheduleGasSyncCalls += 1 }
+        override fun cancelDailyGasPriceSync() = Unit
+    }
+
     private fun createPrefs(name: String): PreferencesManager {
         val prefsFile = File(tempFolder.newFolder("prefs_$name"), "test.preferences_pb")
         val dataStore = PreferenceDataStoreFactory.create(scope = testScope) { prefsFile }
         return PreferencesManager(dataStore)
+    }
+
+    private fun createTestComparisonCatalog(): ComparisonVehicleCatalog {
+        val mockClient = TelemetryTestFixtures.createMockClient { _, _ -> 500 to "{}" }
+        return ComparisonVehicleCatalog(
+            bundledEntriesLoader = { java.io.ByteArrayInputStream("[]".toByteArray()) },
+            fuelEconomyClient = FuelEconomyApiClient(httpClient = mockClient)
+        )
     }
 
     private class MutableCarDao : CarDao {
@@ -382,7 +768,8 @@ class ViewModelUdfStateTest {
         override fun getAllCars(): Flow<List<CarEntity>> = carsFlow
         override suspend fun getAllCarsList(): List<CarEntity> = carsFlow.value
         override suspend fun getCarById(carId: String): CarEntity? = carsFlow.value.firstOrNull { it.id == carId }
-        override fun observeCarById(carId: String): Flow<CarEntity?> = flowOf(null)
+        override fun observeCarById(carId: String): Flow<CarEntity?> =
+            carsFlow.map { list -> list.firstOrNull { it.id == carId } }
         override suspend fun insertCar(car: CarEntity) = Unit
         override suspend fun insertCars(cars: List<CarEntity>) = Unit
         override suspend fun updateCar(car: CarEntity) = Unit
@@ -397,6 +784,26 @@ class ViewModelUdfStateTest {
         ) = Unit
         override suspend fun updateTelemetryStatus(carId: String, provider: String, status: String) = Unit
         override suspend fun updateDriveFolder(carId: String, folderId: String?, folderName: String?) = Unit
+        override suspend fun updateComparisonVehicle(
+            carId: String,
+            name: String?,
+            mpg: Float?,
+            year: Int?,
+            source: String?
+        ) {
+            carsFlow.value = carsFlow.value.map { car ->
+                if (car.id == carId) {
+                    car.copy(
+                        comparisonVehicleName = name,
+                        comparisonVehicleMpg = mpg,
+                        comparisonVehicleYear = year,
+                        comparisonVehicleSource = source
+                    )
+                } else {
+                    car
+                }
+            }
+        }
         override suspend fun deleteCar(car: CarEntity) = Unit
         override suspend fun deleteCarById(carId: String) = Unit
         override suspend fun deleteAllCars() { carsFlow.value = emptyList() }

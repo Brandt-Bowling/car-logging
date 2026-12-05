@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.car_logger.data.insights.GasPriceResolver
 import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleBentoPeriodMetrics
 import com.example.car_logger.ui.theme.AmberUrgent
@@ -135,13 +136,29 @@ internal fun SavedVsGasDrawerContent(
     val netVal = metrics.netFuelSavings ?: (metrics.gasEquivalentCost - metrics.totalElectricityCost)
     val isPositive = netVal >= 0.0
 
+    val sourceParts = buildList {
+        if (metrics.gasPriceSourceLabel.isNotBlank() && !metrics.gasPriceSourceLabel.startsWith("Default")) {
+            add(metrics.gasPriceSourceLabel)
+        }
+        if (metrics.gasPriceIsStale && !metrics.gasPriceAsOfDateIso.isNullOrBlank()) {
+            add(GasPriceResolver.formatAsOfDate(metrics.gasPriceAsOfDateIso))
+        }
+    }
+    val sourceSuffix = if (sourceParts.isNotEmpty()) " (${sourceParts.joinToString(" · ")})" else ""
+    val priceStr = "$${String.format(Locale.US, "%.2f", metrics.effectiveGasPrice)}/gal"
+    val subtitle = if (!metrics.comparisonVehicleLabel.isNullOrBlank()) {
+        "vs. ${metrics.comparisonVehicleLabel} ($mpgStr) @ $priceStr$sourceSuffix"
+    } else {
+        "vs. $mpgStr fallback @ $priceStr$sourceSuffix"
+    }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         BentoDrawerHeaderRow(
             title = "Gas Comparison (${metrics.windowText})",
-            subtitle = "vs. $mpgStr baseline @ $${String.format(Locale.US, "%.2f", metrics.gasPrice)}/gal"
+            subtitle = subtitle
         ) {
             InDrawerPeriodConnectedToggle(
                 granularity = granularity,

@@ -1,11 +1,18 @@
 package com.example.car_logger.ui.screens.home.tabs.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
@@ -22,10 +29,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.car_logger.data.gas.UsStateCatalog
 import com.example.car_logger.ui.screens.home.tabs.DeveloperDashboardUrls
+import java.util.Locale
 
 @Composable
 internal fun GarageNameDialog(
@@ -279,4 +291,137 @@ private fun TeslaOptionalScopesBlock(
             Text(if (isConnected) "Reconnect Tesla" else "Sign in with Tesla")
         }
     }
+}
+
+@Composable
+internal fun GasPriceStatePickerDialog(
+    selectedCode: String?,
+    onDismiss: () -> Unit,
+    onSelectState: (String) -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    val filteredStates = remember(query) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            UsStateCatalog.states
+        } else {
+            UsStateCatalog.states.filter {
+                it.name.contains(trimmed, ignoreCase = true) ||
+                    it.code.contains(trimmed, ignoreCase = true)
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Select U.S. state") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text("Search state") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                ) {
+                    items(filteredStates, key = { it.code }) { state ->
+                        val isSelected = state.code.equals(selectedCode, ignoreCase = true)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelectState(state.code) }
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "${state.name} (${state.code})",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = "Selected",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+internal fun FallbackBaselineMpgDialog(
+    initialMpg: Float,
+    onDismiss: () -> Unit,
+    onSave: (Float) -> Unit
+) {
+    var mpgText by remember(initialMpg) {
+        mutableStateOf(
+            if (initialMpg == initialMpg.toInt().toFloat()) {
+                initialMpg.toInt().toString()
+            } else {
+                String.format(Locale.US, "%.1f", initialMpg)
+            }
+        )
+    }
+    var mpgError by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Fallback Baseline MPG") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Used to estimate gas costs for vehicles without an assigned comparison vehicle.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = mpgText,
+                    onValueChange = {
+                        mpgText = it
+                        mpgError = null
+                    },
+                    label = { Text("Combined MPG") },
+                    isError = mpgError != null,
+                    supportingText = mpgError?.let { { Text(it) } },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val parsed = mpgText.trim().toFloatOrNull()
+                    if (parsed == null || !parsed.isFinite() || parsed <= 0f) {
+                        mpgError = "Enter MPG above 0"
+                    } else {
+                        onSave(parsed)
+                    }
+                }
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }

@@ -1,7 +1,10 @@
 package com.example.car_logger.data.insights
 
+import androidx.compose.runtime.Immutable
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
+import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
+import java.util.Locale
 
 enum class InsightsTimeGranularity(val label: String) {
     WEEKLY("Week"),
@@ -25,6 +28,29 @@ data class DrivingActivityBar(
     val endDateMs: Long
 )
 
+@Immutable
+data class CarElectricityMetrics(
+    val kwh: Double = 0.0,
+    val cost: Double = 0.0,
+    val sessionCount: Int = 0
+)
+
+@Immutable
+data class VehicleGasComparisonItem(
+    val carId: String,
+    val carName: String,
+    val isEv: Boolean,
+    val miles: Int,
+    val comparisonVehicleLabel: String,
+    val hasAssignedComparisonVehicle: Boolean,
+    val effectiveBaselineMpg: Float,
+    val gasEquivalentCost: Double,
+    val gasGallons: Double,
+    val chargingCost: Double?,
+    val chargingKwh: Double,
+    val hasChargingData: Boolean
+)
+
 data class GasComparisonData(
     val totalCost: Double,
     val totalGallons: Double,
@@ -34,8 +60,16 @@ data class GasComparisonData(
     val car2Cost: Double,
     val car2Gallons: Double,
     val electricityTotalCost: Double = 0.0,
-    val netFuelSavings: Double? = null
+    val netFuelSavings: Double? = null,
+    val vehicleItems: List<VehicleGasComparisonItem> = emptyList()
 )
+
+internal fun formatBaselineMpgLabel(mpg: Float): String =
+    if (mpg == mpg.toInt().toFloat()) {
+        "${mpg.toInt()} MPG"
+    } else {
+        "${String.format(Locale.US, "%.1f", mpg)} MPG"
+    }
 
 data class PeriodChargingLogItem(
     val session: ChargingSessionEntity,
@@ -102,7 +136,8 @@ data class ElectricityCostData(
     val combinedCostPerMile: Double? = null,
     // Overall bill status
     val latestBillEffectiveRate: Double? = null,
-    val latestBillLabel: String? = null
+    val latestBillLabel: String? = null,
+    val perCarMetrics: Map<String, CarElectricityMetrics> = emptyMap()
 )
 
 data class InsightsUiState(
@@ -133,5 +168,16 @@ data class InsightsUiState(
     val defaultElectricityRate: Float = 0.16f,
     val useCustomElectricityRate: Boolean = false,
     val utilityBills: List<UtilityBillEntity> = emptyList(),
-    val chargingSessions: List<ChargingSessionEntity> = emptyList()
+    val chargingSessions: List<ChargingSessionEntity> = emptyList(),
+    val effectiveGasPrice: Double = gasPrice.toDouble(),
+    val useCustomGasPrice: Boolean = false,
+    val gasPriceStateCode: String? = null,
+    val gasPriceAreaLabel: String = "Default · Week",
+    val gasPriceIsStale: Boolean = false,
+    val gasPriceAsOfDateIso: String? = null,
+    val recentGasPriceSnapshots: List<GasPriceSnapshotEntity> = emptyList(),
+    val lastGasPriceSyncTimeMs: Long? = null,
+    val lastGasPriceSyncStatus: String? = null,
+    val isSyncingGasPrice: Boolean = false,
+    val oilPriceApiKeyConfigured: Boolean = false
 )

@@ -372,6 +372,13 @@ class OAuthCredentialEncryptionTest {
         }
         override suspend fun updateTelemetryStatus(carId: String, provider: String, status: String) {}
         override suspend fun updateDriveFolder(carId: String, folderId: String?, folderName: String?) {}
+        override suspend fun updateComparisonVehicle(
+            carId: String,
+            name: String?,
+            mpg: Float?,
+            year: Int?,
+            source: String?
+        ) {}
         override suspend fun deleteCar(car: CarEntity) { cars.remove(car.id) }
         override suspend fun deleteCarById(carId: String) { cars.remove(carId) }
         override suspend fun deleteAllCars() { cars.clear() }

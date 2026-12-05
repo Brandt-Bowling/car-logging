@@ -10,6 +10,7 @@ import com.example.car_logger.data.insights.VehicleCostHistoryCalculator
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.ChargingSessionDao
+import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.dao.GloveboxDao
 import com.example.car_logger.data.local.dao.MaintenanceRecordDao
 import com.example.car_logger.data.local.dao.OdometerLogDao
@@ -66,6 +67,7 @@ class VehicleDetailsViewModel(
     private val odometerLogDao: OdometerLogDao,
     private val utilityBillDao: UtilityBillDao,
     private val chargingSessionDao: ChargingSessionDao,
+    private val gasPriceSnapshotDao: GasPriceSnapshotDao,
     private val preferencesManager: PreferencesManager,
     private val googleDriveService: GoogleDriveService,
     internal val odometerSyncService: OdometerSyncService,
@@ -139,7 +141,9 @@ class VehicleDetailsViewModel(
         val gasPrice: Float,
         val baselineMpg: Float,
         val defaultElectricityRate: Float,
-        val useCustomElectricityRate: Boolean
+        val useCustomElectricityRate: Boolean,
+        val useCustomGasPrice: Boolean,
+        val gasPriceStateCode: String?
     )
 
     val vehicleBentoState: StateFlow<VehicleInsightsBentoState> = combine(
@@ -150,15 +154,37 @@ class VehicleDetailsViewModel(
             ::Triple
         ),
         combine(records, costHistory, ::Pair),
-        combine(utilityBillDao.getAllBills(), chargingSessionDao.getAllSessions(), ::Pair),
         combine(
-            preferencesManager.gasPriceFlow,
-            preferencesManager.baselineMpgFlow,
-            preferencesManager.defaultElectricityRateFlow,
-            preferencesManager.useCustomElectricityRateFlow,
-            ::BentoPricingPrefs
-        )
-    ) { (targetCar, allCars, allLogs), (carRecords, carCostHistory), (bills, sessions), pricing ->
+            utilityBillDao.getAllBills(),
+            chargingSessionDao.getAllSessions(),
+            gasPriceSnapshotDao.getAllSnapshots(),
+            ::Triple
+        ),
+        combine(
+            combine(
+                preferencesManager.gasPriceFlow,
+                preferencesManager.baselineMpgFlow,
+                preferencesManager.defaultElectricityRateFlow,
+                preferencesManager.useCustomElectricityRateFlow
+            ) { gasPrice, baselineMpg, defaultRate, useCustomRate ->
+                BentoPricingPrefs(
+                    gasPrice = gasPrice,
+                    baselineMpg = baselineMpg,
+                    defaultElectricityRate = defaultRate,
+                    useCustomElectricityRate = useCustomRate,
+                    useCustomGasPrice = false,
+                    gasPriceStateCode = null
+                )
+            },
+            preferencesManager.useCustomGasPriceFlow,
+            preferencesManager.gasPriceStateCodeFlow
+        ) { base, useCustomGas, stateCode ->
+            base.copy(
+                useCustomGasPrice = useCustomGas,
+                gasPriceStateCode = stateCode
+            )
+        }
+    ) { (targetCar, allCars, allLogs), (carRecords, carCostHistory), (bills, sessions, snapshots), pricing ->
         VehicleInsightsBentoCalculator.compute(
             targetCar = targetCar,
             allCars = allCars,
@@ -170,7 +196,10 @@ class VehicleDetailsViewModel(
             gasPrice = pricing.gasPrice,
             baselineMpg = pricing.baselineMpg,
             defaultElectricityRate = pricing.defaultElectricityRate,
-            useCustomElectricityRate = pricing.useCustomElectricityRate
+            useCustomElectricityRate = pricing.useCustomElectricityRate,
+            gasPriceSnapshots = snapshots,
+            useCustomGasPrice = pricing.useCustomGasPrice,
+            gasPriceStateCode = pricing.gasPriceStateCode
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VehicleInsightsBentoState())
 

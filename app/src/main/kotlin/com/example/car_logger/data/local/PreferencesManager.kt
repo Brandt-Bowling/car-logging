@@ -58,6 +58,7 @@ class PreferencesManager internal constructor(
         val KEY_DRIVE_ACCOUNT_NAME = stringPreferencesKey("drive_account_name")
         val KEY_GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
         val KEY_AUTO_DEV_API_KEY = stringPreferencesKey("auto_dev_api_key")
+        val KEY_OIL_PRICE_API_KEY = stringPreferencesKey("oil_price_api_key")
         val KEY_IMPORTED_FILE_IDS = stringSetPreferencesKey("imported_file_ids")
         val KEY_MIGRATION_V1_COMPLETE = booleanPreferencesKey("migration_from_flutter_v1_complete")
         val KEY_MIGRATION_V2_COMPLETE = booleanPreferencesKey("migration_from_flutter_v2_complete")
@@ -126,6 +127,10 @@ class PreferencesManager internal constructor(
         val KEY_BASELINE_MPG = floatPreferencesKey("comparison_baseline_mpg")
         val KEY_DEFAULT_ELECTRICITY_RATE = floatPreferencesKey("default_electricity_rate")
         val KEY_USE_CUSTOM_ELECTRICITY_RATE = booleanPreferencesKey("use_custom_electricity_rate")
+        val KEY_GAS_PRICE_STATE_CODE = stringPreferencesKey("gas_price_state_code")
+        val KEY_USE_CUSTOM_GAS_PRICE = booleanPreferencesKey("use_custom_gas_price")
+        val KEY_LAST_GAS_PRICE_SYNC_TIME = longPreferencesKey("last_gas_price_sync_time_ms")
+        val KEY_LAST_GAS_PRICE_SYNC_STATUS = stringPreferencesKey("last_gas_price_sync_status")
 
         const val DEFAULT_GARAGE_NAME = "My Garage"
         const val DEFAULT_COOLDOWN_HOURS = 72
@@ -152,15 +157,27 @@ class PreferencesManager internal constructor(
     val baselineMpgFlow: Flow<Float> get() = pricingStore.baselineMpgFlow
     val defaultElectricityRateFlow: Flow<Float> get() = pricingStore.defaultElectricityRateFlow
     val useCustomElectricityRateFlow: Flow<Boolean> get() = pricingStore.useCustomElectricityRateFlow
+    val gasPriceStateCodeFlow: Flow<String?> get() = pricingStore.gasPriceStateCodeFlow
+    val useCustomGasPriceFlow: Flow<Boolean> get() = pricingStore.useCustomGasPriceFlow
+    val lastGasPriceSyncTimeMsFlow: Flow<Long> get() = pricingStore.lastGasPriceSyncTimeMsFlow
+    val lastGasPriceSyncStatusFlow: Flow<String?> get() = pricingStore.lastGasPriceSyncStatusFlow
     suspend fun getGasPrice(): Float = pricingStore.getGasPrice()
     suspend fun getBaselineMpg(): Float = pricingStore.getBaselineMpg()
     suspend fun getDefaultElectricityRate(): Float = pricingStore.getDefaultElectricityRate()
     suspend fun getUseCustomElectricityRate(): Boolean = pricingStore.getUseCustomElectricityRate()
+    suspend fun getGasPriceStateCode(): String? = pricingStore.getGasPriceStateCode()
+    suspend fun getUseCustomGasPrice(): Boolean = pricingStore.getUseCustomGasPrice()
+    suspend fun getLastGasPriceSyncTimeMs(): Long = pricingStore.getLastGasPriceSyncTimeMs()
+    suspend fun getLastGasPriceSyncStatus(): String? = pricingStore.getLastGasPriceSyncStatus()
     suspend fun setGasPrice(price: Float) = pricingStore.setGasPrice(price)
     suspend fun setBaselineMpg(mpg: Float) = pricingStore.setBaselineMpg(mpg)
     suspend fun setDefaultElectricityRate(rate: Float) = pricingStore.setDefaultElectricityRate(rate)
     suspend fun setCustomElectricityRate(rate: Float) = pricingStore.setCustomElectricityRate(rate)
     suspend fun setUseCustomElectricityRate(enabled: Boolean) = pricingStore.setUseCustomElectricityRate(enabled)
+    suspend fun setGasPriceStateCode(stateCode: String?) = pricingStore.setGasPriceStateCode(stateCode)
+    suspend fun setUseCustomGasPrice(enabled: Boolean) = pricingStore.setUseCustomGasPrice(enabled)
+    suspend fun setLastGasPriceSyncTimeMs(timestampMs: Long) = pricingStore.setLastGasPriceSyncTimeMs(timestampMs)
+    suspend fun setLastGasPriceSyncStatus(status: String?) = pricingStore.setLastGasPriceSyncStatus(status)
 
     // General
     val garageNameFlow: Flow<String> get() = generalStore.garageNameFlow
@@ -169,6 +186,7 @@ class PreferencesManager internal constructor(
     val driveAccountEmailFlow: Flow<String?> get() = generalStore.driveAccountEmailFlow
     val geminiApiKeyFlow: Flow<String?> get() = generalStore.geminiApiKeyFlow
     val autoDevApiKeyFlow: Flow<String?> get() = generalStore.autoDevApiKeyFlow
+    val oilPriceApiKeyFlow: Flow<String?> get() = generalStore.oilPriceApiKeyFlow
     val importedFileIdsFlow: Flow<Set<String>> get() = generalStore.importedFileIdsFlow
     val isMigrationCompleteFlow: Flow<Boolean> get() = generalStore.isMigrationCompleteFlow
     val isMigrationV2CompleteFlow: Flow<Boolean> get() = generalStore.isMigrationV2CompleteFlow
@@ -182,6 +200,7 @@ class PreferencesManager internal constructor(
     suspend fun clearDriveAccount() = generalStore.clearDriveAccount()
     suspend fun getGeminiApiKey(): String? = generalStore.getGeminiApiKey()
     suspend fun getAutoDevApiKey(): String? = generalStore.getAutoDevApiKey()
+    suspend fun getOilPriceApiKey(): String? = generalStore.getOilPriceApiKey()
     suspend fun getImportedFileIds(): Set<String> = generalStore.getImportedFileIds()
     suspend fun isMigrationComplete(): Boolean = generalStore.isMigrationComplete()
     suspend fun isMigrationV2Complete(): Boolean = generalStore.isMigrationV2Complete()
@@ -191,6 +210,7 @@ class PreferencesManager internal constructor(
     suspend fun setSyncFolder(folderId: String?, folderName: String?) = generalStore.setSyncFolder(folderId, folderName)
     suspend fun setGeminiApiKey(key: String?) = generalStore.setGeminiApiKey(key)
     suspend fun setAutoDevApiKey(key: String?) = generalStore.setAutoDevApiKey(key)
+    suspend fun setOilPriceApiKey(key: String?) = generalStore.setOilPriceApiKey(key)
     suspend fun markFileAsImported(fileId: String) = generalStore.markFileAsImported(fileId)
     suspend fun unmarkFileAsImported(fileId: String) = generalStore.unmarkFileAsImported(fileId)
     suspend fun setImportedFileIds(fileIds: Set<String>) = generalStore.setImportedFileIds(fileIds)

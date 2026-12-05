@@ -15,7 +15,8 @@ internal class GeneralPreferencesStore(
 
     private val secretKeys = listOf(
         PreferencesManager.KEY_GEMINI_API_KEY,
-        PreferencesManager.KEY_AUTO_DEV_API_KEY
+        PreferencesManager.KEY_AUTO_DEV_API_KEY,
+        PreferencesManager.KEY_OIL_PRICE_API_KEY
     )
 
     val garageNameFlow: Flow<String> = dataStore.data.map { prefs ->
@@ -40,6 +41,10 @@ internal class GeneralPreferencesStore(
 
     val autoDevApiKeyFlow: Flow<String?> = dataStore.data.map { prefs ->
         secretStorage.decodeSecret(prefs[PreferencesManager.KEY_AUTO_DEV_API_KEY], PreferencesManager.KEY_AUTO_DEV_API_KEY)
+    }
+
+    val oilPriceApiKeyFlow: Flow<String?> = dataStore.data.map { prefs ->
+        secretStorage.decodeSecret(prefs[PreferencesManager.KEY_OIL_PRICE_API_KEY], PreferencesManager.KEY_OIL_PRICE_API_KEY)
     }
 
     val importedFileIdsFlow: Flow<Set<String>> = dataStore.data.map { prefs ->
@@ -69,6 +74,7 @@ internal class GeneralPreferencesStore(
     suspend fun getDriveAccountName(): String? = dataStore.data.map { it[PreferencesManager.KEY_DRIVE_ACCOUNT_NAME] }.first()
     suspend fun getGeminiApiKey(): String? = secretStorage.readSecretWithMigration(PreferencesManager.KEY_GEMINI_API_KEY)
     suspend fun getAutoDevApiKey(): String? = secretStorage.readSecretWithMigration(PreferencesManager.KEY_AUTO_DEV_API_KEY)
+    suspend fun getOilPriceApiKey(): String? = secretStorage.readSecretWithMigration(PreferencesManager.KEY_OIL_PRICE_API_KEY)
     suspend fun migrateLegacySecrets() = secretStorage.migrateKeys(secretKeys)
 
     suspend fun setDriveAccount(email: String?, displayName: String?) {
@@ -133,6 +139,12 @@ internal class GeneralPreferencesStore(
     suspend fun setAutoDevApiKey(key: String?) {
         dataStore.edit { prefs ->
             secretStorage.setEncryptedSecret(prefs, PreferencesManager.KEY_AUTO_DEV_API_KEY, key)
+        }
+    }
+
+    suspend fun setOilPriceApiKey(key: String?) {
+        dataStore.edit { prefs ->
+            secretStorage.setEncryptedSecret(prefs, PreferencesManager.KEY_OIL_PRICE_API_KEY, key)
         }
     }
 

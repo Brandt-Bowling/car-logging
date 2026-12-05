@@ -262,6 +262,13 @@ class VehicleImageRepositoryJvmSeamTest {
         ) = Unit
         override suspend fun updateTelemetryStatus(carId: String, provider: String, status: String) = Unit
         override suspend fun updateDriveFolder(carId: String, folderId: String?, folderName: String?) = Unit
+        override suspend fun updateComparisonVehicle(
+            carId: String,
+            name: String?,
+            mpg: Float?,
+            year: Int?,
+            source: String?
+        ) = Unit
         override suspend fun deleteCar(car: CarEntity) = Unit
         override suspend fun deleteCarById(carId: String) = Unit
         override suspend fun deleteAllCars() = Unit

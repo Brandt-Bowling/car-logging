@@ -5,4 +5,5 @@ object DeveloperDashboardUrls {
     const val AUTO_DEV = "https://auto.dev/dashboard"
     const val SMARTCAR = "https://dashboard.smartcar.com/apps"
     const val TESLA = "https://developer.tesla.com/dashboard"
+    const val OIL_PRICE_API = "https://www.oilpriceapi.com/dashboard"
 }

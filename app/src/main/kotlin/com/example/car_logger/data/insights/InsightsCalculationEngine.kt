@@ -1,6 +1,7 @@
 package com.example.car_logger.data.insights
 
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
+import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.model.Car
@@ -9,6 +10,7 @@ import java.time.LocalDate
 import java.time.Year
 import java.time.YearMonth
 import java.time.ZoneId
+import java.util.Locale
 import kotlin.math.roundToInt
 
 object InsightsCalculationEngine {
@@ -27,7 +29,10 @@ object InsightsCalculationEngine {
         utilityBills: List<UtilityBillEntity> = emptyList(),
         chargingSessions: List<ChargingSessionEntity> = emptyList(),
         defaultElectricityRate: Float = 0.16f,
-        useCustomElectricityRate: Boolean = false
+        useCustomElectricityRate: Boolean = false,
+        gasPriceSnapshots: List<GasPriceSnapshotEntity> = emptyList(),
+        useCustomGasPrice: Boolean = false,
+        gasPriceStateCode: String? = null
     ): InsightsUiState {
         val activeCars = cars.filter { !it.isArchived }.ifEmpty { cars }
         val input = InsightsCalculationInput(
@@ -47,7 +52,10 @@ object InsightsCalculationEngine {
                 defaultElectricityRate = defaultElectricityRate,
                 useCustomElectricityRate = useCustomElectricityRate,
                 zoneId = zoneId
-            )
+            ),
+            gasPriceSnapshots = gasPriceSnapshots,
+            useCustomGasPrice = useCustomGasPrice,
+            gasPriceStateCode = gasPriceStateCode
         )
 
         if (activeCars.isEmpty() || allLogs.isEmpty()) {
@@ -67,16 +75,14 @@ object InsightsCalculationEngine {
         val sortedCars = InsightsStateFallbacks.prioritizeActiveCars(activeCars, telemetryLogs, selectedCarId)
         val car1 = sortedCars.firstOrNull()
         val car2 = if (selectedCarId != null) null else sortedCars.getOrNull(1)
-        val car1Logs = carLogsFor(car1, telemetryLogs)
-        val car2Logs = carLogsFor(car2, telemetryLogs)
-        val car1HasData = car1Logs.size >= 2
-        val car2HasData = car2Logs.size >= 2
+        val logsByCarId = sortedCars.associate { car -> car.id to carLogsFor(car, telemetryLogs) }
+        val car1Logs = car1?.id?.let { logsByCarId[it] }.orEmpty()
+        val car2Logs = car2?.id?.let { logsByCarId[it] }.orEmpty()
 
-        val hasSufficientLogs = when (selectedCarId) {
-            null -> car1HasData || car2HasData
-            car1?.id -> car1HasData
-            car2?.id -> car2HasData
-            else -> car1HasData || car2HasData
+        val hasSufficientLogs = if (selectedCarId != null) {
+            (logsByCarId[selectedCarId]?.size ?: 0) >= 2
+        } else {
+            sortedCars.any { (logsByCarId[it.id]?.size ?: 0) >= 2 }
         }
 
         if (!hasSufficientLogs) {
@@ -94,7 +100,7 @@ object InsightsCalculationEngine {
             return buildEmptyIntervalsState(input, car1, car2)
         }
 
-        val eligibleLogs = resolveEligibleLogs(selectedCarId, car1, car2, car1Logs, car2Logs, car1HasData, car2HasData)
+        val eligibleLogs = resolveEligibleLogs(selectedCarId, sortedCars, logsByCarId)
         val minTimestamp = eligibleLogs.minOf { it.timestamp }
         val now = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate()
         val earliestShownStartMs = input.intervals.first().startMs
@@ -105,51 +111,60 @@ object InsightsCalculationEngine {
         val activityBars = computeActivityBars(car1, car2, car1Logs, car2Logs, input.intervals)
         val totalC1Miles = activityBars.sumOf { it.car1Miles }
         val totalC2Miles = activityBars.sumOf { it.car2Miles }
-        val filteredTotalMiles = when (selectedCarId) {
-            null -> totalC1Miles + totalC2Miles
-            car1?.id -> totalC1Miles
-            car2?.id -> totalC2Miles
-            else -> totalC1Miles + totalC2Miles
+        val milesByCarId = sortedCars.associate { car ->
+            val logs = logsByCarId[car.id].orEmpty()
+            val miles = when (car.id) {
+                car1?.id -> totalC1Miles
+                car2?.id -> totalC2Miles
+                else -> input.intervals.sumOf { interval ->
+                    InsightsDateIntervals.calculateMilesInWindow(logs, interval.startMs, interval.endMs, zoneId)
+                }
+            }
+            car.id to miles
+        }
+        val allSortedMiles = milesByCarId.values.sum()
+        val filteredTotalMiles = if (selectedCarId == null) {
+            allSortedMiles
+        } else {
+            milesByCarId[selectedCarId] ?: 0
         }
 
-        val totalFleetMiles = (totalC1Miles + totalC2Miles).coerceAtLeast(1)
+        val totalFleetMiles = allSortedMiles.coerceAtLeast(1)
         val car1Pct = when {
             car2 == null -> 100
             (totalC1Miles + totalC2Miles) == 0 -> 50
-            else -> ((totalC1Miles.toFloat() / totalFleetMiles) * 100f).roundToInt().coerceIn(0, 100)
+            else -> ((totalC1Miles.toFloat() / (totalC1Miles + totalC2Miles).coerceAtLeast(1)) * 100f)
+                .roundToInt()
+                .coerceIn(0, 100)
         }
         val car2Pct = if (car2 == null) 0 else (100 - car1Pct).coerceIn(0, 100)
         val daysCount = resolveObservationDaysCount(granularity, periodOffset, now)
-        val evMilesByCarId = computeEvMilesByCarId(
-            input = input,
-            telemetryLogs = telemetryLogs,
-            car1 = car1,
-            car2 = car2,
-            totalC1Miles = totalC1Miles,
-            totalC2Miles = totalC2Miles
-        )
+        val evMilesByCarId = sortedCars.filter { it.isEv }.associate { ev ->
+            ev.id to (milesByCarId[ev.id] ?: 0)
+        }
 
         val electricityContext = input.toElectricityContext(
             car1 = car1,
             car2 = car2,
             car1Miles = totalC1Miles,
             car2Miles = totalC2Miles,
-            evMilesByCarId = evMilesByCarId
+            evMilesByCarId = evMilesByCarId,
+            sortedCars = sortedCars,
+            milesByCarId = milesByCarId
         )
         val electricityCost = ElectricityCostCalculator.computeElectricityCost(electricityContext)
         val effectiveMpg = baselineMpg.coerceAtLeast(1.0f)
-        val netFuelSavings = FuelSavingsCalculator.computeNetFuelSavings(
+        val (gasComparison, gasMetadata) = computeGasComparison(
             context = electricityContext,
-            effectiveMpg = effectiveMpg,
+            granularity = granularity,
+            logsByCarId = logsByCarId,
+            fallbackBaselineMpg = effectiveMpg,
             gasPrice = gasPrice,
+            gasPriceSnapshots = gasPriceSnapshots,
+            useCustomGasPrice = useCustomGasPrice,
+            gasPriceStateCode = gasPriceStateCode,
+            today = now,
             electricityCost = electricityCost
-        )
-        val gasComparison = computeGasComparison(
-            context = electricityContext,
-            effectiveMpg = effectiveMpg,
-            gasPrice = gasPrice,
-            electricityCost = electricityCost,
-            netFuelSavings = netFuelSavings
         )
 
         return InsightsUiState(
@@ -180,7 +195,14 @@ object InsightsCalculationEngine {
             defaultElectricityRate = defaultElectricityRate,
             useCustomElectricityRate = useCustomElectricityRate,
             utilityBills = input.sortedBills,
-            chargingSessions = input.sortedSessions
+            chargingSessions = input.sortedSessions,
+            effectiveGasPrice = gasMetadata.effectiveGasPrice,
+            useCustomGasPrice = useCustomGasPrice,
+            gasPriceStateCode = gasPriceStateCode,
+            gasPriceAreaLabel = gasMetadata.areaLabel,
+            gasPriceIsStale = gasMetadata.isStale,
+            gasPriceAsOfDateIso = gasMetadata.asOfDateIso,
+            recentGasPriceSnapshots = gasMetadata.recentSnapshots
         )
     }
 
@@ -197,22 +219,14 @@ object InsightsCalculationEngine {
 
     private fun resolveEligibleLogs(
         selectedCarId: String?,
-        car1: Car?,
-        car2: Car?,
-        car1Logs: List<OdometerLogEntity>,
-        car2Logs: List<OdometerLogEntity>,
-        car1HasData: Boolean,
-        car2HasData: Boolean
-    ): List<OdometerLogEntity> = when (selectedCarId) {
-        null -> buildList {
-            if (car1HasData) addAll(car1Logs)
-            if (car2HasData) addAll(car2Logs)
-        }
-        car1?.id -> car1Logs
-        car2?.id -> car2Logs
-        else -> buildList {
-            if (car1HasData) addAll(car1Logs)
-            if (car2HasData) addAll(car2Logs)
+        sortedCars: List<Car>,
+        logsByCarId: Map<String, List<OdometerLogEntity>>
+    ): List<OdometerLogEntity> = if (selectedCarId != null) {
+        logsByCarId[selectedCarId].orEmpty()
+    } else {
+        sortedCars.flatMap { car ->
+            val logs = logsByCarId[car.id].orEmpty()
+            if (logs.size >= 2) logs else emptyList()
         }
     }
 
@@ -220,25 +234,43 @@ object InsightsCalculationEngine {
         input: InsightsCalculationInput,
         car1: Car?,
         car2: Car?
-    ): InsightsUiState = InsightsUiState(
-        selectedCarId = input.selectedCarId,
-        granularity = input.granularity,
-        car1Id = car1?.id,
-        car1Name = car1?.model?.ifBlank { car1.displayName } ?: "",
-        car2Id = car2?.id,
-        car2Name = car2?.model?.ifBlank { car2.displayName } ?: "",
-        gasPrice = input.gasPrice,
-        baselineMpg = input.baselineMpg,
-        hasOdometerData = true,
-        observationWindowText = "No intervals in this period",
-        canGoPrevious = false,
-        canGoNext = input.periodOffset < 0,
-        periodOffset = input.periodOffset,
-        defaultElectricityRate = input.rateConfig.defaultElectricityRate,
-        useCustomElectricityRate = input.rateConfig.useCustomElectricityRate,
-        utilityBills = input.sortedBills,
-        chargingSessions = input.sortedSessions
-    )
+    ): InsightsUiState {
+        val today = Instant.ofEpochMilli(input.nowMs).atZone(zoneId).toLocalDate()
+        val gasMeta = GasPriceResolver.buildPeriodMetadata(
+            snapshots = input.gasPriceSnapshots,
+            fallbackGasPrice = input.gasPrice,
+            useCustomGasPrice = input.useCustomGasPrice,
+            gasPriceStateCode = input.gasPriceStateCode,
+            today = today,
+            granularity = input.granularity
+        )
+        return InsightsUiState(
+            selectedCarId = input.selectedCarId,
+            granularity = input.granularity,
+            car1Id = car1?.id,
+            car1Name = car1?.model?.ifBlank { car1.displayName } ?: "",
+            car2Id = car2?.id,
+            car2Name = car2?.model?.ifBlank { car2.displayName } ?: "",
+            gasPrice = input.gasPrice,
+            baselineMpg = input.baselineMpg,
+            hasOdometerData = true,
+            observationWindowText = "No intervals in this period",
+            canGoPrevious = false,
+            canGoNext = input.periodOffset < 0,
+            periodOffset = input.periodOffset,
+            defaultElectricityRate = input.rateConfig.defaultElectricityRate,
+            useCustomElectricityRate = input.rateConfig.useCustomElectricityRate,
+            utilityBills = input.sortedBills,
+            chargingSessions = input.sortedSessions,
+            effectiveGasPrice = gasMeta.effectiveGasPrice,
+            useCustomGasPrice = input.useCustomGasPrice,
+            gasPriceStateCode = input.gasPriceStateCode,
+            gasPriceAreaLabel = gasMeta.areaLabel,
+            gasPriceIsStale = gasMeta.isStale,
+            gasPriceAsOfDateIso = gasMeta.asOfDateIso,
+            recentGasPriceSnapshots = gasMeta.recentSnapshots
+        )
+    }
 
     private fun computeActivityBars(
         car1: Car?,
@@ -276,51 +308,142 @@ object InsightsCalculationEngine {
         }
     }
 
-    private fun computeEvMilesByCarId(
-        input: InsightsCalculationInput,
-        telemetryLogs: List<OdometerLogEntity>,
-        car1: Car?,
-        car2: Car?,
-        totalC1Miles: Int,
-        totalC2Miles: Int
-    ): Map<String, Int> = if (input.selectedCarId == null) {
-        buildMap {
-            if (car1 != null) put(car1.id, totalC1Miles)
-            if (car2 != null) put(car2.id, totalC2Miles)
-        }
-    } else {
-        input.activeCars.filter { it.isEv }.associate { ev ->
-            val evLogs = carLogsFor(ev, telemetryLogs)
-            val miles = input.intervals.sumOf {
-                InsightsDateIntervals.calculateMilesInWindow(evLogs, it.startMs, it.endMs, zoneId)
-            }
-            ev.id to miles
-        }
-    }
-
     private fun computeGasComparison(
         context: ElectricityCalculationContext,
-        effectiveMpg: Float,
+        granularity: InsightsTimeGranularity,
+        logsByCarId: Map<String, List<OdometerLogEntity>>,
+        fallbackBaselineMpg: Float,
         gasPrice: Float,
-        electricityCost: ElectricityCostData,
-        netFuelSavings: Double?
-    ): GasComparisonData {
-        val car1Gallons = context.car1Miles / effectiveMpg.toDouble()
-        val car2Gallons = context.car2Miles / effectiveMpg.toDouble()
-        val car1GasCost = (car1Gallons * gasPrice.toDouble() * 100.0).roundToInt() / 100.0
-        val car2GasCost = (car2Gallons * gasPrice.toDouble() * 100.0).roundToInt() / 100.0
-        val totalGallons = when (context.selectedCarId) {
-            null -> car1Gallons + car2Gallons
-            context.car1?.id -> car1Gallons
-            context.car2?.id -> car2Gallons
-            else -> car1Gallons + car2Gallons
+        gasPriceSnapshots: List<GasPriceSnapshotEntity>,
+        useCustomGasPrice: Boolean,
+        gasPriceStateCode: String?,
+        today: LocalDate,
+        electricityCost: ElectricityCostData
+    ): Pair<GasComparisonData, GasPricePeriodMetadata> {
+        val carsInScope = if (context.selectedCarId != null) {
+            context.sortedCars.filter { it.id == context.selectedCarId }
+        } else {
+            context.sortedCars
         }
-        val totalGasCost = when (context.selectedCarId) {
-            null -> car1GasCost + car2GasCost
-            context.car1?.id -> car1GasCost
-            context.car2?.id -> car2GasCost
-            else -> car1GasCost + car2GasCost
+        val validSnapshots = GasPriceResolver.validSnapshots(gasPriceSnapshots)
+        val defaultPeriodPrice = GasPriceResolver.resolvePriceForDate(
+            date = today,
+            snapshots = validSnapshots,
+            fallbackGasPrice = gasPrice,
+            useCustomGasPrice = useCustomGasPrice
+        ).pricePerGallon
+
+        val carExactMiles = mutableMapOf<String, Double>()
+        val carWeightedPriceSum = mutableMapOf<String, Double>()
+        var totalExactMiles = 0.0
+        var totalWeightedPriceSum = 0.0
+        val matchedStateCodes = linkedSetOf<String>()
+
+        if (!useCustomGasPrice && validSnapshots.isNotEmpty() && context.intervals.isNotEmpty()) {
+            val windowStartDay = Instant.ofEpochMilli(context.intervals.first().startMs).atZone(zoneId).toLocalDate()
+            val windowEndDay = Instant.ofEpochMilli(context.intervals.last().endMs).atZone(zoneId).toLocalDate()
+            var day = windowStartDay
+            while (!day.isAfter(windowEndDay)) {
+                val dayStartMs = day.atStartOfDay(zoneId).toInstant().toEpochMilli()
+                val dayEndMs = day.atTime(23, 59, 59, 999_000_000).atZone(zoneId).toInstant().toEpochMilli()
+                val dayResolved = GasPriceResolver.resolvePriceForDate(
+                    date = day,
+                    snapshots = validSnapshots,
+                    fallbackGasPrice = gasPrice,
+                    useCustomGasPrice = false
+                )
+                val dayPrice = dayResolved.pricePerGallon
+
+                for (car in carsInScope) {
+                    val logs = logsByCarId[car.id].orEmpty()
+                    if (logs.size < 2) continue
+                    val milesOnDay = InsightsDateIntervals.calculateExactMilesInWindow(
+                        logs = logs,
+                        windowStartMs = dayStartMs,
+                        windowEndMs = dayEndMs,
+                        zoneId = zoneId
+                    )
+                    if (milesOnDay > 0.0) {
+                        carExactMiles[car.id] = (carExactMiles[car.id] ?: 0.0) + milesOnDay
+                        carWeightedPriceSum[car.id] = (carWeightedPriceSum[car.id] ?: 0.0) + (milesOnDay * dayPrice)
+                        totalExactMiles += milesOnDay
+                        totalWeightedPriceSum += milesOnDay * dayPrice
+                        dayResolved.snapshot?.stateCode
+                            ?.trim()
+                            ?.uppercase(Locale.US)
+                            ?.takeIf { it.isNotEmpty() }
+                            ?.let(matchedStateCodes::add)
+                    }
+                }
+                day = day.plusDays(1)
+            }
         }
+
+        val overallEffectivePrice = if (totalExactMiles > 0.0) {
+            totalWeightedPriceSum / totalExactMiles
+        } else {
+            defaultPeriodPrice
+        }
+        val gasMetadata = GasPriceResolver.buildPeriodMetadata(
+            snapshots = validSnapshots,
+            fallbackGasPrice = gasPrice,
+            useCustomGasPrice = useCustomGasPrice,
+            gasPriceStateCode = gasPriceStateCode,
+            today = today,
+            granularity = granularity,
+            effectivePriceOverride = overallEffectivePrice,
+            matchedStateCodes = matchedStateCodes
+        )
+
+        val items = carsInScope.map { car ->
+            val carMiles = context.milesByCarId[car.id] ?: when (car.id) {
+                context.car1?.id -> context.car1Miles
+                context.car2?.id -> context.car2Miles
+                else -> 0
+            }
+            val effectiveMpg = car.effectiveBaselineMpg(fallbackBaselineMpg)
+            val gallons = carMiles / effectiveMpg.toDouble()
+            val carTotalMilesExact = carExactMiles[car.id] ?: 0.0
+            val carEffectiveGasPrice = if (carTotalMilesExact > 0.0) {
+                (carWeightedPriceSum[car.id] ?: 0.0) / carTotalMilesExact
+            } else {
+                overallEffectivePrice
+            }
+            val gasCost = (gallons * carEffectiveGasPrice * 100.0).roundToInt() / 100.0
+            val assignedDisplay = car.effectiveComparisonVehicleDisplay
+            val carElec = electricityCost.perCarMetrics[car.id]
+            val carKwh = carElec?.kwh ?: 0.0
+            val hasChargingData = (carElec?.sessionCount ?: 0) > 0 || carKwh > 0.0
+            val chargingCost = if (hasChargingData) carElec?.cost ?: 0.0 else null
+            VehicleGasComparisonItem(
+                carId = car.id,
+                carName = car.model.ifBlank { car.displayName },
+                isEv = car.isEv,
+                miles = carMiles,
+                comparisonVehicleLabel = assignedDisplay ?: "${formatBaselineMpgLabel(effectiveMpg)} fallback",
+                hasAssignedComparisonVehicle = assignedDisplay != null,
+                effectiveBaselineMpg = effectiveMpg,
+                gasEquivalentCost = gasCost,
+                gasGallons = gallons,
+                chargingCost = chargingCost,
+                chargingKwh = carKwh,
+                hasChargingData = hasChargingData
+            )
+        }
+
+        val itemById = items.associateBy { it.carId }
+        val car1Item = context.car1?.id?.let { itemById[it] }
+        val car2Item = context.car2?.id?.let { itemById[it] }
+        val car1Gallons = car1Item?.gasGallons ?: 0.0
+        val car2Gallons = car2Item?.gasGallons ?: 0.0
+        val car1GasCost = car1Item?.gasEquivalentCost ?: 0.0
+        val car2GasCost = car2Item?.gasEquivalentCost ?: 0.0
+        val totalGallons = items.sumOf { it.gasGallons }
+        val totalGasCost = (items.sumOf { it.gasEquivalentCost } * 100.0).roundToInt() / 100.0
+        val netFuelSavings = FuelSavingsCalculator.computeNetFuelSavings(
+            vehicleItems = items,
+            electricityCost = electricityCost
+        )
         return GasComparisonData(
             totalCost = totalGasCost,
             totalGallons = totalGallons,
@@ -330,8 +453,9 @@ object InsightsCalculationEngine {
             car2Cost = car2GasCost,
             car2Gallons = car2Gallons,
             electricityTotalCost = electricityCost.combinedTotalCost,
-            netFuelSavings = netFuelSavings
-        )
+            netFuelSavings = netFuelSavings,
+            vehicleItems = items
+        ) to gasMetadata
     }
 
     fun formatObservationWindowText(

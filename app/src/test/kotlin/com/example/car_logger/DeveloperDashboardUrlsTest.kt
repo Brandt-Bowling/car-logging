@@ -14,7 +14,8 @@ class DeveloperDashboardUrlsTest {
             DeveloperDashboardUrls.GEMINI,
             DeveloperDashboardUrls.AUTO_DEV,
             DeveloperDashboardUrls.SMARTCAR,
-            DeveloperDashboardUrls.TESLA
+            DeveloperDashboardUrls.TESLA,
+            DeveloperDashboardUrls.OIL_PRICE_API
         )
 
         for (urlString in urls) {
@@ -27,5 +28,6 @@ class DeveloperDashboardUrlsTest {
         assertEquals("https://auto.dev/dashboard", DeveloperDashboardUrls.AUTO_DEV)
         assertEquals("https://dashboard.smartcar.com/apps", DeveloperDashboardUrls.SMARTCAR)
         assertEquals("https://developer.tesla.com/dashboard", DeveloperDashboardUrls.TESLA)
+        assertEquals("https://www.oilpriceapi.com/dashboard", DeveloperDashboardUrls.OIL_PRICE_API)
     }
 }

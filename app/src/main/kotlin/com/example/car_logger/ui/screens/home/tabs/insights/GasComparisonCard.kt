@@ -1,12 +1,17 @@
 package com.example.car_logger.ui.screens.home.tabs.insights
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,44 +21,48 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.car_logger.data.insights.GasComparisonData
+import com.example.car_logger.data.insights.VehicleGasComparisonItem
 import com.example.car_logger.ui.theme.AmberUrgent
+import com.example.car_logger.ui.theme.ExpressiveMotionTokens
 import com.example.car_logger.ui.theme.ExpressiveThemeTokens
 import com.example.car_logger.ui.theme.expressiveBounceClick
 import java.text.NumberFormat
 import java.util.Locale
+import kotlin.math.abs
 
 @Composable
 fun GasComparisonCard(
     gasComparison: GasComparisonData,
     gasPrice: Float,
-    baselineMpg: Float,
-    car1Name: String,
-    car1Miles: Int,
-    car2Name: String,
-    car2Miles: Int,
     selectedCarId: String?,
-    car1Id: String?,
-    car2Id: String?,
     onOpenEditSheet: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    car1Id: String? = null,
+    car2Id: String? = null,
+    gasPriceSubtitle: String? = null,
+    onOpenComparisonVehiclePicker: (carId: String) -> Unit = {}
 ) {
-    val numberFormat = NumberFormat.getNumberInstance(Locale.US)
-    val hasTwoCars = !car2Id.isNullOrBlank()
+    val numberFormat = remember { NumberFormat.getNumberInstance(Locale.US) }
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -67,7 +76,6 @@ fun GasComparisonCard(
             modifier = Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Header
             Column {
                 Text(
                     text = "Gas comparison",
@@ -82,276 +90,567 @@ fun GasComparisonCard(
                 )
             }
 
-            // Hero Tonal Highlight Container (Amber)
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = AmberUrgent.copy(alpha = 0.15f),
-                contentColor = MaterialTheme.colorScheme.onSurface
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "ESTIMATED GAS COST",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = AmberUrgent,
-                            letterSpacing = 0.5.sp
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "$${String.format(Locale.US, "%.2f", gasComparison.totalCost)}",
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 32.sp
-                        )
-                        Text(
-                            text = "${String.format(Locale.US, "%.1f", gasComparison.totalGallons)} gallons of gas saved",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "CO₂ avoided",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "~${numberFormat.format(gasComparison.co2Lbs)} lbs",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            }
+            GasComparisonHeroBanner(
+                gasComparison = gasComparison,
+                numberFormat = numberFormat
+            )
 
-            // Net Savings vs. Gas banner (shown when EV charging data exists in period)
-            val netSavings = gasComparison.netFuelSavings
-            if (netSavings != null) {
-                val isPositive = netSavings >= 0.0
-                val bannerBg = if (isPositive) {
-                    ExpressiveThemeTokens.savingsContainer
-                } else {
-                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
-                }
-                val bannerAccent = if (isPositive) {
-                    ExpressiveThemeTokens.savingsAccent
-                } else {
-                    MaterialTheme.colorScheme.onErrorContainer
-                }
-                val bannerValueColor = if (isPositive) {
-                    ExpressiveThemeTokens.savingsText
-                } else {
-                    MaterialTheme.colorScheme.onErrorContainer
-                }
-                val formattedDiff = if (isPositive) {
-                    "+$${String.format(Locale.US, "%.2f", netSavings)}"
-                } else {
-                    "-$${String.format(Locale.US, "%.2f", kotlin.math.abs(netSavings))}"
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = bannerBg,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Savings,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = bannerAccent
-                                )
-                                Text(
-                                    text = if (isPositive) "NET SAVINGS" else "OVER GAS COST",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.8.sp
-                                    ),
-                                    color = bannerAccent
-                                )
-                            }
-                            Text(
-                                text = "After $${String.format(Locale.US, "%.2f", gasComparison.electricityTotalCost)} in charging",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = bannerValueColor.copy(alpha = 0.85f)
-                            )
-                        }
-
-                        Text(
-                            text = formattedDiff,
-                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                            color = bannerValueColor
-                        )
-                    }
-                }
-            }
-
-            // Editable Chips: Gas price & Gas MPG
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Assumptions",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            gasComparison.netFuelSavings?.let { netSavings ->
+                NetFuelSavingsBanner(
+                    netSavings = netSavings,
+                    electricityTotalCost = gasComparison.electricityTotalCost
                 )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    // Gas Price Chip
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .expressiveBounceClick(pressedScale = 0.96f, onClick = onOpenEditSheet)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(
-                                    text = "Gas price",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 11.sp
-                                )
-                                Text(
-                                    text = "$${String.format(Locale.US, "%.2f", gasPrice)}/gal",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.Filled.Edit,
-                                contentDescription = "Edit gas price",
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                            )
-                        }
-                    }
-
-                    // Baseline MPG Chip
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .expressiveBounceClick(pressedScale = 0.96f, onClick = onOpenEditSheet)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(
-                                    text = "Gas MPG",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 11.sp
-                                )
-                                val mpgText = if (baselineMpg == baselineMpg.toInt().toFloat()) {
-                                    "${baselineMpg.toInt()} MPG"
-                                } else {
-                                    "${String.format(Locale.US, "%.1f", baselineMpg)} MPG"
-                                }
-                                Text(
-                                    text = mpgText,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.Filled.Edit,
-                                contentDescription = "Edit MPG",
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                            )
-                        }
-                    }
-                }
             }
 
-            // Per-Vehicle Breakdown Sub-rows (when both cars shown)
-            if (hasTwoCars && selectedCarId == null) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            LocalGasPriceChip(
+                gasPrice = gasPrice,
+                gasPriceSubtitle = gasPriceSubtitle,
+                onClick = onOpenEditSheet
+            )
 
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
-                            Text(
-                                text = "$car1Name (${numberFormat.format(car1Miles)} mi)",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Text(
-                            text = "$${String.format(Locale.US, "%.2f", gasComparison.car1Cost)} (${String.format(Locale.US, "%.1f", gasComparison.car1Gallons)} gal)",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.tertiary))
-                            Text(
-                                text = "$car2Name (${numberFormat.format(car2Miles)} mi)",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Text(
-                            text = "$${String.format(Locale.US, "%.2f", gasComparison.car2Cost)} (${String.format(Locale.US, "%.1f", gasComparison.car2Gallons)} gal)",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
-                    }
+            val items = gasComparison.vehicleItems
+            if (items.isNotEmpty()) {
+                if (selectedCarId == null) {
+                    SegmentedVehicleComparisonList(
+                        items = items,
+                        car1Id = car1Id,
+                        car2Id = car2Id,
+                        numberFormat = numberFormat,
+                        onOpenComparisonVehiclePicker = onOpenComparisonVehiclePicker
+                    )
+                } else {
+                    val singleItem = items.firstOrNull { it.carId == selectedCarId } ?: items.first()
+                    val accentSlot = GasComparisonDisplayFormatter.resolveVehicleAccentSlot(
+                        carId = singleItem.carId,
+                        index = 0,
+                        car1Id = car1Id,
+                        car2Id = car2Id
+                    )
+                    SingleVehicleMatchupSplitPill(
+                        item = singleItem,
+                        accentSlot = accentSlot,
+                        numberFormat = numberFormat,
+                        onSwapClick = { onOpenComparisonVehiclePicker(singleItem.carId) }
+                    )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun GasComparisonHeroBanner(
+    gasComparison: GasComparisonData,
+    numberFormat: NumberFormat,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = AmberUrgent.copy(alpha = 0.15f),
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "ESTIMATED GAS COST",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = AmberUrgent,
+                    letterSpacing = 0.5.sp
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = GasComparisonDisplayFormatter.formatCurrency(gasComparison.totalCost),
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 32.sp
+                )
+                Text(
+                    text = "${String.format(Locale.US, "%.1f", gasComparison.totalGallons)} gallons of gas saved",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = "CO₂ avoided",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "~${numberFormat.format(gasComparison.co2Lbs)} lbs",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NetFuelSavingsBanner(
+    netSavings: Double,
+    electricityTotalCost: Double,
+    modifier: Modifier = Modifier
+) {
+    val isPositive = netSavings >= 0.0
+    val bannerBg = if (isPositive) {
+        ExpressiveThemeTokens.savingsContainer
+    } else {
+        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+    }
+    val bannerAccent = if (isPositive) {
+        ExpressiveThemeTokens.savingsAccent
+    } else {
+        MaterialTheme.colorScheme.onErrorContainer
+    }
+    val bannerValueColor = if (isPositive) {
+        ExpressiveThemeTokens.savingsText
+    } else {
+        MaterialTheme.colorScheme.onErrorContainer
+    }
+    val formattedDiff = if (isPositive) {
+        "+${GasComparisonDisplayFormatter.formatCurrency(netSavings)}"
+    } else {
+        "-${GasComparisonDisplayFormatter.formatCurrency(abs(netSavings))}"
+    }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = bannerBg
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Savings,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = bannerAccent
+                    )
+                    Text(
+                        text = if (isPositive) "NET SAVINGS" else "OVER GAS COST",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp
+                        ),
+                        color = bannerAccent
+                    )
+                }
+                Text(
+                    text = "After ${GasComparisonDisplayFormatter.formatCurrency(electricityTotalCost)} in charging",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = bannerValueColor.copy(alpha = 0.85f)
+                )
+            }
+
+            Text(
+                text = formattedDiff,
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                color = bannerValueColor
+            )
+        }
+    }
+}
+
+@Composable
+private fun LocalGasPriceChip(
+    gasPrice: Float,
+    gasPriceSubtitle: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val subtitle = GasComparisonDisplayFormatter.formatGasPriceSubtitle(gasPrice, gasPriceSubtitle)
+    val priceText = GasComparisonDisplayFormatter.formatGasPriceChipValue(gasPrice)
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .expressiveBounceClick(pressedScale = 0.98f, onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Text(
+                    text = "Local gas price",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = priceText,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Icon(
+                    imageVector = Icons.Filled.Edit,
+                    contentDescription = "Edit local gas price",
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SegmentedVehicleComparisonList(
+    items: List<VehicleGasComparisonItem>,
+    car1Id: String?,
+    car2Id: String?,
+    numberFormat: NumberFormat,
+    onOpenComparisonVehiclePicker: (carId: String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        items.forEachIndexed { index, item ->
+            val accentSlot = GasComparisonDisplayFormatter.resolveVehicleAccentSlot(
+                carId = item.carId,
+                index = index,
+                car1Id = car1Id,
+                car2Id = car2Id
+            )
+            SegmentedVehicleComparisonRow(
+                item = item,
+                index = index,
+                totalCount = items.size,
+                accentSlot = accentSlot,
+                numberFormat = numberFormat,
+                onClick = { onOpenComparisonVehiclePicker(item.carId) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SegmentedVehicleComparisonRow(
+    item: VehicleGasComparisonItem,
+    index: Int,
+    totalCount: Int,
+    accentSlot: Int,
+    numberFormat: NumberFormat,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interactionSource = remember(item.carId) { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val (topTarget, bottomTarget) = GasComparisonDisplayFormatter.segmentedCornerRadiiDp(
+        index = index,
+        totalCount = totalCount,
+        isPressed = isPressed
+    )
+    val morphSpec = remember {
+        spring<Dp>(
+            dampingRatio = ExpressiveMotionTokens.SnappySpring.dampingRatio,
+            stiffness = ExpressiveMotionTokens.SnappySpring.stiffness
+        )
+    }
+    val topCorner by animateDpAsState(
+        targetValue = topTarget.dp,
+        animationSpec = morphSpec,
+        label = "seg_top_${item.carId}"
+    )
+    val bottomCorner by animateDpAsState(
+        targetValue = bottomTarget.dp,
+        animationSpec = morphSpec,
+        label = "seg_bottom_${item.carId}"
+    )
+    val rowShape = RoundedCornerShape(
+        topStart = topCorner,
+        topEnd = topCorner,
+        bottomStart = bottomCorner,
+        bottomEnd = bottomCorner
+    )
+    val dotColor = vehicleAccentDotColor(accentSlot)
+    val actualCostText = GasComparisonDisplayFormatter.formatActualChargingCost(item)
+    val comparisonLabel = GasComparisonDisplayFormatter.formatAllVehiclesComparisonLabel(item)
+    val comparisonCostText = GasComparisonDisplayFormatter.formatCurrency(item.gasEquivalentCost)
+
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        shape = rowShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                    )
+                    Text(
+                        text = "${item.carName} · ${numberFormat.format(item.miles)} mi",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = actualCostText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (item.hasChargingData) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = comparisonLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.SwapHoriz,
+                        contentDescription = "Change comparison vehicle",
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                    )
+                }
+                Text(
+                    text = comparisonCostText,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SingleVehicleMatchupSplitPill(
+    item: VehicleGasComparisonItem,
+    accentSlot: Int,
+    numberFormat: NumberFormat,
+    onSwapClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val (leftContainerColor, leftContentColor) = vehicleContainerColors(accentSlot)
+    val rightInteractionSource = remember(item.carId) { MutableInteractionSource() }
+    val isRightPressed by rightInteractionSource.collectIsPressedAsState()
+    val rightInnerTargetDp = GasComparisonDisplayFormatter.splitPillInnerRadiusDp(isRightPressed)
+    val morphSpec = remember {
+        spring<Dp>(
+            dampingRatio = ExpressiveMotionTokens.SnappySpring.dampingRatio,
+            stiffness = ExpressiveMotionTokens.SnappySpring.stiffness
+        )
+    }
+    val rightInnerRadius by animateDpAsState(
+        targetValue = rightInnerTargetDp.dp,
+        animationSpec = morphSpec,
+        label = "split_inner_${item.carId}"
+    )
+
+    val leftShape = RoundedCornerShape(
+        topStart = 20.dp,
+        bottomStart = 20.dp,
+        topEnd = 4.dp,
+        bottomEnd = 4.dp
+    )
+    val rightShape = RoundedCornerShape(
+        topStart = rightInnerRadius,
+        bottomStart = rightInnerRadius,
+        topEnd = 20.dp,
+        bottomEnd = 20.dp
+    )
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Surface(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            shape = leftShape,
+            color = leftContainerColor,
+            contentColor = leftContentColor
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "${item.carName} · ${numberFormat.format(item.miles)} mi",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = GasComparisonDisplayFormatter.formatActualChargingCost(item),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = GasComparisonDisplayFormatter.formatSingleVehicleChargingSubtitle(item),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = leftContentColor.copy(alpha = 0.8f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Surface(
+            onClick = onSwapClick,
+            interactionSource = rightInteractionSource,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            shape = rightShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "vs. ${item.comparisonVehicleLabel}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 4.dp)
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.SwapHoriz,
+                        contentDescription = "Change comparison vehicle",
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    text = GasComparisonDisplayFormatter.formatCurrency(item.gasEquivalentCost),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = GasComparisonDisplayFormatter.formatSingleVehicleComparisonSubtitle(item),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun vehicleAccentDotColor(accentSlot: Int): Color = when (accentSlot) {
+    0 -> MaterialTheme.colorScheme.primary
+    1 -> MaterialTheme.colorScheme.tertiary
+    else -> MaterialTheme.colorScheme.secondary
+}
+
+@Composable
+private fun vehicleContainerColors(accentSlot: Int): Pair<Color, Color> = when (accentSlot) {
+    0 -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+    1 -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+    else -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
 }
