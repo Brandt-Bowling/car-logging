@@ -331,7 +331,7 @@ class HomeViewModel(
         viewModelScope.launch {
             _isSyncingGasPrice.value = true
             try {
-                val result = gasPriceSyncService.syncToday()
+                val result = gasPriceSyncService.syncTodayWithTrialBackfill()
                 _toastMessage.emit(GasPriceSyncService.formatSyncResultMessage(result))
             } catch (e: CancellationException) {
                 throw e

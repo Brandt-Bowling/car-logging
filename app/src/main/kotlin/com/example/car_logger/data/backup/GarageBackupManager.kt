@@ -652,6 +652,7 @@ object GarageBackupManager {
         daos.runInTransaction {
             clearDatabaseTables(daos)
         }
+        preferencesManager.setGasPriceTrialBackfillCompleted(false)
         preferencesManager.setMockSeedInitialized(true)
     }
 

@@ -45,7 +45,7 @@ class DailyGasPriceSyncWorker(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val container = AppContainer.from(applicationContext)
         executeSyncLogic {
-            container.gasPriceSyncService.syncToday()
+            container.gasPriceSyncService.syncTodayWithTrialBackfill()
         }
     }
 }
