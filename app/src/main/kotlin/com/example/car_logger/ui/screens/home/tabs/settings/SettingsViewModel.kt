@@ -172,7 +172,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             _isGasPriceSyncing.value = true
             try {
-                val result = syncService.syncToday()
+                val result = syncService.syncTodayWithTrialBackfill()
                 val longDuration = result is GasPriceSyncResult.AuthError ||
                     result is GasPriceSyncResult.RateLimited ||
                     result is GasPriceSyncResult.TransientError

@@ -51,6 +51,9 @@ internal class PricingPreferencesStore(private val dataStore: DataStore<Preferen
     suspend fun getUseCustomGasPrice(): Boolean = useCustomGasPriceFlow.first()
     suspend fun getLastGasPriceSyncTimeMs(): Long = lastGasPriceSyncTimeMsFlow.first()
     suspend fun getLastGasPriceSyncStatus(): String? = lastGasPriceSyncStatusFlow.first()
+    suspend fun isGasPriceTrialBackfillCompleted(): Boolean = dataStore.data.map { prefs ->
+        prefs[PreferencesManager.KEY_GAS_PRICE_TRIAL_BACKFILL_COMPLETED] ?: false
+    }.first()
 
     suspend fun setGasPrice(price: Float) {
         dataStore.edit { prefs ->
@@ -114,6 +117,12 @@ internal class PricingPreferencesStore(private val dataStore: DataStore<Preferen
             } else {
                 prefs[PreferencesManager.KEY_LAST_GAS_PRICE_SYNC_STATUS] = normalized
             }
+        }
+    }
+
+    suspend fun setGasPriceTrialBackfillCompleted(completed: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[PreferencesManager.KEY_GAS_PRICE_TRIAL_BACKFILL_COMPLETED] = completed
         }
     }
 }

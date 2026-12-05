@@ -351,6 +351,302 @@ class GasPriceSyncServiceTest {
         )
     }
 
+    private data class MockHttpResponse(
+        val code: Int,
+        val body: String,
+        val headers: Map<String, String> = emptyMap()
+    )
+
+    private fun withHistoricalDeps(
+        fixedNowMs: Long = 1_795_176_000_000L, // 2026-11-20T12:00:00Z
+        zoneId: ZoneId = ZoneId.of("America/New_York"),
+        earliestHistoryDateProvider: (suspend () -> LocalDate?)? = null,
+        httpHandler: (okhttp3.Request) -> MockHttpResponse,
+        block: suspend (
+            prefs: PreferencesManager,
+            dao: FakeGasPriceSnapshotDao,
+            service: GasPriceSyncService,
+            capturedRequests: List<okhttp3.Request>
+        ) -> Unit
+    ) = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val dataStore = PreferenceDataStoreFactory.create(
+                scope = scope,
+                produceFile = { File(tempFolder.newFolder("gas_hist_${System.nanoTime()}"), "prefs.preferences_pb") }
+            )
+            val prefs = PreferencesManager(dataStore, AesGcmSecretCipher.createInMemory())
+            val dao = FakeGasPriceSnapshotDao()
+            val requests = mutableListOf<okhttp3.Request>()
+            val client = OkHttpClient.Builder()
+                .addInterceptor(Interceptor { chain ->
+                    val req = chain.request()
+                    requests += req
+                    val mock = httpHandler(req)
+                    Response.Builder()
+                        .request(req)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(mock.code)
+                        .message("HTTP ${mock.code}")
+                        .apply {
+                            mock.headers.forEach { (name, value) -> header(name, value) }
+                        }
+                        .body(mock.body.toResponseBody("application/json".toMediaType()))
+                        .build()
+                })
+                .build()
+            val service = GasPriceSyncService(
+                preferencesManager = prefs,
+                gasPriceSnapshotDao = dao,
+                httpClient = client,
+                clock = { fixedNowMs },
+                zoneId = zoneId,
+                earliestHistoryDateProvider = earliestHistoryDateProvider
+            )
+            block(prefs, dao, service, requests)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `trial backfill paginates historical prices, preserves existing snapshots, and runs only once`() {
+        val fixedMs = 1_795_176_000_000L // 2026-11-20 in America/New_York
+        withHistoricalDeps(
+            fixedNowMs = fixedMs,
+            httpHandler = { req ->
+                val url = req.url.toString()
+                when {
+                    url.contains("/v1/prices/latest") -> MockHttpResponse(
+                        code = 200,
+                        body = """{"status":"success","data":{"price":3.25}}"""
+                    )
+                    url.contains("/v1/prices/historical") && req.url.queryParameter("page") == "1" -> MockHttpResponse(
+                        code = 200,
+                        headers = mapOf("X-Total-Pages" to "2"),
+                        body = """
+                            {
+                              "status": "success",
+                              "data": {
+                                "prices": [
+                                  {"price": 3.99, "created_at": "2026-11-20T00:00:00.000Z"},
+                                  {"price": 3.21, "source_date": "2026-11-19"},
+                                  {"price": 3.18, "created_at": "2026-11-18T00:00:00.000Z"}
+                                ]
+                              }
+                            }
+                        """.trimIndent()
+                    )
+                    url.contains("/v1/prices/historical") && req.url.queryParameter("page") == "2" -> MockHttpResponse(
+                        code = 200,
+                        headers = mapOf("X-Total-Pages" to "2"),
+                        body = """
+                            {
+                              "status": "success",
+                              "data": {
+                                "prices": [
+                                  {"price": 3.10, "observed_at": "2026-11-17T15:30:00.000Z"},
+                                  {"price": 3.05, "created_at": "2026-11-16T00:00:00.000Z"},
+                                  {"price": 0.0, "created_at": "2026-11-15T00:00:00.000Z"}
+                                ]
+                              }
+                            }
+                        """.trimIndent()
+                    )
+                    else -> MockHttpResponse(404, "{}")
+                }
+            }
+        ) { prefs, dao, service, requests ->
+            // Existing snapshot for 2026-11-18 from prior state must remain untouched.
+            val existingPrior = GasPriceSnapshotEntity(
+                dateIso = "2026-11-18",
+                epochDay = LocalDate.of(2026, 11, 18).toEpochDay(),
+                stateCode = "CA",
+                pricePerGallon = 4.65,
+                fetchedAtMs = 1_795_000_000_000L
+            )
+            dao.upsertSnapshot(existingPrior)
+            prefs.setOilPriceApiKey("trial_key_1")
+            prefs.setGasPriceStateCode("OH")
+
+            val firstResult = service.syncTodayWithTrialBackfill() as GasPriceSyncResult.Synced
+            assertEquals(3.25, firstResult.snapshot.pricePerGallon, 0.0001)
+            assertEquals(3, firstResult.backfilledCount)
+            assertTrue(prefs.isGasPriceTrialBackfillCompleted())
+            assertEquals(3, requests.size)
+
+            val page1Url = requests[1].url
+            assertEquals("GASOLINE_RETAIL_STATE_OH_USD", page1Url.queryParameter("by_code"))
+            assertEquals("daily", page1Url.queryParameter("interval"))
+            assertEquals("500", page1Url.queryParameter("per_page"))
+            assertEquals("2025-11-20", page1Url.queryParameter("start_date"))
+            assertEquals("2026-11-19", page1Url.queryParameter("end_date"))
+
+            val all = dao.getAllSnapshotsList()
+            assertEquals(listOf("2026-11-20", "2026-11-19", "2026-11-18", "2026-11-17", "2026-11-16"), all.map { it.dateIso })
+            assertEquals("OH", all[0].stateCode)
+            assertEquals(3.25, all[0].pricePerGallon, 0.0001)
+            assertEquals("CA", all[2].stateCode)
+            assertEquals(4.65, all[2].pricePerGallon, 0.0001)
+            assertTrue(GasPriceSyncService.formatSyncResultMessage(firstResult).contains("backfilled 3 days"))
+            assertFalse(GasPriceSyncService.isErrorSyncStatus(prefs.getLastGasPriceSyncStatus()))
+
+            // Second sync skips /v1/prices/historical completely (1 request for /latest only).
+            val secondResult = service.syncTodayWithTrialBackfill() as GasPriceSyncResult.Synced
+            assertEquals(0, secondResult.backfilledCount)
+            assertEquals(4, requests.size)
+            assertTrue(requests.last().url.toString().contains("/v1/prices/latest"))
+        }
+    }
+
+    @Test
+    fun `402 UPGRADE_REQUIRED on historical endpoint settles backfill without failing daily sync`() {
+        withHistoricalDeps(
+            httpHandler = { req ->
+                if (req.url.toString().contains("/v1/prices/latest")) {
+                    MockHttpResponse(200, """{"status":"success","data":{"price":3.33}}""")
+                } else {
+                    MockHttpResponse(
+                        402,
+                        """
+                        {
+                          "error": "Historical data requires paid access",
+                          "error_code": "UPGRADE_REQUIRED",
+                          "reason": "trial_ended"
+                        }
+                        """.trimIndent()
+                    )
+                }
+            }
+        ) { prefs, dao, service, requests ->
+            prefs.setOilPriceApiKey("expired_trial_key")
+            prefs.setGasPriceStateCode("OH")
+
+            val firstResult = service.syncTodayWithTrialBackfill() as GasPriceSyncResult.Synced
+            assertEquals(0, firstResult.backfilledCount)
+            assertEquals(3.33, firstResult.snapshot.pricePerGallon, 0.0001)
+            assertEquals(1, dao.getAllSnapshotsList().size)
+            assertTrue(prefs.isGasPriceTrialBackfillCompleted())
+            assertFalse(GasPriceSyncService.isErrorSyncStatus(prefs.getLastGasPriceSyncStatus()))
+            assertEquals(2, requests.size)
+
+            // Subsequent syncs do not waste daily free-tier calls on /v1/prices/historical.
+            service.syncTodayWithTrialBackfill()
+            assertEquals(3, requests.size)
+            assertTrue(requests.last().url.toString().contains("/v1/prices/latest"))
+        }
+    }
+
+    @Test
+    fun `transient 503 on historical endpoint keeps today synced and allows retry on next sync`() {
+        var failHistory = true
+        withHistoricalDeps(
+            httpHandler = { req ->
+                when {
+                    req.url.toString().contains("/v1/prices/latest") ->
+                        MockHttpResponse(200, """{"status":"success","data":{"price":3.40}}""")
+                    failHistory ->
+                        MockHttpResponse(503, """{"message":"Temporarily unavailable"}""")
+                    else ->
+                        MockHttpResponse(
+                            200,
+                            """{"status":"success","data":{"prices":[{"price":3.35,"source_date":"2026-11-19"}]}}"""
+                        )
+                }
+            }
+        ) { prefs, dao, service, requests ->
+            prefs.setOilPriceApiKey("trial_key_retry")
+            prefs.setGasPriceStateCode("OH")
+
+            val first = service.syncTodayWithTrialBackfill() as GasPriceSyncResult.Synced
+            assertEquals(0, first.backfilledCount)
+            assertFalse(prefs.isGasPriceTrialBackfillCompleted())
+            assertEquals(1, dao.getAllSnapshotsList().size)
+
+            failHistory = false
+            val second = service.syncTodayWithTrialBackfill() as GasPriceSyncResult.Synced
+            assertEquals(1, second.backfilledCount)
+            assertTrue(prefs.isGasPriceTrialBackfillCompleted())
+            assertEquals(2, dao.getAllSnapshotsList().size)
+            assertEquals(4, requests.size)
+        }
+    }
+
+    @Test
+    fun `earliestHistoryDateProvider extends backfill start_date and clamps at five years`() {
+        val fixedMs = 1_795_176_000_000L // 2026-11-20
+        withHistoricalDeps(
+            fixedNowMs = fixedMs,
+            earliestHistoryDateProvider = { LocalDate.of(2019, 1, 1) },
+            httpHandler = { req ->
+                if (req.url.toString().contains("/v1/prices/latest")) {
+                    MockHttpResponse(200, """{"status":"success","data":{"price":3.12}}""")
+                } else {
+                    MockHttpResponse(200, """{"status":"success","data":{"prices":[]}}""")
+                }
+            }
+        ) { prefs, _, service, requests ->
+            prefs.setOilPriceApiKey("trial_key_clamp")
+            prefs.setGasPriceStateCode("OH")
+
+            val result = service.syncTodayWithTrialBackfill() as GasPriceSyncResult.Synced
+            assertEquals(0, result.backfilledCount)
+            assertTrue(prefs.isGasPriceTrialBackfillCompleted())
+
+            val historyReq = requests[1].url
+            assertEquals("2021-11-20", historyReq.queryParameter("start_date"))
+            assertEquals("2026-11-19", historyReq.queryParameter("end_date"))
+        }
+    }
+
+    @Test
+    fun `updateApiKeyAndScheduleSync resets trial backfill flag only when key changes`() = withDeps { prefs, _, _, _ ->
+        val noOpScheduler = object : com.example.car_logger.services.SyncSchedulerController {
+            override fun scheduleDailyOdometerPoll() = Unit
+            override fun cancelDailyOdometerPoll() = Unit
+            override fun scheduleChargerSync(targetHour: Int, targetMinute: Int) = Unit
+            override fun cancelChargerSync() = Unit
+            override fun scheduleWorkChargingSync(startHour: Int, startMinute: Int, endHour: Int, endMinute: Int) = Unit
+            override fun cancelWorkChargingSync() = Unit
+            override fun scheduleDailyGasPriceSync() = Unit
+            override fun cancelDailyGasPriceSync() = Unit
+        }
+        prefs.setGasPriceStateCode("OH")
+
+        GasPriceSyncService.updateApiKeyAndScheduleSync("key_alpha", prefs, noOpScheduler)
+        prefs.setGasPriceTrialBackfillCompleted(true)
+
+        // Saving the same key keeps backfill completed.
+        GasPriceSyncService.updateApiKeyAndScheduleSync("  key_alpha  ", prefs, noOpScheduler)
+        assertTrue(prefs.isGasPriceTrialBackfillCompleted())
+
+        // Switching to a new trial key resets backfill so it can run once for the new key.
+        GasPriceSyncService.updateApiKeyAndScheduleSync("key_beta", prefs, noOpScheduler)
+        assertFalse(prefs.isGasPriceTrialBackfillCompleted())
+    }
+
+    @Test
+    fun `CancellationException during historical backfill is rethrown`() {
+        withHistoricalDeps(
+            httpHandler = { req ->
+                if (req.url.toString().contains("/v1/prices/latest")) {
+                    MockHttpResponse(200, """{"status":"success","data":{"price":3.20}}""")
+                } else {
+                    throw CancellationException("Cancelled backfill")
+                }
+            }
+        ) { prefs, _, service, _ ->
+            prefs.setOilPriceApiKey("trial_key_cancel")
+            prefs.setGasPriceStateCode("OH")
+            try {
+                service.syncTodayWithTrialBackfill()
+                fail("Expected CancellationException to be rethrown")
+            } catch (e: CancellationException) {
+                assertEquals("Cancelled backfill", e.message)
+            }
+        }
+    }
+
     class FakeGasPriceSnapshotDao : GasPriceSnapshotDao {
         val snapshots = linkedMapOf<String, GasPriceSnapshotEntity>()
         private val flow = MutableStateFlow<List<GasPriceSnapshotEntity>>(emptyList())

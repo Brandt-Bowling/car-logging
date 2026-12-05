@@ -131,6 +131,7 @@ class PreferencesManager internal constructor(
         val KEY_USE_CUSTOM_GAS_PRICE = booleanPreferencesKey("use_custom_gas_price")
         val KEY_LAST_GAS_PRICE_SYNC_TIME = longPreferencesKey("last_gas_price_sync_time_ms")
         val KEY_LAST_GAS_PRICE_SYNC_STATUS = stringPreferencesKey("last_gas_price_sync_status")
+        val KEY_GAS_PRICE_TRIAL_BACKFILL_COMPLETED = booleanPreferencesKey("gas_price_trial_backfill_completed")
 
         const val DEFAULT_GARAGE_NAME = "My Garage"
         const val DEFAULT_COOLDOWN_HOURS = 72
@@ -169,6 +170,7 @@ class PreferencesManager internal constructor(
     suspend fun getUseCustomGasPrice(): Boolean = pricingStore.getUseCustomGasPrice()
     suspend fun getLastGasPriceSyncTimeMs(): Long = pricingStore.getLastGasPriceSyncTimeMs()
     suspend fun getLastGasPriceSyncStatus(): String? = pricingStore.getLastGasPriceSyncStatus()
+    suspend fun isGasPriceTrialBackfillCompleted(): Boolean = pricingStore.isGasPriceTrialBackfillCompleted()
     suspend fun setGasPrice(price: Float) = pricingStore.setGasPrice(price)
     suspend fun setBaselineMpg(mpg: Float) = pricingStore.setBaselineMpg(mpg)
     suspend fun setDefaultElectricityRate(rate: Float) = pricingStore.setDefaultElectricityRate(rate)
@@ -178,6 +180,7 @@ class PreferencesManager internal constructor(
     suspend fun setUseCustomGasPrice(enabled: Boolean) = pricingStore.setUseCustomGasPrice(enabled)
     suspend fun setLastGasPriceSyncTimeMs(timestampMs: Long) = pricingStore.setLastGasPriceSyncTimeMs(timestampMs)
     suspend fun setLastGasPriceSyncStatus(status: String?) = pricingStore.setLastGasPriceSyncStatus(status)
+    suspend fun setGasPriceTrialBackfillCompleted(completed: Boolean) = pricingStore.setGasPriceTrialBackfillCompleted(completed)
 
     // General
     val garageNameFlow: Flow<String> get() = generalStore.garageNameFlow

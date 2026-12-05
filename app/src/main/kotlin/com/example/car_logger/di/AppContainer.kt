@@ -184,7 +184,24 @@ class AppContainer private constructor(
         gasPriceSyncServiceOverride ?: GasPriceSyncService(
             preferencesManager = preferencesManager,
             gasPriceSnapshotDao = gasPriceSnapshotDao,
-            httpClient = httpClient
+            httpClient = httpClient,
+            earliestHistoryDateProvider = {
+                val minTs = odometerLogDao.getAllLogsList()
+                    .asSequence()
+                    .filter {
+                        it.source != "MAINTENANCE" &&
+                            it.source != "INITIAL" &&
+                            !it.id.startsWith("rec_") &&
+                            !it.id.startsWith("car_odo_") &&
+                            it.timestamp > 0L
+                    }
+                    .minOfOrNull { it.timestamp }
+                minTs?.let { ts ->
+                    java.time.Instant.ofEpochMilli(ts)
+                        .atZone(java.time.ZoneId.systemDefault())
+                        .toLocalDate()
+                }
+            }
         )
     }
 
