@@ -2,6 +2,8 @@ package com.example.car_logger.ui.screens.home.tabs.insights
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +53,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -58,6 +61,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.car_logger.data.gas.UsStateCatalog
+import com.example.car_logger.data.insights.GasPriceHistoryBucket
+import com.example.car_logger.data.insights.GasPriceHistoryPoint
+import com.example.car_logger.data.insights.GasPricePeriodHistory
+import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.insights.InsightsUiState
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.services.GasPriceSyncService
@@ -309,9 +316,13 @@ private fun AutoDailyGasPriceContent(
             onSyncGasPriceNow = onSyncGasPriceNow
         )
 
-        // Compact 7-day Gas Price Snapshots chart
+        // Gas Price Snapshots chart matching current Insights date range
+        val effectiveHistory = remember(state.gasPricePeriodHistory, state.recentGasPriceSnapshots) {
+            resolveEffectivePeriodHistory(state)
+        }
         GasPriceSnapshotsChartCard(
-            snapshots = state.recentGasPriceSnapshots
+            history = effectiveHistory,
+            hasAnyRecordedSnapshots = state.recentGasPriceSnapshots.isNotEmpty()
         )
     }
 }
@@ -412,9 +423,13 @@ private fun GasPriceSyncStatusCard(
 
 @Composable
 private fun GasPriceSnapshotsChartCard(
-    snapshots: List<GasPriceSnapshotEntity>,
+    history: GasPricePeriodHistory,
+    hasAnyRecordedSnapshots: Boolean,
     modifier: Modifier = Modifier
 ) {
+    var inspectedPointIndex by remember(history) { mutableStateOf<Int?>(null) }
+    var inspectedBucketIndex by remember(history) { mutableStateOf<Int?>(null) }
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -426,31 +441,50 @@ private fun GasPriceSnapshotsChartCard(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (snapshots.isEmpty()) {
+            val headerTitle = if (history.windowLabel.isNotBlank()) {
+                "Gas Price Snapshots · ${history.windowLabel}"
+            } else {
+                "Gas Price Snapshots"
+            }
+
+            if (history.points.isEmpty()) {
                 Text(
-                    text = "Gas Price Snapshots",
+                    text = headerTitle,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "No daily snapshots recorded yet. Using your stored fallback rate until the first state sync.",
+                    text = if (hasAnyRecordedSnapshots && history.windowLabel.isNotBlank()) {
+                        "No snapshots recorded for ${history.windowLabel}. Using your earliest snapshot or fallback rate for this period."
+                    } else {
+                        "No daily snapshots recorded yet. Using your stored fallback rate until the first state sync."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                val minPrice = snapshots.minOf { it.pricePerGallon }
-                val maxPrice = snapshots.maxOf { it.pricePerGallon }
+                val minPrice = history.minPrice ?: history.points.minOf { it.pricePerGallon }
+                val maxPrice = history.maxPrice ?: history.points.maxOf { it.pricePerGallon }
+                val avgPrice = history.avgPrice ?: history.points.map { it.pricePerGallon }.average()
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Gas Price Snapshots (${snapshots.size}d)",
+                        text = headerTitle,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
                     )
                     Text(
                         text = if (maxPrice - minPrice < 0.005) {
@@ -464,39 +498,60 @@ private fun GasPriceSnapshotsChartCard(
                     )
                 }
 
-                SnapshotSparklineCanvas(
-                    snapshots = snapshots,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    snapshots.forEach { snap ->
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = String.format(Locale.US, "$%.2f", snap.pricePerGallon),
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = formatShortSnapshotDate(snap.dateIso, snap.epochDay),
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1
-                            )
+                val inspectedPoint = inspectedPointIndex?.let { history.points.getOrNull(it) }
+                val inspectedBucket = inspectedBucketIndex?.let { history.buckets.getOrNull(it) }
+                val summaryText = when {
+                    inspectedPoint != null -> {
+                        val stateSuffix = inspectedPoint.stateCode.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+                        "${inspectedPoint.label} · ${String.format(Locale.US, "$%.2f/gal", inspectedPoint.pricePerGallon)}$stateSuffix"
+                    }
+                    inspectedBucket != null -> {
+                        val bucketAvg = inspectedBucket.avgPricePerGallon
+                        if (bucketAvg != null) {
+                            "${inspectedBucket.label} · Avg ${String.format(Locale.US, "$%.2f/gal", bucketAvg)} (${inspectedBucket.snapshotCount}d)"
+                        } else {
+                            "${inspectedBucket.label} · No snapshots"
                         }
                     }
+                    else -> {
+                        "Avg ${String.format(Locale.US, "$%.2f/gal", avgPrice)} · ${history.points.size}d recorded"
+                    }
+                }
+                Text(
+                    text = summaryText,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = if (inspectedPoint != null || inspectedBucket != null) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (inspectedPoint != null || inspectedBucket != null) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                SnapshotSparklineCanvas(
+                    history = history,
+                    inspectedPointIndex = inspectedPointIndex,
+                    onSelectPoint = { idx ->
+                        inspectedBucketIndex = null
+                        inspectedPointIndex = if (inspectedPointIndex == idx) null else idx
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(72.dp)
+                )
+
+                if (history.buckets.isNotEmpty()) {
+                    SnapshotBucketsRow(
+                        buckets = history.buckets,
+                        isCompactMonthLetters = history.granularity == InsightsTimeGranularity.YTD,
+                        inspectedBucketIndex = inspectedBucketIndex,
+                        onSelectBucket = { idx ->
+                            inspectedPointIndex = null
+                            inspectedBucketIndex = if (inspectedBucketIndex == idx) null else idx
+                        }
+                    )
                 }
             }
         }
@@ -504,52 +559,139 @@ private fun GasPriceSnapshotsChartCard(
 }
 
 @Composable
+private fun SnapshotBucketsRow(
+    buckets: List<GasPriceHistoryBucket>,
+    isCompactMonthLetters: Boolean,
+    inspectedBucketIndex: Int?,
+    onSelectBucket: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        buckets.forEachIndexed { index, bucket ->
+            val isSelected = inspectedBucketIndex == index
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { onSelectBucket(index) }
+                    .padding(vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (!isCompactMonthLetters) {
+                    Text(
+                        text = bucket.avgPricePerGallon?.let {
+                            String.format(Locale.US, "$%.2f", it)
+                        } ?: "—",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
+                        color = when {
+                            isSelected -> MaterialTheme.colorScheme.primary
+                            bucket.avgPricePerGallon != null -> MaterialTheme.colorScheme.onSurface
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                        },
+                        textAlign = TextAlign.Center,
+                        maxLines = 1
+                    )
+                }
+                Text(
+                    text = bucket.shortLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = if (isCompactMonthLetters) 11.sp else 9.sp
+                    ),
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = when {
+                        isSelected -> MaterialTheme.colorScheme.primary
+                        bucket.snapshotCount > 0 -> MaterialTheme.colorScheme.onSurfaceVariant
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                    },
+                    textAlign = TextAlign.Center,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun SnapshotSparklineCanvas(
-    snapshots: List<GasPriceSnapshotEntity>,
+    history: GasPricePeriodHistory,
+    inspectedPointIndex: Int?,
+    onSelectPoint: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val lineColor = MaterialTheme.colorScheme.primary
+    val guideColor = MaterialTheme.colorScheme.outlineVariant
     val fillTop = lineColor.copy(alpha = 0.25f)
     val fillBottom = lineColor.copy(alpha = 0.0f)
+    val points = history.points
+    val bucketCount = history.buckets.size
 
-    Box(modifier = modifier) {
+    Box(
+        modifier = modifier.pointerInput(history) {
+            detectTapGestures { tapOffset ->
+                if (points.isEmpty()) return@detectTapGestures
+                val padX = if (bucketCount > 0) size.width / (bucketCount * 2f) else 12.dp.toPx()
+                val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
+                val xPositions = computeSparklineXPositions(
+                    points = points,
+                    startEpochDay = history.startEpochDay,
+                    endEpochDay = history.endEpochDay,
+                    padX = padX,
+                    usableW = usableW,
+                    width = size.width.toFloat()
+                )
+                val nearestIdx = xPositions.indices.minByOrNull { idx ->
+                    kotlin.math.abs(xPositions[idx] - tapOffset.x)
+                }
+                if (nearestIdx != null) {
+                    onSelectPoint(nearestIdx)
+                }
+            }
+        }
+    ) {
         Canvas(modifier = Modifier.matchParentSize()) {
-            if (snapshots.isEmpty()) return@Canvas
-            val minP = snapshots.minOf { it.pricePerGallon }
-            val maxP = snapshots.maxOf { it.pricePerGallon }
+            if (points.isEmpty()) return@Canvas
+            val minP = points.minOf { it.pricePerGallon }
+            val maxP = points.maxOf { it.pricePerGallon }
             val range = (maxP - minP).takeIf { it > 0.005 } ?: 0.20
-            val padX = size.width / (snapshots.size * 2f)
+            val padX = if (bucketCount > 0) size.width / (bucketCount * 2f) else 12.dp.toPx()
             val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
             val topPad = 10.dp.toPx()
             val botPad = 10.dp.toPx()
             val usableH = (size.height - topPad - botPad).coerceAtLeast(1f)
 
-            val points = snapshots.mapIndexed { index, snap ->
-                val x = if (snapshots.size == 1) {
-                    size.width / 2f
-                } else {
-                    padX + usableW * (index.toFloat() / (snapshots.size - 1).toFloat())
-                }
+            val xPositions = computeSparklineXPositions(
+                points = points,
+                startEpochDay = history.startEpochDay,
+                endEpochDay = history.endEpochDay,
+                padX = padX,
+                usableW = usableW,
+                width = size.width
+            )
+            val offsets = points.mapIndexed { index, pt ->
+                val x = xPositions[index]
                 val normalizedY = if (maxP - minP <= 0.005) {
                     0.5f
                 } else {
-                    ((snap.pricePerGallon - minP) / range).toFloat().coerceIn(0f, 1f)
+                    ((pt.pricePerGallon - minP) / range).toFloat().coerceIn(0f, 1f)
                 }
                 val y = topPad + usableH * (1f - normalizedY)
                 Offset(x, y)
             }
 
-            if (points.size >= 2) {
+            if (offsets.size >= 2) {
                 val linePath = Path().apply {
-                    moveTo(points.first().x, points.first().y)
-                    for (i in 1 until points.size) {
-                        lineTo(points[i].x, points[i].y)
+                    moveTo(offsets.first().x, offsets.first().y)
+                    for (i in 1 until offsets.size) {
+                        lineTo(offsets[i].x, offsets[i].y)
                     }
                 }
                 val fillPath = Path().apply {
                     addPath(linePath)
-                    lineTo(points.last().x, size.height)
-                    lineTo(points.first().x, size.height)
+                    lineTo(offsets.last().x, size.height)
+                    lineTo(offsets.first().x, size.height)
                     close()
                 }
                 drawPath(
@@ -563,15 +705,104 @@ private fun SnapshotSparklineCanvas(
                 )
             }
 
-            points.forEach { pt ->
+            if (offsets.size <= 14) {
+                offsets.forEach { pt ->
+                    drawCircle(
+                        color = lineColor,
+                        radius = 3.5.dp.toPx(),
+                        center = pt
+                    )
+                }
+            } else {
                 drawCircle(
                     color = lineColor,
-                    radius = 4.dp.toPx(),
-                    center = pt
+                    radius = 3.5.dp.toPx(),
+                    center = offsets.last()
+                )
+            }
+
+            val activeIdx = inspectedPointIndex?.takeIf { it in offsets.indices }
+            if (activeIdx != null) {
+                val activeOffset = offsets[activeIdx]
+                drawLine(
+                    color = guideColor,
+                    start = Offset(activeOffset.x, 0f),
+                    end = Offset(activeOffset.x, size.height),
+                    strokeWidth = 1.dp.toPx()
+                )
+                drawCircle(
+                    color = lineColor,
+                    radius = 5.5.dp.toPx(),
+                    center = activeOffset
                 )
             }
         }
     }
+}
+
+private fun computeSparklineXPositions(
+    points: List<GasPriceHistoryPoint>,
+    startEpochDay: Long,
+    endEpochDay: Long,
+    padX: Float,
+    usableW: Float,
+    width: Float
+): List<Float> {
+    val spanDays = endEpochDay - startEpochDay
+    return if (spanDays > 0L) {
+        points.map { pt ->
+            val fraction = ((pt.epochDay - startEpochDay).toFloat() / spanDays.toFloat()).coerceIn(0f, 1f)
+            padX + usableW * fraction
+        }
+    } else if (points.size == 1) {
+        listOf(width / 2f)
+    } else {
+        points.indices.map { index ->
+            padX + usableW * (index.toFloat() / (points.size - 1).toFloat())
+        }
+    }
+}
+
+private fun resolveEffectivePeriodHistory(state: InsightsUiState): GasPricePeriodHistory {
+    val periodHistory = state.gasPricePeriodHistory
+    if (periodHistory.windowLabel.isNotBlank() ||
+        periodHistory.points.isNotEmpty() ||
+        periodHistory.buckets.isNotEmpty()
+    ) {
+        return periodHistory
+    }
+    val recent = state.recentGasPriceSnapshots
+        .filter { it.pricePerGallon.isFinite() && it.pricePerGallon > 0.0 }
+        .sortedWith(compareBy<GasPriceSnapshotEntity> { it.epochDay }.thenBy { it.fetchedAtMs })
+    if (recent.isEmpty()) {
+        return periodHistory
+    }
+    return GasPricePeriodHistory(
+        windowLabel = state.observationWindowText,
+        granularity = state.granularity,
+        startEpochDay = recent.first().epochDay,
+        endEpochDay = recent.last().epochDay,
+        points = recent.map { snap ->
+            GasPriceHistoryPoint(
+                dateIso = snap.dateIso,
+                epochDay = snap.epochDay,
+                pricePerGallon = snap.pricePerGallon,
+                stateCode = snap.stateCode,
+                label = formatShortSnapshotDate(snap.dateIso, snap.epochDay)
+            )
+        },
+        buckets = recent.map { snap ->
+            GasPriceHistoryBucket(
+                label = formatShortSnapshotDate(snap.dateIso, snap.epochDay),
+                shortLabel = formatShortSnapshotDate(snap.dateIso, snap.epochDay),
+                avgPricePerGallon = snap.pricePerGallon,
+                snapshotCount = 1
+            )
+        },
+        minPrice = recent.minOf { it.pricePerGallon },
+        maxPrice = recent.maxOf { it.pricePerGallon },
+        avgPrice = recent.map { it.pricePerGallon }.average()
+    )
 }
 
 @Composable

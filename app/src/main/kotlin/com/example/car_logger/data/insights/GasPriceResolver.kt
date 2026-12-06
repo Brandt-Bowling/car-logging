@@ -1,7 +1,9 @@
 package com.example.car_logger.data.insights
 
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -24,12 +26,17 @@ internal data class GasPricePeriodMetadata(
     val areaLabel: String,
     val isStale: Boolean,
     val asOfDateIso: String?,
-    val recentSnapshots: List<GasPriceSnapshotEntity>
+    val recentSnapshots: List<GasPriceSnapshotEntity>,
+    val periodHistory: GasPricePeriodHistory = GasPricePeriodHistory()
 )
 
 internal object GasPriceResolver {
 
     private val asOfFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+    private val slashDateFormatter = DateTimeFormatter.ofPattern("M/d", Locale.US)
+    private val pointWeekFormatter = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
+    private val pointMonthFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+    private val pointYearFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
 
     fun resolvePriceForDate(
         date: LocalDate,
@@ -98,7 +105,10 @@ internal object GasPriceResolver {
         today: LocalDate,
         granularity: InsightsTimeGranularity = InsightsTimeGranularity.WEEKLY,
         effectivePriceOverride: Double? = null,
-        matchedStateCodes: Set<String> = emptySet()
+        matchedStateCodes: Set<String> = emptySet(),
+        intervals: List<DateInterval> = emptyList(),
+        windowLabel: String = "",
+        zoneId: ZoneId = ZoneId.systemDefault()
     ): GasPricePeriodMetadata {
         val valid = validSnapshots(snapshots)
         val defaultResolved = resolvePriceForDate(
@@ -116,12 +126,97 @@ internal object GasPriceResolver {
             matchedStateCodes = matchedStateCodes
         )
         val stale = resolveStaleStatus(valid, today, useCustomGasPrice)
+        val recent = recentChronologicalSnapshots(valid)
+        val periodHistory = buildPeriodHistory(
+            snapshots = valid,
+            intervals = intervals,
+            granularity = granularity,
+            windowLabel = windowLabel,
+            zoneId = zoneId
+        )
         return GasPricePeriodMetadata(
             effectiveGasPrice = effectivePrice,
             areaLabel = areaLabel,
             isStale = stale.isStale,
             asOfDateIso = stale.asOfDateIso,
-            recentSnapshots = recentChronologicalSnapshots(valid)
+            recentSnapshots = recent,
+            periodHistory = periodHistory
+        )
+    }
+
+    fun buildPeriodHistory(
+        snapshots: List<GasPriceSnapshotEntity>,
+        intervals: List<DateInterval>,
+        granularity: InsightsTimeGranularity,
+        windowLabel: String,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): GasPricePeriodHistory {
+        val chronological = validSnapshots(snapshots)
+            .sortedWith(compareBy<GasPriceSnapshotEntity> { it.epochDay }.thenBy { it.fetchedAtMs })
+            .associateBy { it.epochDay }
+            .values
+            .sortedBy { it.epochDay }
+
+        if (intervals.isEmpty()) {
+            return GasPricePeriodHistory(
+                windowLabel = windowLabel,
+                granularity = granularity
+            )
+        }
+
+        val startDay = Instant.ofEpochMilli(intervals.first().startMs).atZone(zoneId).toLocalDate()
+        val endDay = Instant.ofEpochMilli(intervals.last().endMs).atZone(zoneId).toLocalDate()
+        val startEpochDay = startDay.toEpochDay()
+        val endEpochDay = endDay.toEpochDay()
+
+        val periodSnapshots = chronological.filter { it.epochDay in startEpochDay..endEpochDay }
+        val points = periodSnapshots.map { snap ->
+            val snapDate = runCatching { LocalDate.parse(snap.dateIso) }
+                .getOrElse { LocalDate.ofEpochDay(snap.epochDay) }
+            val pointFormatter = when (granularity) {
+                InsightsTimeGranularity.WEEKLY -> pointWeekFormatter
+                InsightsTimeGranularity.MONTHLY -> pointMonthFormatter
+                InsightsTimeGranularity.YTD -> pointYearFormatter
+            }
+            GasPriceHistoryPoint(
+                dateIso = snap.dateIso,
+                epochDay = snap.epochDay,
+                pricePerGallon = snap.pricePerGallon,
+                stateCode = snap.stateCode,
+                label = snapDate.format(pointFormatter)
+            )
+        }
+
+        val buckets = intervals.map { interval ->
+            val bStartDay = Instant.ofEpochMilli(interval.startMs).atZone(zoneId).toLocalDate()
+            val bEndDay = Instant.ofEpochMilli(interval.endMs).atZone(zoneId).toLocalDate()
+            val bStartEpoch = bStartDay.toEpochDay()
+            val bEndEpoch = bEndDay.toEpochDay()
+            val inBucket = periodSnapshots.filter { it.epochDay in bStartEpoch..bEndEpoch }
+            val avg = inBucket.takeIf { it.isNotEmpty() }?.map { it.pricePerGallon }?.average()
+            val shortLabel = when (granularity) {
+                InsightsTimeGranularity.WEEKLY -> bStartDay.format(slashDateFormatter)
+                InsightsTimeGranularity.MONTHLY -> bStartDay.format(slashDateFormatter)
+                InsightsTimeGranularity.YTD -> interval.shortLabel.take(1)
+            }
+            GasPriceHistoryBucket(
+                label = interval.label,
+                shortLabel = shortLabel,
+                avgPricePerGallon = avg,
+                snapshotCount = inBucket.size
+            )
+        }
+
+        return GasPricePeriodHistory(
+            windowLabel = windowLabel,
+            granularity = granularity,
+            startEpochDay = startEpochDay,
+            endEpochDay = endEpochDay,
+            points = points,
+            buckets = buckets,
+            minPrice = periodSnapshots.minOfOrNull { it.pricePerGallon },
+            maxPrice = periodSnapshots.maxOfOrNull { it.pricePerGallon },
+            avgPrice = periodSnapshots.takeIf { it.isNotEmpty() }?.map { it.pricePerGallon }?.average()
         )
     }
 

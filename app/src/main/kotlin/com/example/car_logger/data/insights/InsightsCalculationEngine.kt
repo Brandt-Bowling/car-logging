@@ -157,6 +157,7 @@ object InsightsCalculationEngine {
         val (gasComparison, gasMetadata) = computeGasComparison(
             context = electricityContext,
             granularity = granularity,
+            periodOffset = periodOffset,
             logsByCarId = logsByCarId,
             fallbackBaselineMpg = effectiveMpg,
             gasPrice = gasPrice,
@@ -202,7 +203,8 @@ object InsightsCalculationEngine {
             gasPriceAreaLabel = gasMetadata.areaLabel,
             gasPriceIsStale = gasMetadata.isStale,
             gasPriceAsOfDateIso = gasMetadata.asOfDateIso,
-            recentGasPriceSnapshots = gasMetadata.recentSnapshots
+            recentGasPriceSnapshots = gasMetadata.recentSnapshots,
+            gasPricePeriodHistory = gasMetadata.periodHistory
         )
     }
 
@@ -236,13 +238,17 @@ object InsightsCalculationEngine {
         car2: Car?
     ): InsightsUiState {
         val today = Instant.ofEpochMilli(input.nowMs).atZone(zoneId).toLocalDate()
+        val windowLabel = formatObservationWindowText(input.granularity, input.periodOffset, today)
         val gasMeta = GasPriceResolver.buildPeriodMetadata(
             snapshots = input.gasPriceSnapshots,
             fallbackGasPrice = input.gasPrice,
             useCustomGasPrice = input.useCustomGasPrice,
             gasPriceStateCode = input.gasPriceStateCode,
             today = today,
-            granularity = input.granularity
+            granularity = input.granularity,
+            intervals = input.intervals,
+            windowLabel = windowLabel,
+            zoneId = zoneId
         )
         return InsightsUiState(
             selectedCarId = input.selectedCarId,
@@ -268,7 +274,8 @@ object InsightsCalculationEngine {
             gasPriceAreaLabel = gasMeta.areaLabel,
             gasPriceIsStale = gasMeta.isStale,
             gasPriceAsOfDateIso = gasMeta.asOfDateIso,
-            recentGasPriceSnapshots = gasMeta.recentSnapshots
+            recentGasPriceSnapshots = gasMeta.recentSnapshots,
+            gasPricePeriodHistory = gasMeta.periodHistory
         )
     }
 
@@ -311,6 +318,7 @@ object InsightsCalculationEngine {
     private fun computeGasComparison(
         context: ElectricityCalculationContext,
         granularity: InsightsTimeGranularity,
+        periodOffset: Int,
         logsByCarId: Map<String, List<OdometerLogEntity>>,
         fallbackBaselineMpg: Float,
         gasPrice: Float,
@@ -384,6 +392,7 @@ object InsightsCalculationEngine {
         } else {
             defaultPeriodPrice
         }
+        val windowLabel = formatObservationWindowText(granularity, periodOffset, today)
         val gasMetadata = GasPriceResolver.buildPeriodMetadata(
             snapshots = validSnapshots,
             fallbackGasPrice = gasPrice,
@@ -392,7 +401,10 @@ object InsightsCalculationEngine {
             today = today,
             granularity = granularity,
             effectivePriceOverride = overallEffectivePrice,
-            matchedStateCodes = matchedStateCodes
+            matchedStateCodes = matchedStateCodes,
+            intervals = context.intervals,
+            windowLabel = windowLabel,
+            zoneId = zoneId
         )
 
         val items = carsInScope.map { car ->

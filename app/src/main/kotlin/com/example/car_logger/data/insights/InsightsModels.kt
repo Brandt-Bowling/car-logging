@@ -176,8 +176,39 @@ data class InsightsUiState(
     val gasPriceIsStale: Boolean = false,
     val gasPriceAsOfDateIso: String? = null,
     val recentGasPriceSnapshots: List<GasPriceSnapshotEntity> = emptyList(),
+    val gasPricePeriodHistory: GasPricePeriodHistory = GasPricePeriodHistory(),
     val lastGasPriceSyncTimeMs: Long? = null,
     val lastGasPriceSyncStatus: String? = null,
     val isSyncingGasPrice: Boolean = false,
     val oilPriceApiKeyConfigured: Boolean = false
+)
+
+@Immutable
+data class GasPriceHistoryPoint(
+    val dateIso: String,
+    val epochDay: Long,
+    val pricePerGallon: Double,
+    val stateCode: String,
+    val label: String
+)
+
+@Immutable
+data class GasPriceHistoryBucket(
+    val label: String,
+    val shortLabel: String,
+    val avgPricePerGallon: Double?,
+    val snapshotCount: Int
+)
+
+@Immutable
+data class GasPricePeriodHistory(
+    val windowLabel: String = "",
+    val granularity: InsightsTimeGranularity = InsightsTimeGranularity.WEEKLY,
+    val startEpochDay: Long = 0L,
+    val endEpochDay: Long = 0L,
+    val points: List<GasPriceHistoryPoint> = emptyList(),
+    val buckets: List<GasPriceHistoryBucket> = emptyList(),
+    val minPrice: Double? = null,
+    val maxPrice: Double? = null,
+    val avgPrice: Double? = null
 )
