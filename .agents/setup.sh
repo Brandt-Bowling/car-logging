@@ -88,10 +88,13 @@ if java_home:
 lines.extend([
     f'export ANDROID_HOME="{sdk_dir}"',
     f'export ANDROID_SDK_ROOT="{sdk_dir}"',
-    'case ":$PATH:" in',
-    '  *":$ANDROID_HOME/cmdline-tools/latest/bin:"*) ;;',
-    '  *) export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH" ;;',
-    'esac',
+    'for _dir in "$HOME/.local/bin" "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/build-tools/37.0.0"; do',
+    '  case ":$PATH:" in',
+    '    *":$_dir:"*) ;;',
+    '    *) [ -d "$_dir" ] && export PATH="$_dir:$PATH" ;;',
+    '  esac',
+    'done',
+    'unset _dir',
     'if [ -f "$HOME/.local/share/java/cacerts" ]; then',
     '  _java_opts="-Djavax.net.ssl.trustStore=$HOME/.local/share/java/cacerts -Djavax.net.ssl.trustStorePassword=changeit"',
     '  _proxy_url="${HTTPS_PROXY:-${HTTP_PROXY:-}}"',
@@ -113,13 +116,34 @@ lines.extend([
 bashrc.write_text(text + '\n'.join(lines), encoding='utf-8')
 EOF
 
+  mkdir -p "$HOME/.local/bin"
   export ANDROID_HOME="$SDK_DIR"
   export ANDROID_SDK_ROOT="$SDK_DIR"
-  export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+  export PATH="$HOME/.local/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/37.0.0:$PATH"
 
-  if [[ ! -d "$SDK_DIR/platform-tools" || ! -d "$SDK_DIR/platforms/android-37.0" || ! -d "$SDK_DIR/build-tools/36.0.0" ]]; then
+  if [[ ! -d "$SDK_DIR/platform-tools" || ! -d "$SDK_DIR/platforms/android-37.0" || ! -d "$SDK_DIR/build-tools/36.0.0" || ! -d "$SDK_DIR/build-tools/37.0.0" ]]; then
     yes | sdkmanager --licenses >/dev/null || true
-    sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;36.0.0"
+    sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" "build-tools;37.0.0"
+  fi
+
+  # Install Android CLI and initialize default environment/skills idempotently
+  if [[ ! -x "$HOME/.local/bin/android" ]] && ! command -v android >/dev/null 2>&1; then
+    case "$(uname -m)" in
+      x86_64) ANDROID_CLI_ARCH="linux_x86_64" ;;
+      aarch64|arm64) ANDROID_CLI_ARCH="linux_arm64" ;;
+      *) echo "Unsupported architecture for Android CLI: $(uname -m)" >&2; exit 1 ;;
+    esac
+    curl -fsSL "https://dl.google.com/android/cli/latest/${ANDROID_CLI_ARCH}/install.sh" | bash
+  fi
+  (cd "$HOME" && android --sdk="$SDK_DIR" init < /dev/null)
+
+  # Install Firebase CLI (firebase-tools) for scripts/distribute.sh and Firebase Hosting
+  if ! command -v firebase >/dev/null 2>&1; then
+    if command -v npm >/dev/null 2>&1; then
+      npm install -g firebase-tools --no-fund --no-audit
+    else
+      echo "Warning: npm not found; skipping firebase-tools installation." >&2
+    fi
   fi
 fi
 
