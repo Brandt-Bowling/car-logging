@@ -81,13 +81,21 @@ internal object InsightsStateFallbacks {
         val hasElectricityHistory =
             input.chargingSessions.isNotEmpty() || input.rateConfig.utilityBills.isNotEmpty()
         val today = Instant.ofEpochMilli(input.nowMs).atZone(input.rateConfig.zoneId).toLocalDate()
+        val windowLabel = InsightsDateIntervals.formatObservationWindowText(
+            granularity = input.granularity,
+            periodOffset = input.periodOffset,
+            now = today
+        )
         val gasMeta = GasPriceResolver.buildPeriodMetadata(
             snapshots = input.gasPriceSnapshots,
             fallbackGasPrice = input.gasPrice,
             useCustomGasPrice = input.useCustomGasPrice,
             gasPriceStateCode = input.gasPriceStateCode,
             today = today,
-            granularity = input.granularity
+            granularity = input.granularity,
+            intervals = input.intervals,
+            windowLabel = windowLabel,
+            zoneId = input.rateConfig.zoneId
         )
         return InsightsUiState(
             selectedCarId = input.selectedCarId,
@@ -116,7 +124,8 @@ internal object InsightsStateFallbacks {
             gasPriceAreaLabel = gasMeta.areaLabel,
             gasPriceIsStale = gasMeta.isStale,
             gasPriceAsOfDateIso = gasMeta.asOfDateIso,
-            recentGasPriceSnapshots = gasMeta.recentSnapshots
+            recentGasPriceSnapshots = gasMeta.recentSnapshots,
+            gasPricePeriodHistory = gasMeta.periodHistory
         )
     }
 }

@@ -268,4 +268,69 @@ class DailyGasPriceMatchingTest {
         assertEquals(3.80, afterSyncState.effectiveGasPrice, 0.001)
         assertEquals("Multi-state · Week", afterSyncState.gasPriceAreaLabel)
     }
+
+    @Test
+    fun periodHistory_matchesCurrentGranularityAndPeriodOffset_acrossLogsAndEmptyState() {
+        val logs = listOf(
+            OdometerLogEntity("l1", "car_1", 10_000, tsAtHour("2026-10-05", 23), "TESLA_FLEET"),
+            OdometerLogEntity("l2", "car_1", 10_100, tsAtHour("2026-11-18", 23), "TESLA_FLEET")
+        )
+        val snapshots = listOf(
+            snapshot("2026-09-15", 2.95),
+            snapshot("2026-10-10", 3.12),
+            snapshot("2026-10-25", 3.18),
+            snapshot("2026-11-17", 3.40),
+            snapshot("2026-11-19", 3.44)
+        )
+        val nowMs = tsAtHour("2026-11-20", 12)
+
+        val currentMonth = InsightsCalculationEngine.computeUiState(
+            cars = listOf(model3),
+            allLogs = logs,
+            granularity = InsightsTimeGranularity.MONTHLY,
+            selectedCarId = "car_1",
+            gasPrice = 3.65f,
+            baselineMpg = 25.0f,
+            periodOffset = 0,
+            nowMs = nowMs,
+            gasPriceSnapshots = snapshots,
+            useCustomGasPrice = false,
+            gasPriceStateCode = "OH"
+        )
+        assertEquals("November", currentMonth.gasPricePeriodHistory.windowLabel)
+        assertEquals(listOf("2026-11-17", "2026-11-19"), currentMonth.gasPricePeriodHistory.points.map { it.dateIso })
+
+        val previousMonth = InsightsCalculationEngine.computeUiState(
+            cars = listOf(model3),
+            allLogs = logs,
+            granularity = InsightsTimeGranularity.MONTHLY,
+            selectedCarId = "car_1",
+            gasPrice = 3.65f,
+            baselineMpg = 25.0f,
+            periodOffset = -1,
+            nowMs = nowMs,
+            gasPriceSnapshots = snapshots,
+            useCustomGasPrice = false,
+            gasPriceStateCode = "OH"
+        )
+        assertEquals("October", previousMonth.gasPricePeriodHistory.windowLabel)
+        assertEquals(listOf("2026-10-10", "2026-10-25"), previousMonth.gasPricePeriodHistory.points.map { it.dateIso })
+
+        val ytdEmptyLogs = InsightsCalculationEngine.computeUiState(
+            cars = listOf(model3),
+            allLogs = emptyList(),
+            granularity = InsightsTimeGranularity.YTD,
+            selectedCarId = null,
+            gasPrice = 3.65f,
+            baselineMpg = 25.0f,
+            periodOffset = 0,
+            nowMs = nowMs,
+            gasPriceSnapshots = snapshots,
+            useCustomGasPrice = false,
+            gasPriceStateCode = "OH"
+        )
+        assertEquals("2026", ytdEmptyLogs.gasPricePeriodHistory.windowLabel)
+        assertEquals(5, ytdEmptyLogs.gasPricePeriodHistory.points.size)
+        assertEquals(12, ytdEmptyLogs.gasPricePeriodHistory.buckets.size)
+    }
 }

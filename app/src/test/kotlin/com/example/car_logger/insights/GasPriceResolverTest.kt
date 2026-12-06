@@ -207,4 +207,91 @@ class GasPriceResolverTest {
             )
         )
     }
+
+    @Test
+    fun buildPeriodHistory_scopesSnapshotsAndBucketsToWeekMonthAndYear() {
+        val zoneId = java.time.ZoneId.of("America/New_York")
+        val nowMs = LocalDate.of(2026, 11, 20).atTime(12, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val snapshots = listOf(
+            snapshot("2026-01-10", 2.85),
+            snapshot("2026-10-02", 3.10),
+            snapshot("2026-10-05", 3.20),
+            snapshot("2026-10-20", 3.40),
+            snapshot("2026-11-16", 3.30),
+            snapshot("2026-11-18", 3.50),
+            snapshot("2026-11-18", 0.0), // invalid price ignored
+            snapshot("2026-11-20", 3.60)
+        )
+
+        // 1. Current Week (Mon Nov 16 .. Sun Nov 22)
+        val weekIntervals = com.example.car_logger.data.insights.InsightsDateIntervals.generateIntervals(
+            granularity = InsightsTimeGranularity.WEEKLY,
+            periodOffset = 0,
+            nowMs = nowMs,
+            zoneId = zoneId
+        )
+        val weekHistory = GasPriceResolver.buildPeriodHistory(
+            snapshots = snapshots,
+            intervals = weekIntervals,
+            granularity = InsightsTimeGranularity.WEEKLY,
+            windowLabel = "Nov 16 – Nov 22",
+            zoneId = zoneId
+        )
+        assertEquals("Nov 16 – Nov 22", weekHistory.windowLabel)
+        assertEquals(listOf("2026-11-16", "2026-11-18", "2026-11-20"), weekHistory.points.map { it.dateIso })
+        assertEquals(7, weekHistory.buckets.size)
+        assertEquals("11/16", weekHistory.buckets[0].shortLabel)
+        assertEquals(3.30, weekHistory.buckets[0].avgPricePerGallon!!, 0.001)
+        assertNull(weekHistory.buckets[1].avgPricePerGallon)
+        assertEquals(3.50, weekHistory.buckets[2].avgPricePerGallon!!, 0.001)
+        assertEquals(3.30, weekHistory.minPrice!!, 0.001)
+        assertEquals(3.60, weekHistory.maxPrice!!, 0.001)
+
+        // 2. Prior Month (October 2026)
+        val octIntervals = com.example.car_logger.data.insights.InsightsDateIntervals.generateIntervals(
+            granularity = InsightsTimeGranularity.MONTHLY,
+            periodOffset = -1,
+            nowMs = nowMs,
+            zoneId = zoneId
+        )
+        val octHistory = GasPriceResolver.buildPeriodHistory(
+            snapshots = snapshots,
+            intervals = octIntervals,
+            granularity = InsightsTimeGranularity.MONTHLY,
+            windowLabel = "October",
+            zoneId = zoneId
+        )
+        assertEquals(listOf("2026-10-02", "2026-10-05", "2026-10-20"), octHistory.points.map { it.dateIso })
+        assertEquals(5, octHistory.buckets.size)
+        // First week of October (Oct 1-7) averages 3.10 and 3.20 -> 3.15
+        assertEquals(3.15, octHistory.buckets[0].avgPricePerGallon!!, 0.001)
+        assertEquals(2, octHistory.buckets[0].snapshotCount)
+        assertEquals("10/1", octHistory.buckets[0].shortLabel)
+        assertEquals(3.40, octHistory.buckets[2].avgPricePerGallon!!, 0.001)
+
+        // 3. Full Year (2026)
+        val yearIntervals = com.example.car_logger.data.insights.InsightsDateIntervals.generateIntervals(
+            granularity = InsightsTimeGranularity.YTD,
+            periodOffset = 0,
+            nowMs = nowMs,
+            zoneId = zoneId
+        )
+        val yearHistory = GasPriceResolver.buildPeriodHistory(
+            snapshots = snapshots,
+            intervals = yearIntervals,
+            granularity = InsightsTimeGranularity.YTD,
+            windowLabel = "2026",
+            zoneId = zoneId
+        )
+        assertEquals(7, yearHistory.points.size)
+        assertEquals(12, yearHistory.buckets.size)
+        assertEquals("J", yearHistory.buckets[0].shortLabel)
+        assertEquals(2.85, yearHistory.buckets[0].avgPricePerGallon!!, 0.001)
+        assertEquals("O", yearHistory.buckets[9].shortLabel)
+        assertEquals((3.10 + 3.20 + 3.40) / 3.0, yearHistory.buckets[9].avgPricePerGallon!!, 0.001)
+        assertEquals("N", yearHistory.buckets[10].shortLabel)
+        assertEquals((3.30 + 3.50 + 3.60) / 3.0, yearHistory.buckets[10].avgPricePerGallon!!, 0.001)
+        assertEquals(2.85, yearHistory.minPrice!!, 0.001)
+        assertEquals(3.60, yearHistory.maxPrice!!, 0.001)
+    }
 }
