@@ -26,6 +26,7 @@ object AppViewModelFactories {
                         preferencesManager = container.preferencesManager,
                         odometerSyncService = container.odometerSyncService,
                         vehicleImageRepository = container.vehicleImageRepository,
+                        localReceiptAttachmentRepository = container.localReceiptAttachmentRepository,
                         geminiAiService = container.geminiAiService,
                         uriContentReader = container.uriContentReader,
                         comparisonVehicleCatalog = container.comparisonVehicleCatalog,
@@ -61,6 +62,7 @@ object AppViewModelFactories {
                         googleDriveService = container.googleDriveService,
                         odometerSyncService = container.odometerSyncService,
                         vehicleImageRepository = container.vehicleImageRepository,
+                        localReceiptAttachmentRepository = container.localReceiptAttachmentRepository,
                         geminiAiService = container.geminiAiService,
                         driveReceiptSyncUseCase = container.driveReceiptSyncUseCase
                     ) as T

@@ -20,6 +20,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.EvStation
+import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
@@ -36,6 +39,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.car_logger.ui.screens.home.HomeFabAction
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
 import com.example.car_logger.ui.theme.FabSquircleShape
 import com.example.car_logger.ui.theme.expressiveBounceClick
@@ -48,15 +52,17 @@ import com.example.car_logger.ui.theme.expressiveBounceClick
 @Composable
 fun SpeedDialFab(
     isOpen: Boolean,
-    onToggle: () -> Unit,
-    onAddCar: () -> Unit,
-    onAddRecord: () -> Unit,
+    actions: List<HomeFabAction>,
+    directPrimaryAction: Boolean,
+    onPrimaryClick: () -> Unit,
+    onActionClick: (HomeFabAction) -> Unit,
     modifier: Modifier = Modifier,
     predictiveBackProgress: Float = 0f
 ) {
+    val expanded = isOpen && !directPrimaryAction && actions.isNotEmpty()
     // Spring-driven rotation between '+' and 'x'
     val rotation by animateFloatAsState(
-        targetValue = if (isOpen) 45f else 0f,
+        targetValue = if (expanded) 45f else 0f,
         animationSpec = ExpressiveMotionTokens.BouncySpring,
         label = "fab_rotation"
     )
@@ -73,15 +79,15 @@ fun SpeedDialFab(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.graphicsLayer {
-                scaleX = if (isOpen) predictiveScale else 1f
-                scaleY = if (isOpen) predictiveScale else 1f
-                alpha = if (isOpen) predictiveAlpha else 1f
+                scaleX = if (expanded) predictiveScale else 1f
+                scaleY = if (expanded) predictiveScale else 1f
+                alpha = if (expanded) predictiveAlpha else 1f
                 transformOrigin = TransformOrigin(1f, 1f)
             }
         ) {
             // Speed Dial Action Options (Pills with text and icon inside)
             AnimatedVisibility(
-                visible = isOpen,
+                visible = expanded,
                 enter = fadeIn(animationSpec = ExpressiveMotionTokens.SoftSpring) +
                         slideInVertically(
                             animationSpec = ExpressiveMotionTokens.BouncyOffsetSpring,
@@ -107,25 +113,19 @@ fun SpeedDialFab(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Option 1: Add record pill
-                    GoogleSpeedDialPill(
-                        label = "Add record",
-                        icon = Icons.Filled.Build,
-                        onClick = onAddRecord
-                    )
-
-                    // Option 2: Add vehicle pill
-                    GoogleSpeedDialPill(
-                        label = "Add vehicle",
-                        icon = Icons.Filled.DirectionsCar,
-                        onClick = onAddCar
-                    )
+                    actions.forEach { action ->
+                        GoogleSpeedDialPill(
+                            label = action.label,
+                            icon = actionIcon(action),
+                            onClick = { onActionClick(action) }
+                        )
+                    }
                 }
             }
 
             // Primary FAB button with expressive spring feedback
             FloatingActionButton(
-                onClick = onToggle,
+                onClick = onPrimaryClick,
                 shape = FabSquircleShape,
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -139,7 +139,11 @@ fun SpeedDialFab(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Add,
-                    contentDescription = if (isOpen) "Close actions" else "Add",
+                    contentDescription = when {
+                        directPrimaryAction -> "Add vehicle"
+                        expanded -> "Close actions"
+                        else -> "Add"
+                    },
                     modifier = Modifier
                         .size(26.dp)
                         .rotate(rotation)
@@ -147,6 +151,14 @@ fun SpeedDialFab(
             }
         }
     }
+}
+
+private fun actionIcon(action: HomeFabAction): ImageVector = when (action) {
+    HomeFabAction.ADD_VEHICLE -> Icons.Filled.DirectionsCar
+    HomeFabAction.LOG_FUEL -> Icons.Filled.LocalGasStation
+    HomeFabAction.LOG_CHARGING -> Icons.Filled.EvStation
+    HomeFabAction.LOG_SERVICE -> Icons.Filled.Build
+    HomeFabAction.SCAN_DOCUMENT -> Icons.Filled.DocumentScanner
 }
 
 /**

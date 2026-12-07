@@ -74,6 +74,16 @@ internal class ElectricityImportController(
         _pendingChargerImport.value = null
     }
 
+    fun presentParsedUtilityBill(draft: ParsedUtilityBillDraft) {
+        _pendingUtilityBillDraft.value = draft
+        _showUtilityBillSheet.value = true
+    }
+
+    fun presentParsedChargerImport(result: ParsedChargerImportResult) {
+        _pendingChargerImport.value = result
+        _showChargerUsageSheet.value = true
+    }
+
     fun parseUtilityBillUri(uri: Uri) {
         scope.launch {
             _isParsingElectricityFile.value = true

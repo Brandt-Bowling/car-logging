@@ -152,7 +152,8 @@ data class MaintenanceRecordBackup(
     val description: String? = null,
     val receiptUrl: String? = null,
     val cost: Double? = null,
-    val driveFileId: String? = null
+    val driveFileId: String? = null,
+    val localReceiptPath: String? = null
 ) {
     fun toEntity(): MaintenanceRecordEntity = MaintenanceRecordEntity(
         id = id,
@@ -163,7 +164,8 @@ data class MaintenanceRecordBackup(
         description = description,
         receiptUrl = receiptUrl,
         cost = cost,
-        driveFileId = driveFileId
+        driveFileId = driveFileId,
+        localReceiptPath = localReceiptPath
     ).cleanNullStrings()
 
     companion object {
@@ -176,7 +178,8 @@ data class MaintenanceRecordBackup(
             description = entity.description,
             receiptUrl = entity.receiptUrl,
             cost = entity.cost,
-            driveFileId = entity.driveFileId
+            driveFileId = entity.driveFileId,
+            localReceiptPath = entity.localReceiptPath
         )
     }
 }

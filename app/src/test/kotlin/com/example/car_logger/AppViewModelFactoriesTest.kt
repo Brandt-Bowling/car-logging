@@ -133,6 +133,7 @@ class AppViewModelFactoriesTest {
         assertSame(container.preferencesManager, homeVm.preferencesManager)
         assertSame(container.odometerSyncService, homeVm.odometerSyncService)
         assertSame(container.vehicleImageRepository, homeVm.vehicleImageRepository)
+        assertSame(container.localReceiptAttachmentRepository, homeVm.localReceiptAttachmentRepository)
         assertSame(container.geminiAiService, homeVm.geminiAiService)
         assertSame(container.odometerLogDao, homeVm.odometerLogDao)
         assertSame(container.utilityBillDao, homeVm.utilityBillDao)

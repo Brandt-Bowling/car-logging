@@ -1,6 +1,9 @@
 package com.example.car_logger.ui.screens.home
 
+import android.net.Uri
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -45,16 +48,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.car_logger.data.insights.InsightsUiState
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.MaintenanceRecord
+import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.ui.components.EnvelopedBodyCanvas
 import com.example.car_logger.ui.components.GarageNavigationBar
 import com.example.car_logger.ui.components.GarageNavigationTab
@@ -63,12 +69,15 @@ import com.example.car_logger.ui.components.VehicleCardBoundsRegistry
 import com.example.car_logger.ui.screens.home.tabs.ActivityTab
 import com.example.car_logger.ui.screens.home.tabs.GarageTab
 import com.example.car_logger.ui.screens.home.tabs.InsightsTab
+import com.example.car_logger.ui.screens.home.tabs.insights.ChargerUsageReviewSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerUiState
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsActions
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsElectricityImportState
+import com.example.car_logger.ui.screens.home.tabs.insights.UtilityBillReviewSheet
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
 import com.example.car_logger.ui.theme.ExpressiveThemeTokens
 import kotlinx.coroutines.CancellationException
+import java.io.File
 
 @Immutable
 private data class HomeGarageActions(
@@ -93,14 +102,18 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     cardBoundsRegistry: VehicleCardBoundsRegistry? = null
 ) {
+    val context = LocalContext.current
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
     val isSpeedDialOpen by viewModel.isSpeedDialOpen.collectAsStateWithLifecycle()
+    val homeFabState by viewModel.homeFabState.collectAsStateWithLifecycle()
     val garageName by viewModel.garageName.collectAsStateWithLifecycle()
     val cars by viewModel.cars.collectAsStateWithLifecycle()
     val allRecords by viewModel.allRecords.collectAsStateWithLifecycle()
     val hasUrgentService by viewModel.hasUrgentService.collectAsStateWithLifecycle()
     val insightsUiState by viewModel.insightsUiState.collectAsStateWithLifecycle()
     val comparisonPickerState by viewModel.comparisonPickerState.collectAsStateWithLifecycle()
+    val isScanningDocument by viewModel.isScanningDocument.collectAsStateWithLifecycle()
+    val smartScanFallbackState by viewModel.smartScanFallbackState.collectAsStateWithLifecycle()
     val insightsImportState = InsightsElectricityImportState(
         selectedVenue = viewModel.insightsChargingVenue.collectAsStateWithLifecycle().value,
         isParsingElectricityFile = viewModel.isParsingElectricityFile.collectAsStateWithLifecycle().value,
@@ -109,11 +122,52 @@ fun HomeScreen(
         pendingChargerImport = viewModel.pendingChargerImport.collectAsStateWithLifecycle().value,
         showChargerUsageSheet = viewModel.showChargerUsageSheet.collectAsStateWithLifecycle().value
     )
-    val insightsActions = remember(viewModel) { buildInsightsActions(viewModel) }
+
+    val billFilePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.parseUtilityBillUri(uri)
+    }
+    val chargerFilePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.parseChargerUsageUri(uri)
+    }
+    val scanFilePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.scanDocumentUri(uri)
+    }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    val cameraCaptureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { captured ->
+        val uri = pendingCameraUri
+        pendingCameraUri = null
+        if (captured && uri != null) {
+            viewModel.scanDocumentUri(uri)
+        }
+    }
+
+    val launchBillPicker = { billFilePickerLauncher.launch(arrayOf("application/pdf", "image/*")) }
+    val launchChargerPicker = {
+        chargerFilePickerLauncher.launch(
+            arrayOf("text/csv", "text/comma-separated-values", "application/csv", "text/plain", "application/pdf", "image/*")
+        )
+    }
+    val launchScanFilePicker = {
+        scanFilePickerLauncher.launch(
+            arrayOf("image/*", "application/pdf", "text/csv", "text/comma-separated-values", "application/csv", "text/plain")
+        )
+    }
+    val launchScanCamera = {
+        val dir = File(context.cacheDir, "camera_scans").apply { mkdirs() }
+        val photoFile = File(dir, "scan_${System.currentTimeMillis()}.jpg")
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", photoFile)
+        pendingCameraUri = uri
+        cameraCaptureLauncher.launch(uri)
+    }
+
+    val insightsActions = remember(viewModel, launchChargerPicker) {
+        buildInsightsActions(viewModel, onLaunchChargerPicker = launchChargerPicker)
+    }
     val garageActions = remember(viewModel) { buildGarageActions(viewModel) }
 
     var showRenameDialog by remember { mutableStateOf(false) }
     var showArchivedOnly by remember { mutableStateOf(false) }
+    var showScanSourceChooser by remember { mutableStateOf(false) }
     var predictiveBackProgress by remember { mutableFloatStateOf(0f) }
 
     if (isSpeedDialOpen) {
@@ -164,14 +218,33 @@ fun HomeScreen(
             )
         },
         floatingActionButton = {
-            if (currentTab == GarageNavigationTab.GARAGE || currentTab == GarageNavigationTab.ACTIVITY) {
+            if (homeFabState.isVisible) {
                 SpeedDialFab(
                     isOpen = isSpeedDialOpen,
-                    onToggle = viewModel::toggleSpeedDial,
-                    onAddCar = { viewModel.closeSpeedDial(); onOpenAddCarSheet() },
-                    onAddRecord = {
+                    actions = homeFabState.actions,
+                    directPrimaryAction = homeFabState.directAddVehicleOnTap,
+                    onPrimaryClick = {
+                        if (homeFabState.directAddVehicleOnTap) {
+                            onOpenAddCarSheet()
+                        } else {
+                            viewModel.toggleSpeedDial()
+                        }
+                    },
+                    onActionClick = { action ->
                         viewModel.closeSpeedDial()
-                        onOpenAddRecordDialog(cars.firstOrNull { !it.isArchived }?.id ?: cars.firstOrNull()?.id)
+                        when (action) {
+                            HomeFabAction.ADD_VEHICLE -> onOpenAddCarSheet()
+                            HomeFabAction.LOG_CHARGING -> viewModel.openManualChargerUsageSheet()
+                            HomeFabAction.LOG_SERVICE -> {
+                                onOpenAddRecordDialog(cars.firstOrNull { !it.isArchived }?.id ?: cars.firstOrNull()?.id)
+                            }
+                            HomeFabAction.SCAN_DOCUMENT -> {
+                                showScanSourceChooser = true
+                            }
+                            HomeFabAction.LOG_FUEL -> {
+                                // Wired in Phase 2
+                            }
+                        }
                     },
                     predictiveBackProgress = predictiveBackProgress
                 )
@@ -197,6 +270,69 @@ fun HomeScreen(
                 settingsContent = settingsContent
             )
         }
+    }
+
+    if (showScanSourceChooser) {
+        SmartScanSourceChooserSheet(
+            onTakePhoto = {
+                showScanSourceChooser = false
+                launchScanCamera()
+            },
+            onChooseFile = {
+                showScanSourceChooser = false
+                launchScanFilePicker()
+            },
+            onDismiss = { showScanSourceChooser = false }
+        )
+    }
+
+    SmartScanProgressDialog(
+        isScanning = isScanningDocument || insightsImportState.isParsingElectricityFile
+    )
+
+    smartScanFallbackState?.let { fallback ->
+        SmartScanFallbackDialog(
+            state = fallback,
+            onSelectServiceRecord = viewModel::selectFallbackServiceRecord,
+            onSelectFuelFillUp = {},
+            onSelectUtilityBill = viewModel::selectFallbackUtilityBill,
+            onSelectChargingSession = viewModel::selectFallbackChargingSession,
+            onOpenSettings = viewModel::openSettingsFromSmartScanFallback,
+            onDismiss = viewModel::dismissSmartScanFallback
+        )
+    }
+
+    if (insightsImportState.showUtilityBillSheet) {
+        UtilityBillReviewSheet(
+            initialDraft = insightsImportState.pendingUtilityBillDraft,
+            existingBills = insightsUiState.utilityBills,
+            onUploadDifferentFile = launchBillPicker,
+            onDismiss = insightsActions.onDismissUtilityBillSheet,
+            onSave = insightsActions.onSaveUtilityBill
+        )
+    }
+
+    if (insightsImportState.showChargerUsageSheet) {
+        val activeCars = remember(cars) { cars.filter { !it.isArchived }.ifEmpty { cars } }
+        val fingerprints = remember(insightsUiState.chargingSessions) {
+            insightsUiState.chargingSessions.map { it.fingerprint }.toSet()
+        }
+        val lastUploadBatch = remember(insightsUiState.chargingSessions) {
+            ElectricityImportParser.resolveLastUploadBatch(insightsUiState.chargingSessions)
+        }
+        ChargerUsageReviewSheet(
+            initialImport = insightsImportState.pendingChargerImport,
+            cars = activeCars,
+            existingFingerprints = fingerprints,
+            onUploadFile = launchChargerPicker,
+            onDismiss = insightsActions.onDismissChargerUsageSheet,
+            onSaveSessions = insightsActions.onSaveChargingSessions,
+            initialSelectedCarId = insightsUiState.selectedCarId,
+            initialVenue = insightsImportState.selectedVenue,
+            lastUploadBatch = lastUploadBatch,
+            onUndoLastUpload = insightsActions.onUndoLastChargingUpload,
+            onUndoAndRetagLastUpload = insightsActions.onUndoAndRetagChargingUpload
+        )
     }
 }
 
@@ -448,7 +584,10 @@ private fun buildGarageActions(viewModel: HomeViewModel) = HomeGarageActions(
     onResetVehicleImage = { car -> viewModel.resetVehicleImage(car) }
 )
 
-private fun buildInsightsActions(viewModel: HomeViewModel) = InsightsActions(
+private fun buildInsightsActions(
+    viewModel: HomeViewModel,
+    onLaunchChargerPicker: () -> Unit
+) = InsightsActions(
     onSelectVehicle = viewModel::setInsightsVehicleFilter,
     onSelectGranularity = viewModel::setInsightsGranularity,
     onPreviousPeriod = viewModel::navigateInsightsPreviousPeriod,
@@ -474,6 +613,7 @@ private fun buildInsightsActions(viewModel: HomeViewModel) = InsightsActions(
     onSelectVenue = viewModel::setInsightsChargingVenue,
     onUploadUtilityBillUri = viewModel::parseUtilityBillUri,
     onUploadChargerUsageUri = viewModel::parseChargerUsageUri,
+    onLaunchChargerPicker = onLaunchChargerPicker,
     onOpenManualUtilityBillSheet = viewModel::openManualUtilityBillSheet,
     onDismissUtilityBillSheet = viewModel::dismissUtilityBillSheet,
     onSaveUtilityBill = { provider, startMs, endMs, kwh, amount, fixed, override, replaceId ->

@@ -77,7 +77,7 @@ fun ActivityTab(
                     rec.description?.contains(searchQuery, ignoreCase = true) == true
             val year = rec.date.take(4).toIntOrNull()
             val matchesYear = selectedYear == null || year == selectedYear
-            val matchesAttachment = !onlyAttachments || (!rec.receiptUrl.isNullOrBlank() || !rec.driveFileId.isNullOrBlank())
+            val matchesAttachment = !onlyAttachments || rec.hasReceiptAttachment
 
             matchesSearch && matchesYear && matchesAttachment
         }
@@ -268,7 +268,7 @@ fun RecordListItem(
             }
 
             // Attachment icon button if present
-            if (!record.receiptUrl.isNullOrBlank() || !record.driveFileId.isNullOrBlank()) {
+            if (record.hasReceiptAttachment) {
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),

@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.insights.VehicleCostHistoryCalculator
+import com.example.car_logger.data.local.LocalReceiptAttachmentRepository
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.ChargingSessionDao
@@ -72,6 +73,7 @@ class VehicleDetailsViewModel(
     private val googleDriveService: GoogleDriveService,
     internal val odometerSyncService: OdometerSyncService,
     internal val vehicleImageRepository: VehicleImageRepository,
+    internal val localReceiptAttachmentRepository: LocalReceiptAttachmentRepository,
     internal val geminiAiService: GeminiAiService,
     internal val driveReceiptSyncUseCase: DriveReceiptSyncUseCase
 ) : ViewModel() {
@@ -399,7 +401,11 @@ class VehicleDetailsViewModel(
     }
 
     fun deleteRecord(recordId: String) {
-        viewModelScope.launch { recordDao.deleteRecordById(recordId) }
+        viewModelScope.launch {
+            val existing = recordDao.getRecordById(recordId)
+            recordDao.deleteRecordById(recordId)
+            localReceiptAttachmentRepository.deleteReceipt(existing?.localReceiptPath)
+        }
     }
 
     fun logTireRotation(date: String, odometer: Int) {

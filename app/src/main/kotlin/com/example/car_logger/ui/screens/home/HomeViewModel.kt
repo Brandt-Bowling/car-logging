@@ -10,6 +10,7 @@ import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.insights.InsightsUiState
 import com.example.car_logger.data.insights.ScheduledServiceCalculator
 import com.example.car_logger.data.insights.ScheduledServiceItem
+import com.example.car_logger.data.local.LocalReceiptAttachmentRepository
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.UriContentReader
 import com.example.car_logger.data.local.dao.CarDao
@@ -65,6 +66,7 @@ class HomeViewModel(
     internal val preferencesManager: PreferencesManager,
     internal val odometerSyncService: OdometerSyncService,
     internal val vehicleImageRepository: VehicleImageRepository,
+    internal val localReceiptAttachmentRepository: LocalReceiptAttachmentRepository,
     internal val geminiAiService: GeminiAiService,
     private val uriContentReader: UriContentReader,
     private val comparisonVehicleCatalog: ComparisonVehicleCatalog,
@@ -81,7 +83,6 @@ class HomeViewModel(
     val currentTab: StateFlow<GarageNavigationTab> = _currentTab.asStateFlow()
 
     private val _isSpeedDialOpen = MutableStateFlow(false)
-    val isSpeedDialOpen: StateFlow<Boolean> = _isSpeedDialOpen.asStateFlow()
 
     val garageName: StateFlow<String> = preferencesManager.garageNameFlow.stateIn(
         viewModelScope,
@@ -100,6 +101,18 @@ class HomeViewModel(
         }
         models
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val homeFabState: StateFlow<HomeFabState> = combine(cars, currentTab) { carList, tab ->
+        HomeFabResolver.resolve(carList, tab, includeFuelAction = false)
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        HomeFabResolver.resolve(emptyList(), GarageNavigationTab.GARAGE, includeFuelAction = false)
+    )
+
+    val isSpeedDialOpen: StateFlow<Boolean> = combine(_isSpeedDialOpen, homeFabState) { open, fab ->
+        open && fab.isVisible && !fab.directAddVehicleOnTap
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     val allRecords: StateFlow<List<MaintenanceRecord>> = recordDao.getAllRecords().map { entities ->
         entities.map { it.toModel() }
@@ -158,12 +171,26 @@ class HomeViewModel(
         emitToast = { _toastMessage.emit(it) }
     )
 
+    private val smartDocumentScanController = SmartDocumentScanController(
+        scope = viewModelScope,
+        preferencesManager = preferencesManager,
+        uriContentReader = uriContentReader,
+        geminiAiService = geminiAiService,
+        localReceiptAttachmentRepository = localReceiptAttachmentRepository,
+        electricityImportController = electricityImportController
+    )
+
     val insightsChargingVenue: StateFlow<ChargingVenue> = electricityImportController.insightsChargingVenue
     val isParsingElectricityFile: StateFlow<Boolean> = electricityImportController.isParsingElectricityFile
     val pendingUtilityBillDraft: StateFlow<ParsedUtilityBillDraft?> = electricityImportController.pendingUtilityBillDraft
     val showUtilityBillSheet: StateFlow<Boolean> = electricityImportController.showUtilityBillSheet
     val pendingChargerImport: StateFlow<ParsedChargerImportResult?> = electricityImportController.pendingChargerImport
     val showChargerUsageSheet: StateFlow<Boolean> = electricityImportController.showChargerUsageSheet
+
+    val isScanningDocument: StateFlow<Boolean> = smartDocumentScanController.isScanningDocument
+    val smartScanFallbackState: StateFlow<SmartScanFallbackState?> = smartDocumentScanController.smartScanFallbackState
+    val pendingScannedServiceDraft: StateFlow<PendingScannedServiceDraft?> =
+        smartDocumentScanController.pendingScannedServiceDraft
 
     private data class PricingPreferences(
         val gasPrice: Float,
@@ -287,6 +314,30 @@ class HomeViewModel(
     fun updateChargingSessionDirectCost(sessionId: String, newCost: Double) =
         electricityImportController.updateChargingSessionDirectCost(sessionId, newCost)
 
+    fun scanDocumentUri(uri: Uri) =
+        smartDocumentScanController.scanDocumentUri(uri, cars.value, includeFuelSupport = false)
+
+    fun selectFallbackServiceRecord() =
+        smartDocumentScanController.selectFallbackServiceRecord(cars.value)
+
+    fun selectFallbackUtilityBill() = smartDocumentScanController.selectFallbackUtilityBill()
+
+    fun selectFallbackChargingSession() = smartDocumentScanController.selectFallbackChargingSession()
+
+    fun dismissSmartScanFallback() = smartDocumentScanController.dismissFallback()
+
+    fun openSettingsFromSmartScanFallback() {
+        smartDocumentScanController.dismissFallback()
+        setTab(GarageNavigationTab.SETTINGS)
+    }
+
+    fun dismissPendingServiceDraft() = smartDocumentScanController.dismissPendingServiceDraft()
+
+    fun saveScannedServiceRecord(record: MaintenanceRecord) {
+        smartDocumentScanController.consumePendingServiceDraftOnSave()
+        addMaintenanceRecord(record)
+    }
+
     fun setInsightsVehicleFilter(carId: String?) {
         _insightsVehicleFilter.value = carId
     }
@@ -407,6 +458,11 @@ class HomeViewModel(
     }
 
     fun toggleSpeedDial() {
+        val fabState = HomeFabResolver.resolve(cars.value, _currentTab.value, includeFuelAction = false)
+        if (!fabState.isVisible || fabState.directAddVehicleOnTap) {
+            _isSpeedDialOpen.value = false
+            return
+        }
         _isSpeedDialOpen.value = !_isSpeedDialOpen.value
     }
 
@@ -419,10 +475,12 @@ class HomeViewModel(
     }
 
     fun toggleArchiveCar(carId: String) {
+        _isSpeedDialOpen.value = false
         viewModelScope.launch { carDao.toggleArchive(carId) }
     }
 
     fun deleteCar(carId: String) {
+        _isSpeedDialOpen.value = false
         viewModelScope.launch { carDao.deleteCarById(carId) }
     }
 
@@ -450,6 +508,13 @@ class HomeViewModel(
 
     fun addMaintenanceRecord(record: MaintenanceRecord) {
         viewModelScope.launch {
+            val previous = recordDao.getRecordById(record.id)
+            if (previous != null &&
+                !previous.localReceiptPath.isNullOrBlank() &&
+                previous.localReceiptPath != record.localReceiptPath
+            ) {
+                localReceiptAttachmentRepository.deleteReceipt(previous.localReceiptPath)
+            }
             recordDao.insertRecord(MaintenanceRecordEntity.fromModel(record))
             val car = carDao.getCarById(record.carId)
             if (car != null && (car.odometer == null || record.odometer > car.odometer)) {
@@ -479,8 +544,10 @@ class HomeViewModel(
 
     fun deleteMaintenanceRecord(recordId: String) {
         viewModelScope.launch {
+            val existing = recordDao.getRecordById(recordId)
             recordDao.deleteRecordById(recordId)
-            _toastMessage.emit("Deleted maintenance record")
+            localReceiptAttachmentRepository.deleteReceipt(existing?.localReceiptPath)
+            _toastMessage.emit("Deleted service record")
         }
     }
 

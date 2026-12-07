@@ -290,7 +290,7 @@ fun VehicleOverviewTab(
                             }
                         }
 
-                        if (!record.receiptUrl.isNullOrBlank() || !record.driveFileId.isNullOrBlank()) {
+                        if (record.hasReceiptAttachment) {
                             IconButton(onClick = { onAttachmentClick(record) }) {
                                 Icon(
                                     Icons.Filled.AttachFile,

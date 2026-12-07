@@ -7,6 +7,7 @@ import com.example.car_logger.data.backup.BackupSummary
 import com.example.car_logger.data.backup.GarageBackupController
 import com.example.car_logger.data.local.AndroidUriContentReader
 import com.example.car_logger.data.local.AppDatabase
+import com.example.car_logger.data.local.LocalReceiptAttachmentRepository
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.UriContentReader
 import com.example.car_logger.data.local.dao.CarDao
@@ -50,6 +51,7 @@ class AppContainer private constructor(
     chargingSessionDaoOverride: ChargingSessionDao? = null,
     gasPriceSnapshotDaoOverride: GasPriceSnapshotDao? = null,
     vehicleImageRepositoryOverride: VehicleImageRepository? = null,
+    localReceiptAttachmentRepositoryOverride: LocalReceiptAttachmentRepository? = null,
     driveReceiptSyncUseCaseOverride: DriveReceiptSyncUseCase? = null,
     garageBackupControllerOverride: GarageBackupController? = null,
     comparisonVehicleCatalogOverride: ComparisonVehicleCatalog? = null,
@@ -116,6 +118,13 @@ class AppContainer private constructor(
         vehicleImageRepositoryOverride ?: VehicleImageRepository(
             context = requireAppContext(),
             carDao = carDao,
+            uriContentReader = uriContentReader
+        )
+    }
+
+    val localReceiptAttachmentRepository: LocalReceiptAttachmentRepository by lazy {
+        localReceiptAttachmentRepositoryOverride ?: LocalReceiptAttachmentRepository(
+            context = requireAppContext(),
             uriContentReader = uriContentReader
         )
     }
@@ -249,6 +258,7 @@ class AppContainer private constructor(
             syncSchedulerController: SyncSchedulerController,
             googleDriveService: GoogleDriveService,
             vehicleImageRepository: VehicleImageRepository,
+            localReceiptAttachmentRepository: LocalReceiptAttachmentRepository? = null,
             garageBackupController: GarageBackupController? = null,
             comparisonVehicleCatalog: ComparisonVehicleCatalog? = null,
             gasPriceSnapshotDao: GasPriceSnapshotDao? = null,
@@ -268,6 +278,11 @@ class AppContainer private constructor(
             chargingSessionDaoOverride = chargingSessionDao,
             gasPriceSnapshotDaoOverride = gasPriceSnapshotDao ?: NoOpGasPriceSnapshotDao,
             vehicleImageRepositoryOverride = vehicleImageRepository,
+            localReceiptAttachmentRepositoryOverride = localReceiptAttachmentRepository
+                ?: LocalReceiptAttachmentRepository(
+                    receiptsDir = java.nio.file.Files.createTempDirectory("car_logger_test_receipts").toFile(),
+                    uriContentReader = uriContentReader
+                ),
             garageBackupControllerOverride = garageBackupController ?: object : GarageBackupController {
                 override suspend fun exportBackup(uri: android.net.Uri): BackupSummary =
                     BackupSummary(0, 0, 0, 0, 0, 0, 0)
