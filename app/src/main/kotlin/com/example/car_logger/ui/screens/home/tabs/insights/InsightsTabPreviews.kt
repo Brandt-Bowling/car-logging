@@ -207,6 +207,28 @@ private fun InsightsTabSingleVehiclePreview() {
     }
 }
 
+@Preview(name = "Mileage Split Card - Display Only", showBackground = true)
+@Composable
+private fun FleetShareCardPreview() {
+    CarLoggerTheme {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            FleetShareCard(
+                totalMiles = sampleUiState.fleetTotalMiles,
+                car1Name = sampleUiState.car1Name,
+                car1Miles = sampleUiState.car1Miles,
+                car1SharePct = sampleUiState.car1SharePct,
+                car1DailyRate = sampleUiState.car1DailyRate,
+                hasTwoCars = true,
+                car2Name = sampleUiState.car2Name,
+                car2Miles = sampleUiState.car2Miles,
+                car2SharePct = sampleUiState.car2SharePct,
+                car2DailyRate = sampleUiState.car2DailyRate,
+                modifier = Modifier.padding(16.dp)
+            )
+        }
+    }
+}
+
 @Preview(name = "Driving Activity Card - Google Health Style", showBackground = true)
 @Composable
 private fun DrivingActivityCardGoogleHealthPreview() {
