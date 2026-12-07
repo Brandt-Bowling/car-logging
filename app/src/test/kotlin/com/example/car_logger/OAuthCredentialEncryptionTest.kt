@@ -395,6 +395,7 @@ class OAuthCredentialEncryptionTest {
         override suspend fun getLogCount(): Int = logs.size
         override suspend fun insertLog(log: OdometerLogEntity) { logs.add(log) }
         override suspend fun insertLogs(logs: List<OdometerLogEntity>) { this.logs.addAll(logs) }
+        override suspend fun deleteLogById(id: String) { logs.removeAll { it.id == id } }
         override suspend fun deleteLogsForCar(carId: String) {}
         override suspend fun deleteAllLogs() { logs.clear() }
         override suspend fun deleteNonTelemetryLogs() {}

@@ -21,9 +21,11 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,16 +33,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.car_logger.data.insights.InsightsTimeGranularity
+import com.example.car_logger.data.insights.VehicleFuelMetrics
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.data.model.MaintenanceRecord
 import com.example.car_logger.data.model.Tire
+import com.example.car_logger.ui.screens.dialogs.DeleteFuelFillUpConfirmDialog
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleCostHistory
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleCostHistoryCard
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleHeroCard
@@ -51,6 +60,16 @@ import com.example.car_logger.ui.theme.ExpressiveMotionTokens
 import com.example.car_logger.ui.theme.expressiveBounceClick
 import java.text.NumberFormat
 import java.util.Locale
+
+@Immutable
+data class VehicleOverviewFuelUi(
+    val fuelFillUps: List<FuelFillUp> = emptyList(),
+    val fuelMetrics: VehicleFuelMetrics? = null,
+    val onLogFuelClick: () -> Unit = {},
+    val onFuelFillUpClick: (FuelFillUp) -> Unit = {},
+    val onFuelAttachmentClick: (FuelFillUp) -> Unit = {},
+    val onDeleteFuelFillUp: (String) -> Unit = {}
+)
 
 @Composable
 fun VehicleOverviewTab(
@@ -75,8 +94,21 @@ fun VehicleOverviewTab(
     onRecordClick: (MaintenanceRecord) -> Unit,
     onAttachmentClick: (MaintenanceRecord) -> Unit,
     onDeleteRecord: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fuelUi: VehicleOverviewFuelUi = VehicleOverviewFuelUi()
 ) {
+    var pendingDeleteFuelId by remember { mutableStateOf<String?>(null) }
+
+    pendingDeleteFuelId?.let { targetId ->
+        DeleteFuelFillUpConfirmDialog(
+            onConfirm = {
+                pendingDeleteFuelId = null
+                fuelUi.onDeleteFuelFillUp(targetId)
+            },
+            onDismiss = { pendingDeleteFuelId = null }
+        )
+    }
+
     val availableYears = remember(records) {
         records.mapNotNull { it.date.take(4).toIntOrNull() }.distinct().sortedDescending()
     }
@@ -128,6 +160,20 @@ fun VehicleOverviewTab(
                 selectedYear = selectedYear,
                 onSelectYear = onSelectYear
             )
+        }
+
+        // 3b. Non-EV Fuel Summary & History
+        if (!car.isEv) {
+            item {
+                VehicleFuelSummaryCard(
+                    fuelMetrics = fuelUi.fuelMetrics,
+                    fuelFillUps = fuelUi.fuelFillUps,
+                    onLogFuelClick = fuelUi.onLogFuelClick,
+                    onFuelFillUpClick = fuelUi.onFuelFillUpClick,
+                    onFuelAttachmentClick = fuelUi.onFuelAttachmentClick,
+                    onRequestDeleteFuelFillUp = { pendingDeleteFuelId = it }
+                )
+            }
         }
 
         // 4. Search Bar
@@ -290,7 +336,7 @@ fun VehicleOverviewTab(
                             }
                         }
 
-                        if (!record.receiptUrl.isNullOrBlank() || !record.driveFileId.isNullOrBlank()) {
+                        if (record.hasReceiptAttachment) {
                             IconButton(onClick = { onAttachmentClick(record) }) {
                                 Icon(
                                     Icons.Filled.AttachFile,
@@ -316,6 +362,132 @@ fun VehicleOverviewTab(
         // Bottom space for M3 Floating Toolbar
         item {
             Spacer(modifier = Modifier.height(96.dp))
+        }
+    }
+}
+
+@Composable
+private fun VehicleFuelSummaryCard(
+    fuelMetrics: VehicleFuelMetrics?,
+    fuelFillUps: List<FuelFillUp>,
+    onLogFuelClick: () -> Unit,
+    onFuelFillUpClick: (FuelFillUp) -> Unit,
+    onFuelAttachmentClick: (FuelFillUp) -> Unit,
+    onRequestDeleteFuelFillUp: (String) -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Filled.LocalGasStation,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Fuel history",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                FilledTonalButton(onClick = onLogFuelClick) {
+                    Text("Log fuel")
+                }
+            }
+
+            val totalSpend = fuelMetrics?.lifetimeTotalCost ?: fuelFillUps.sumOf { it.totalCost }
+            val mpgText = fuelMetrics?.lifetimeMpg?.let {
+                String.format(Locale.US, "%.1f MPG", it)
+            } ?: "Log 2 full tanks for MPG"
+            Text(
+                text = "Total fuel: $${String.format(Locale.US, "%.2f", totalSpend)} • $mpgText",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (fuelFillUps.isEmpty()) {
+                Text(
+                    text = "No fuel fill-ups logged yet",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                fuelFillUps.take(5).forEach { fillUp ->
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .expressiveBounceClick(pressedScale = 0.98f) { onFuelFillUpClick(fillUp) },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                        ),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = fillUp.stationName?.takeIf { it.isNotBlank() } ?: "Fuel Fill-Up",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                val subtitleParts = buildList {
+                                    add(fillUp.date.take(10))
+                                    add("${String.format(Locale.US, "%.2f", fillUp.gallons)} gal")
+                                    add("$${String.format(Locale.US, "%.2f", fillUp.totalCost)}")
+                                    if (!fillUp.isFullTank) add("Partial")
+                                }
+                                Text(
+                                    text = subtitleParts.joinToString(" • "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (fillUp.hasReceiptAttachment) {
+                                IconButton(onClick = { onFuelAttachmentClick(fillUp) }) {
+                                    Icon(
+                                        Icons.Filled.AttachFile,
+                                        contentDescription = "View fuel receipt",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                            IconButton(onClick = { onRequestDeleteFuelFillUp(fillUp.id) }) {
+                                Icon(
+                                    Icons.Filled.Delete,
+                                    contentDescription = "Delete fuel fill-up",
+                                    tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

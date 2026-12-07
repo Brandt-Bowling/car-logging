@@ -8,6 +8,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.ChargingSessionDao
+import com.example.car_logger.data.local.dao.FuelFillUpDao
 import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.dao.GloveboxDao
 import com.example.car_logger.data.local.dao.MaintenanceRecordDao
@@ -16,6 +17,7 @@ import com.example.car_logger.data.local.dao.TireDao
 import com.example.car_logger.data.local.dao.UtilityBillDao
 import com.example.car_logger.data.local.entity.CarEntity
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
+import com.example.car_logger.data.local.entity.FuelFillUpEntity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.GloveboxEntity
 import com.example.car_logger.data.local.entity.MaintenanceRecordEntity
@@ -32,9 +34,10 @@ import com.example.car_logger.data.local.entity.UtilityBillEntity
         OdometerLogEntity::class,
         UtilityBillEntity::class,
         ChargingSessionEntity::class,
-        GasPriceSnapshotEntity::class
+        GasPriceSnapshotEntity::class,
+        FuelFillUpEntity::class
     ],
-    version = 8,
+    version = 10,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -46,6 +49,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun utilityBillDao(): UtilityBillDao
     abstract fun chargingSessionDao(): ChargingSessionDao
     abstract fun gasPriceSnapshotDao(): GasPriceSnapshotDao
+    abstract fun fuelFillUpDao(): FuelFillUpDao
 
     companion object {
         private fun ensureAllCarColumns(db: SupportSQLiteDatabase) {
@@ -185,6 +189,43 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                try {
+                    db.execSQL("ALTER TABLE maintenance_records ADD COLUMN localReceiptPath TEXT")
+                } catch (_: Exception) {
+                    // Column already exists
+                }
+            }
+        }
+
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS fuel_fill_ups (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        carId TEXT NOT NULL,
+                        date TEXT NOT NULL,
+                        timestampMs INTEGER NOT NULL,
+                        gallons REAL NOT NULL,
+                        totalCost REAL NOT NULL,
+                        pricePerGallon REAL NOT NULL,
+                        odometer INTEGER,
+                        isFullTank INTEGER NOT NULL,
+                        stationName TEXT,
+                        notes TEXT,
+                        localReceiptPath TEXT,
+                        FOREIGN KEY(carId) REFERENCES cars(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_fuel_fill_ups_carId_timestampMs ON fuel_fill_ups (carId, timestampMs)"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -202,7 +243,9 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_4_5,
                         MIGRATION_5_6,
                         MIGRATION_6_7,
-                        MIGRATION_7_8
+                        MIGRATION_7_8,
+                        MIGRATION_8_9,
+                        MIGRATION_9_10
                     )
                     .fallbackToDestructiveMigration()
                     .build()

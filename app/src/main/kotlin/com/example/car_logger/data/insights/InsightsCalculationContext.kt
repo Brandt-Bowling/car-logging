@@ -4,6 +4,7 @@ import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.data.model.FuelFillUp
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -38,7 +39,8 @@ internal data class InsightsCalculationInput(
     val rateConfig: ElectricityRateConfig,
     val gasPriceSnapshots: List<GasPriceSnapshotEntity> = emptyList(),
     val useCustomGasPrice: Boolean = false,
-    val gasPriceStateCode: String? = null
+    val gasPriceStateCode: String? = null,
+    val fuelFillUps: List<FuelFillUp> = emptyList()
 ) {
     fun toElectricityContext(
         car1: Car?,

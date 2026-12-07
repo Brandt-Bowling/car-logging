@@ -5,6 +5,7 @@ import com.example.car_logger.data.backup.BackupPreferences
 import com.example.car_logger.data.backup.BackupSummary
 import com.example.car_logger.data.backup.CarBackup
 import com.example.car_logger.data.backup.ChargingSessionBackup
+import com.example.car_logger.data.backup.FuelFillUpBackup
 import com.example.car_logger.data.backup.GarageBackupManager
 import com.example.car_logger.data.backup.GarageBackupPayload
 import com.example.car_logger.data.backup.GasPriceSnapshotBackup
@@ -14,11 +15,13 @@ import com.example.car_logger.data.backup.OdometerLogBackup
 import com.example.car_logger.data.backup.TireBackup
 import com.example.car_logger.data.backup.UtilityBillBackup
 import com.example.car_logger.data.local.PreferencesManager
+import com.example.car_logger.data.local.dao.FuelFillUpDao
 import com.example.car_logger.data.local.dao.GloveboxDao
 import com.example.car_logger.data.local.dao.MaintenanceRecordDao
 import com.example.car_logger.data.local.dao.TireDao
 import com.example.car_logger.data.local.dao.UtilityBillDao
 import com.example.car_logger.data.local.entity.CarEntity
+import com.example.car_logger.data.local.entity.FuelFillUpEntity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.GloveboxEntity
 import com.example.car_logger.data.local.entity.MaintenanceRecordEntity
@@ -556,6 +559,7 @@ class GarageBackupAndMockDataTest {
 
             val decoded = GarageBackupManager.decodeFromJson(legacyJson)
             assertTrue(decoded.gasPriceSnapshots.isEmpty())
+            assertTrue(decoded.fuelFillUps.isEmpty())
             assertNull(decoded.preferences?.gasPriceStateCode)
             assertNull(decoded.preferences?.useCustomGasPrice)
             val legacyCar = decoded.cars.single()
@@ -570,6 +574,7 @@ class GarageBackupAndMockDataTest {
 
             assertEquals(1, summary.carCount)
             assertEquals(0, summary.gasPriceSnapshotCount)
+            assertEquals(0, summary.fuelFillUpCount)
             assertEquals("Legacy Garage", targetPrefs.getGarageName())
             assertEquals(3.75f, targetPrefs.getGasPrice(), 0.001f)
             assertEquals(27.0f, targetPrefs.getBaselineMpg(), 0.001f)
@@ -581,6 +586,62 @@ class GarageBackupAndMockDataTest {
             assertNull(restoredCar.comparisonVehicleMpg)
             assertNull(restoredCar.comparisonVehicleYear)
             assertNull(restoredCar.comparisonVehicleSource)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `export and restore round-trips fuelFillUps and filters orphaned fill-ups`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val sourceDb = createFakeBackupDb()
+            sourceDb.carDao.insertCar(
+                CarEntity(id = "gas_1", make = "Honda", model = "Civic", year = 2021, isEv = false)
+            )
+            sourceDb.fuelFillUpDao.insertFillUp(
+                FuelFillUpEntity(
+                    id = "fill_1",
+                    carId = "gas_1",
+                    date = "2026-11-21",
+                    timestampMs = 1_795_200_000_000L,
+                    gallons = 11.2,
+                    totalCost = 36.40,
+                    pricePerGallon = 3.25,
+                    odometer = 41_200,
+                    isFullTank = true,
+                    stationName = "Costco",
+                    notes = "87 octane"
+                )
+            )
+            val sourcePrefs = createPrefs(scope, "src_fuel_${System.nanoTime()}")
+            val payload = GarageBackupManager.createPayload(sourceDb.daos, sourcePrefs)
+            val json = GarageBackupManager.encodeToJson(payload)
+            val decoded = GarageBackupManager.decodeFromJson(json)
+            assertEquals(1, decoded.fuelFillUps.size)
+
+            val withOrphan = decoded.copy(
+                fuelFillUps = decoded.fuelFillUps + FuelFillUpBackup(
+                    id = "orphan_fill",
+                    carId = "missing_car",
+                    date = "2026-11-22",
+                    timestampMs = 1_795_286_400_000L,
+                    gallons = 5.0,
+                    totalCost = 15.0,
+                    pricePerGallon = 3.0
+                )
+            )
+
+            val targetDb = createFakeBackupDb()
+            val targetPrefs = createPrefs(scope, "dst_fuel_${System.nanoTime()}")
+            val summary = GarageBackupManager.restorePayload(targetDb.daos, targetPrefs, withOrphan)
+
+            assertEquals(1, summary.fuelFillUpCount)
+            val restored = targetDb.fuelFillUpDao.getAllFillUpsList()
+            assertEquals(1, restored.size)
+            assertEquals("fill_1", restored.single().id)
+            assertEquals(11.2, restored.single().gallons, 0.001)
+            assertEquals("Costco", restored.single().stationName)
         } finally {
             scope.cancel()
         }
@@ -603,6 +664,7 @@ class GarageBackupAndMockDataTest {
         val utilityBillDao = NoOpUtilityBillDao()
         val chargingSessionDao = TelemetryTestFixtures.FakeChargingSessionDao()
         val gasPriceSnapshotDao = GasPriceSyncServiceTest.FakeGasPriceSnapshotDao()
+        val fuelFillUpDao = FakeFuelFillUpDao()
         var transactionCount = 0
 
         val daos = GarageBackupManager.BackupDaos(
@@ -617,8 +679,31 @@ class GarageBackupAndMockDataTest {
             runInTransaction = { block ->
                 transactionCount++
                 block()
-            }
+            },
+            fuelFillUpDao = fuelFillUpDao
         )
+    }
+
+    private class FakeFuelFillUpDao : FuelFillUpDao {
+        private val items = mutableListOf<FuelFillUpEntity>()
+        override fun getAllFillUps(): Flow<List<FuelFillUpEntity>> = flowOf(items.toList())
+        override suspend fun getAllFillUpsList(): List<FuelFillUpEntity> = items.toList()
+        override fun getFillUpsForCar(carId: String): Flow<List<FuelFillUpEntity>> =
+            flowOf(items.filter { it.carId == carId })
+        override suspend fun getFillUpById(id: String): FuelFillUpEntity? = items.firstOrNull { it.id == id }
+        override suspend fun insertFillUp(fillUp: FuelFillUpEntity) {
+            items.removeAll { it.id == fillUp.id }
+            items.add(fillUp)
+        }
+        override suspend fun insertFillUps(fillUps: List<FuelFillUpEntity>) {
+            fillUps.forEach { insertFillUp(it) }
+        }
+        override suspend fun deleteFillUpById(id: String) {
+            items.removeAll { it.id == id }
+        }
+        override suspend fun deleteAllFillUps() {
+            items.clear()
+        }
     }
 
     private fun createFakeBackupDb(): FakeBackupDb = FakeBackupDb()

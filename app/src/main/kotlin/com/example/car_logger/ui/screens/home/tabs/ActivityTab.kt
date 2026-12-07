@@ -21,8 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -43,12 +44,49 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.car_logger.data.insights.FuelFillUpCalculator
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.data.model.MaintenanceRecord
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
 import com.example.car_logger.ui.theme.expressiveBounceClick
 import java.text.NumberFormat
+import java.time.ZoneId
 import java.util.Locale
+
+private enum class ActivityTypeFilter(val label: String) {
+    ALL("All"),
+    SERVICE("Service"),
+    FUEL("Fuel")
+}
+
+private sealed interface ActivityEntry {
+    val key: String
+    val carId: String
+    val timestampMs: Long
+    val odometerSort: Int
+    val year: Int?
+
+    data class Service(
+        val record: MaintenanceRecord,
+        override val timestampMs: Long,
+        override val year: Int?
+    ) : ActivityEntry {
+        override val key: String = "service_${record.id}"
+        override val carId: String = record.carId
+        override val odometerSort: Int = record.odometer
+    }
+
+    data class Fuel(
+        val fillUp: FuelFillUp,
+        override val year: Int?
+    ) : ActivityEntry {
+        override val key: String = "fuel_${fillUp.id}"
+        override val carId: String = fillUp.carId
+        override val timestampMs: Long = fillUp.timestampMs
+        override val odometerSort: Int = fillUp.odometer ?: 0
+    }
+}
 
 @Composable
 fun ActivityTab(
@@ -56,30 +94,70 @@ fun ActivityTab(
     cars: List<Car>,
     onRecordClick: (MaintenanceRecord) -> Unit,
     onAttachmentClick: (MaintenanceRecord) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fuelFillUps: List<FuelFillUp> = emptyList(),
+    onFuelFillUpClick: (FuelFillUp) -> Unit = {},
+    onFuelAttachmentClick: (FuelFillUp) -> Unit = {}
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedYear by remember { mutableStateOf<Int?>(null) }
     var onlyAttachments by remember { mutableStateOf(false) }
+    var typeFilter by remember { mutableStateOf(ActivityTypeFilter.ALL) }
 
     val carMap = remember(cars) { cars.associateBy { it.id } }
-
-    val availableYears = remember(records) {
-        records.mapNotNull { rec ->
-            rec.date.take(4).toIntOrNull()
-        }.distinct().sortedDescending()
+    val showTypeFilter = remember(cars, fuelFillUps) {
+        fuelFillUps.isNotEmpty() || cars.any { !it.isArchived && !it.isEv }
     }
 
-    val filteredRecords = remember(records, searchQuery, selectedYear, onlyAttachments) {
-        records.filter { rec ->
-            val matchesSearch = searchQuery.isBlank() ||
-                    rec.title.contains(searchQuery, ignoreCase = true) ||
-                    rec.description?.contains(searchQuery, ignoreCase = true) == true
-            val year = rec.date.take(4).toIntOrNull()
-            val matchesYear = selectedYear == null || year == selectedYear
-            val matchesAttachment = !onlyAttachments || (!rec.receiptUrl.isNullOrBlank() || !rec.driveFileId.isNullOrBlank())
+    val availableYears = remember(records, fuelFillUps) {
+        val recordYears = records.mapNotNull { it.date.take(4).toIntOrNull() }
+        val fuelYears = fuelFillUps.mapNotNull { it.date.take(4).toIntOrNull() }
+        (recordYears + fuelYears).distinct().sortedDescending()
+    }
 
-            matchesSearch && matchesYear && matchesAttachment
+    val unifiedEntries = remember(records, fuelFillUps) {
+        val zoneId = ZoneId.systemDefault()
+        val serviceEntries = records.map { rec ->
+            val ts = FuelFillUpCalculator.parseIsoDateToEpochMs(rec.date, zoneId, fallbackMs = 0L)
+            ActivityEntry.Service(rec, ts, rec.date.take(4).toIntOrNull())
+        }
+        val fuelEntries = fuelFillUps.map { fill ->
+            ActivityEntry.Fuel(fill, fill.date.take(4).toIntOrNull())
+        }
+        (serviceEntries + fuelEntries).sortedWith(
+            compareByDescending<ActivityEntry> { it.timestampMs }
+                .thenByDescending { it.odometerSort }
+        )
+    }
+
+    val filteredEntries = remember(unifiedEntries, searchQuery, selectedYear, onlyAttachments, typeFilter) {
+        unifiedEntries.filter { entry ->
+            val matchesType = when (typeFilter) {
+                ActivityTypeFilter.ALL -> true
+                ActivityTypeFilter.SERVICE -> entry is ActivityEntry.Service
+                ActivityTypeFilter.FUEL -> entry is ActivityEntry.Fuel
+            }
+            val matchesYear = selectedYear == null || entry.year == selectedYear
+            val matchesDetails = when (entry) {
+                is ActivityEntry.Service -> {
+                    val rec = entry.record
+                    val matchesSearch = searchQuery.isBlank() ||
+                        rec.title.contains(searchQuery, ignoreCase = true) ||
+                        rec.description?.contains(searchQuery, ignoreCase = true) == true
+                    val matchesAttachment = !onlyAttachments || rec.hasReceiptAttachment
+                    matchesSearch && matchesAttachment
+                }
+                is ActivityEntry.Fuel -> {
+                    val fill = entry.fillUp
+                    val matchesSearch = searchQuery.isBlank() ||
+                        "fuel fill-up".contains(searchQuery, ignoreCase = true) ||
+                        fill.stationName?.contains(searchQuery, ignoreCase = true) == true ||
+                        fill.notes?.contains(searchQuery, ignoreCase = true) == true
+                    val matchesAttachment = !onlyAttachments || fill.hasReceiptAttachment
+                    matchesSearch && matchesAttachment
+                }
+            }
+            matchesType && matchesYear && matchesDetails
         }
     }
 
@@ -88,7 +166,7 @@ fun ActivityTab(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Search service history") },
+            placeholder = { Text("Search service & fuel history") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
@@ -110,6 +188,15 @@ fun ActivityTab(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (showTypeFilter) {
+                items(ActivityTypeFilter.entries) { filter ->
+                    FilterChip(
+                        selected = typeFilter == filter,
+                        onClick = { typeFilter = filter },
+                        label = { Text(filter.label) }
+                    )
+                }
+            }
             item {
                 FilterChip(
                     selected = selectedYear == null,
@@ -138,7 +225,7 @@ fun ActivityTab(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        if (filteredRecords.isEmpty()) {
+        if (filteredEntries.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -154,7 +241,7 @@ fun ActivityTab(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "No records found",
+                        text = "No activity entries found",
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
@@ -165,19 +252,29 @@ fun ActivityTab(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(filteredRecords, key = { it.id }) { record ->
-                    val car = carMap[record.carId]
-                    RecordListItem(
-                        record = record,
-                        car = car,
-                        onClick = { onRecordClick(record) },
-                        onAttachmentClick = { onAttachmentClick(record) },
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = ExpressiveMotionTokens.ItemFadeSpring,
-                            fadeOutSpec = ExpressiveMotionTokens.ItemFadeSpring,
-                            placementSpec = ExpressiveMotionTokens.ItemPlacementSpring
-                        )
+                items(filteredEntries, key = { it.key }) { entry ->
+                    val car = carMap[entry.carId]
+                    val itemModifier = Modifier.animateItem(
+                        fadeInSpec = ExpressiveMotionTokens.ItemFadeSpring,
+                        fadeOutSpec = ExpressiveMotionTokens.ItemFadeSpring,
+                        placementSpec = ExpressiveMotionTokens.ItemPlacementSpring
                     )
+                    when (entry) {
+                        is ActivityEntry.Service -> RecordListItem(
+                            record = entry.record,
+                            car = car,
+                            onClick = { onRecordClick(entry.record) },
+                            onAttachmentClick = { onAttachmentClick(entry.record) },
+                            modifier = itemModifier
+                        )
+                        is ActivityEntry.Fuel -> FuelFillUpListItem(
+                            fillUp = entry.fillUp,
+                            car = car,
+                            onClick = { onFuelFillUpClick(entry.fillUp) },
+                            onAttachmentClick = { onFuelAttachmentClick(entry.fillUp) },
+                            modifier = itemModifier
+                        )
+                    }
                 }
                 item {
                     Spacer(modifier = Modifier.height(80.dp))
@@ -268,7 +365,7 @@ fun RecordListItem(
             }
 
             // Attachment icon button if present
-            if (!record.receiptUrl.isNullOrBlank() || !record.driveFileId.isNullOrBlank()) {
+            if (record.hasReceiptAttachment) {
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
@@ -280,6 +377,103 @@ fun RecordListItem(
                         Icon(
                             imageVector = Icons.Filled.AttachFile,
                             contentDescription = "View receipt",
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FuelFillUpListItem(
+    fillUp: FuelFillUp,
+    car: Car?,
+    onClick: () -> Unit,
+    onAttachmentClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .expressiveBounceClick(pressedScale = 0.98f, onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Filled.LocalGasStation,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                val heading = if (!fillUp.stationName.isNullOrBlank()) {
+                    "${fillUp.stationName} • Fuel Fill-Up"
+                } else {
+                    "Fuel Fill-Up"
+                }
+                Text(
+                    text = heading,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                if (car != null) {
+                    Text(
+                        text = "${car.year} ${car.make} ${car.model}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                val details = buildList {
+                    add(fillUp.date.take(10))
+                    add("${String.format(Locale.US, "%.2f", fillUp.gallons)} gal")
+                    fillUp.odometer?.let { odo ->
+                        add("${NumberFormat.getNumberInstance(Locale.US).format(odo)} mi")
+                    }
+                    add("$${String.format(Locale.US, "%.2f", fillUp.totalCost)}")
+                    if (!fillUp.isFullTank) {
+                        add("Partial")
+                    }
+                }
+                Text(
+                    text = details.joinToString(" • "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (fillUp.hasReceiptAttachment) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clickable(onClick = onAttachmentClick)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.AttachFile,
+                            contentDescription = "View fuel receipt",
                             modifier = Modifier.size(18.dp),
                             tint = MaterialTheme.colorScheme.primary
                         )

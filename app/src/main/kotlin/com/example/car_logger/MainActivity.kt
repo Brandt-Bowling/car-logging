@@ -12,6 +12,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,12 +22,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.data.model.MaintenanceRecord
 import com.example.car_logger.di.AppViewModelFactories
 import com.example.car_logger.ui.components.DriveAttachmentViewerSheet
 import com.example.car_logger.ui.components.VehicleContainerTransformHost
 import com.example.car_logger.ui.screens.addcar.AddCarModalSheet
 import com.example.car_logger.ui.screens.addcar.AddCarViewModel
+import com.example.car_logger.ui.screens.dialogs.FuelFillUpSheet
 import com.example.car_logger.ui.screens.dialogs.MaintenanceRecordDialog
 import com.example.car_logger.ui.screens.home.HomeScreen
 import com.example.car_logger.ui.screens.home.HomeViewModel
@@ -92,13 +95,19 @@ class MainActivity : ComponentActivity() {
                     var activeRecordForDialog by remember { mutableStateOf<MaintenanceRecord?>(null) }
                     var showRecordDialog by remember { mutableStateOf(false) }
                     var targetCarIdForRecord by remember { mutableStateOf<String?>(null) }
+                    val pendingScannedServiceDraft by homeViewModel.pendingScannedServiceDraft.collectAsStateWithLifecycle()
+                    val fuelFillUpSheetState by homeViewModel.fuelFillUpSheetState.collectAsStateWithLifecycle()
 
-                    var activeRecordForAttachment by remember { mutableStateOf<MaintenanceRecord?>(null) }
+                    var activeAttachment by remember { mutableStateOf<AttachmentPreviewTarget?>(null) }
                     val attachmentSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
                     VehicleContainerTransformHost(
                         cars = cars,
-                        isPredictiveBackEnabled = !showRecordDialog && activeRecordForAttachment == null && !showAddCarSheet,
+                        isPredictiveBackEnabled = !showRecordDialog &&
+                            pendingScannedServiceDraft == null &&
+                            fuelFillUpSheetState == null &&
+                            activeAttachment == null &&
+                            !showAddCarSheet,
                         modifier = Modifier.fillMaxSize(),
                         homeContent = { boundsRegistry, onOpenCar ->
                             HomeScreen(
@@ -116,12 +125,15 @@ class MainActivity : ComponentActivity() {
                                     showRecordDialog = true
                                 },
                                 onOpenAttachmentViewer = { record ->
-                                    activeRecordForAttachment = record
+                                    activeAttachment = AttachmentPreviewTarget.fromRecord(record)
                                 },
                                 settingsContent = {
                                     SettingsTab(viewModel = settingsViewModel)
                                 },
-                                cardBoundsRegistry = boundsRegistry
+                                cardBoundsRegistry = boundsRegistry,
+                                onOpenFuelAttachmentViewer = { fillUp ->
+                                    activeAttachment = AttachmentPreviewTarget.fromFuelFillUp(fillUp)
+                                }
                             )
                         },
                         cardPreviewContent = { previewCar ->
@@ -152,7 +164,14 @@ class MainActivity : ComponentActivity() {
                                     showRecordDialog = true
                                 },
                                 onOpenAttachmentViewer = { record ->
-                                    activeRecordForAttachment = record
+                                    activeAttachment = AttachmentPreviewTarget.fromRecord(record)
+                                },
+                                onOpenLogFuelDialog = { targetId ->
+                                    homeViewModel.openManualFuelFillUpSheet(targetId)
+                                },
+                                onOpenFuelFillUpSheet = homeViewModel::openEditFuelFillUpSheet,
+                                onOpenFuelAttachmentViewer = { fillUp ->
+                                    activeAttachment = AttachmentPreviewTarget.fromFuelFillUp(fillUp)
                                 }
                             )
                         }
@@ -182,48 +201,108 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    // Add / Edit Maintenance Record Dialog
-                    if (showRecordDialog) {
+                    // Add / Edit Service Record Dialog (manual or Smart Document Scan draft)
+                    val scannedDraft = pendingScannedServiceDraft?.draft
+                    if (showRecordDialog || scannedDraft != null) {
+                        val isFromScan = scannedDraft != null && !showRecordDialog
                         MaintenanceRecordDialog(
                             cars = cars,
-                            initialCarId = targetCarIdForRecord,
-                            record = activeRecordForDialog,
+                            initialCarId = scannedDraft?.carId ?: targetCarIdForRecord,
+                            record = if (isFromScan) null else activeRecordForDialog,
+                            initialDraft = if (isFromScan) scannedDraft else null,
                             onDismissRequest = {
-                                showRecordDialog = false
-                                activeRecordForDialog = null
+                                if (isFromScan) {
+                                    homeViewModel.dismissPendingServiceDraft()
+                                } else {
+                                    showRecordDialog = false
+                                    activeRecordForDialog = null
+                                }
                             },
                             onSave = { record ->
-                                homeViewModel.addMaintenanceRecord(record)
-                                showRecordDialog = false
-                                activeRecordForDialog = null
+                                if (isFromScan) {
+                                    homeViewModel.saveScannedServiceRecord(record)
+                                } else {
+                                    homeViewModel.addMaintenanceRecord(record)
+                                    showRecordDialog = false
+                                    activeRecordForDialog = null
+                                }
                             },
-                            onDelete = { recordId ->
-                                homeViewModel.deleteMaintenanceRecord(recordId)
-                                showRecordDialog = false
-                                activeRecordForDialog = null
+                            onDelete = if (isFromScan) {
+                                null
+                            } else {
+                                { recordId ->
+                                    homeViewModel.deleteMaintenanceRecord(recordId)
+                                    showRecordDialog = false
+                                    activeRecordForDialog = null
+                                }
                             }
                         )
                     }
 
-                    // Drive Attachment Viewer Sheet
-                    if (activeRecordForAttachment != null) {
-                        val rec = activeRecordForAttachment!!
+                    // Add / Edit Fuel Fill-Up Sheet (manual or Smart Document Scan draft)
+                    fuelFillUpSheetState?.let { sheet ->
+                        FuelFillUpSheet(
+                            cars = cars,
+                            onDismiss = homeViewModel::dismissFuelFillUpSheet,
+                            onSave = homeViewModel::saveFuelFillUp,
+                            editingFillUp = sheet.editingFillUp,
+                            initialDraft = sheet.draft,
+                            initialCarId = sheet.initialCarId,
+                            attachmentPath = sheet.attachmentPath,
+                            onAttachReceiptUri = homeViewModel::attachReceiptToOpenFuelSheet,
+                            onRemoveAttachment = homeViewModel::removeAttachmentFromOpenFuelSheet,
+                            onDelete = if (sheet.editingFillUp != null) homeViewModel::deleteFuelFillUp else null,
+                            onPreviewAttachment = { path ->
+                                activeAttachment = AttachmentPreviewTarget(
+                                    title = "Fuel receipt",
+                                    localReceiptPath = path
+                                )
+                            }
+                        )
+                    }
+
+                    // Attachment Viewer Sheet (local receipts, Drive files, and URLs)
+                    if (activeAttachment != null) {
+                        val target = activeAttachment!!
                         DriveAttachmentViewerSheet(
                             sheetState = attachmentSheetState,
-                            recordTitle = rec.title,
-                            driveFileId = rec.driveFileId,
-                            receiptUrl = rec.receiptUrl,
+                            recordTitle = target.title,
+                            driveFileId = target.driveFileId,
+                            receiptUrl = target.receiptUrl,
                             googleDriveService = appContainer.googleDriveService,
                             onDismissRequest = {
                                 coroutineScope.launch {
                                     attachmentSheetState.hide()
-                                    activeRecordForAttachment = null
+                                    activeAttachment = null
                                 }
-                            }
+                            },
+                            localReceiptPath = target.localReceiptPath
                         )
                     }
                 }
             }
         }
+    }
+}
+
+@Immutable
+private data class AttachmentPreviewTarget(
+    val title: String,
+    val localReceiptPath: String? = null,
+    val driveFileId: String? = null,
+    val receiptUrl: String? = null
+) {
+    companion object {
+        fun fromRecord(record: MaintenanceRecord): AttachmentPreviewTarget = AttachmentPreviewTarget(
+            title = record.title,
+            localReceiptPath = record.localReceiptPath,
+            driveFileId = record.driveFileId,
+            receiptUrl = record.receiptUrl
+        )
+
+        fun fromFuelFillUp(fillUp: FuelFillUp): AttachmentPreviewTarget = AttachmentPreviewTarget(
+            title = fillUp.stationName?.takeIf { it.isNotBlank() }?.let { "$it receipt" } ?: "Fuel receipt",
+            localReceiptPath = fillUp.localReceiptPath
+        )
     }
 }

@@ -20,8 +20,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -59,44 +59,90 @@ fun DriveAttachmentViewerSheet(
     driveFileId: String?,
     receiptUrl: String?,
     googleDriveService: GoogleDriveService,
-    onDismissRequest: () -> Unit
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    localReceiptPath: String? = null
 ) {
     val context = LocalContext.current
-    var isLoading by remember { mutableStateOf(driveFileId != null) }
+    var isLoading by remember { mutableStateOf(!localReceiptPath.isNullOrBlank() || !driveFileId.isNullOrBlank()) }
     var fileBytes by remember { mutableStateOf<ByteArray?>(null) }
     var pdfBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(driveFileId) {
-        if (!driveFileId.isNullOrBlank()) {
-            isLoading = true
-            val bytes = googleDriveService.downloadFileBytes(driveFileId)
+    LaunchedEffect(localReceiptPath, driveFileId) {
+        fileBytes = null
+        pdfBitmap = null
+        errorMessage = null
+
+        val bytes: ByteArray? = when {
+            !localReceiptPath.isNullOrBlank() -> {
+                isLoading = true
+                withContext(Dispatchers.IO) {
+                    val localFile = File(localReceiptPath)
+                    if (localFile.isFile && localFile.canRead()) localFile.readBytes() else null
+                }
+            }
+            !driveFileId.isNullOrBlank() -> {
+                isLoading = true
+                googleDriveService.downloadFileBytes(driveFileId)
+            }
+            else -> null
+        }
+
+        if (!localReceiptPath.isNullOrBlank() || !driveFileId.isNullOrBlank()) {
             fileBytes = bytes
             if (bytes != null) {
-                // Check if PDF
-                if (bytes.size >= 4 && bytes[0] == 0x25.toByte() && bytes[1] == 0x50.toByte() && bytes[2] == 0x44.toByte() && bytes[3] == 0x46.toByte()) {
+                val isPdf = (bytes.size >= 4 &&
+                    bytes[0] == 0x25.toByte() &&
+                    bytes[1] == 0x50.toByte() &&
+                    bytes[2] == 0x44.toByte() &&
+                    bytes[3] == 0x46.toByte()) ||
+                    localReceiptPath?.endsWith(".pdf", ignoreCase = true) == true
+                if (isPdf) {
                     withContext(Dispatchers.IO) {
+                        var tempFile: File? = null
                         try {
-                            val tempFile = File(context.cacheDir, "preview_$driveFileId.pdf")
-                            FileOutputStream(tempFile).use { it.write(bytes) }
-                            val pfd = ParcelFileDescriptor.open(tempFile, ParcelFileDescriptor.MODE_READ_ONLY)
-                            val renderer = PdfRenderer(pfd)
-                            if (renderer.pageCount > 0) {
-                                val page = renderer.openPage(0)
-                                val bitmap = Bitmap.createBitmap(page.width * 2, page.height * 2, Bitmap.Config.ARGB_8888)
-                                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                page.close()
-                                renderer.close()
-                                pfd.close()
-                                pdfBitmap = bitmap
+                            val pdfFile = if (!localReceiptPath.isNullOrBlank()) {
+                                File(localReceiptPath)
+                            } else {
+                                File(context.cacheDir, "preview_${driveFileId}.pdf").also {
+                                    tempFile = it
+                                    FileOutputStream(it).use { out -> out.write(bytes) }
+                                }
                             }
-                        } catch (e: Exception) {
+                            ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                                PdfRenderer(pfd).use { renderer ->
+                                    if (renderer.pageCount > 0) {
+                                        renderer.openPage(0).use { page ->
+                                            val bitmap = Bitmap.createBitmap(
+                                                page.width * 2,
+                                                page.height * 2,
+                                                Bitmap.Config.ARGB_8888
+                                            )
+                                            page.render(
+                                                bitmap,
+                                                null,
+                                                null,
+                                                PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY
+                                            )
+                                            pdfBitmap = bitmap
+                                        }
+                                    }
+                                }
+                            }
+                        } catch (_: Exception) {
                             errorMessage = "Couldn't preview PDF"
+                        } finally {
+                            tempFile?.delete()
                         }
                     }
                 }
             } else {
-                errorMessage = "Couldn't load file from Google Drive"
+                errorMessage = if (!localReceiptPath.isNullOrBlank()) {
+                    "Local receipt file not found"
+                } else {
+                    "Couldn't load file from Google Drive"
+                }
             }
             isLoading = false
         }
@@ -104,7 +150,8 @@ fun DriveAttachmentViewerSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        sheetState = sheetState
+        sheetState = sheetState,
+        modifier = modifier
     ) {
         Column(
             modifier = Modifier
@@ -205,7 +252,7 @@ fun DriveAttachmentViewerSheet(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Open in Google Drive")
                 }

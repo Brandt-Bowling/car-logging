@@ -47,7 +47,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.car_logger.data.insights.InsightsTimeGranularity
+import com.example.car_logger.data.insights.VehicleFuelMetrics
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.data.model.Glovebox
 import com.example.car_logger.data.model.MaintenanceRecord
 import com.example.car_logger.data.model.Tire
@@ -60,6 +62,7 @@ import com.example.car_logger.ui.screens.dialogs.DriveFolderPickerSheet
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleCostHistory
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleInsightsBentoState
 import com.example.car_logger.ui.screens.vehicledetails.tabs.GloveboxTab
+import com.example.car_logger.ui.screens.vehicledetails.tabs.VehicleOverviewFuelUi
 import com.example.car_logger.ui.screens.vehicledetails.tabs.VehicleOverviewTab
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
 import com.example.car_logger.ui.theme.ExpressiveThemeTokens
@@ -150,7 +153,9 @@ internal data class VehicleDetailsBodyState(
     val isDriveSignedIn: Boolean,
     val driveAccountEmail: String? = null,
     val isDriveReauthRequired: Boolean = false,
-    val isSyncingDrive: Boolean
+    val isSyncingDrive: Boolean,
+    val fuelFillUps: List<FuelFillUp> = emptyList(),
+    val fuelMetrics: VehicleFuelMetrics? = null
 )
 
 @Immutable
@@ -171,7 +176,11 @@ internal data class VehicleDetailsBodyCallbacks(
     val onSyncDriveFolder: () -> Unit,
     val onReconnectDrive: () -> Unit = {},
     val onUpdateOdometer: (Int) -> Unit,
-    val onUpdateDocument: (String?, String?, String?) -> Unit
+    val onUpdateDocument: (String?, String?, String?) -> Unit,
+    val onLogFuelClick: () -> Unit = {},
+    val onFuelFillUpClick: (FuelFillUp) -> Unit = {},
+    val onFuelAttachmentClick: (FuelFillUp) -> Unit = {},
+    val onDeleteFuelFillUp: (String) -> Unit = {}
 )
 
 @Composable
@@ -214,7 +223,15 @@ internal fun VehicleDetailsBodyContent(
                     onInstallNewTireClick = callbacks.onInstallNewTireClick,
                     onRecordClick = callbacks.onRecordClick,
                     onAttachmentClick = callbacks.onAttachmentClick,
-                    onDeleteRecord = callbacks.onDeleteRecord
+                    onDeleteRecord = callbacks.onDeleteRecord,
+                    fuelUi = VehicleOverviewFuelUi(
+                        fuelFillUps = state.fuelFillUps,
+                        fuelMetrics = state.fuelMetrics,
+                        onLogFuelClick = callbacks.onLogFuelClick,
+                        onFuelFillUpClick = callbacks.onFuelFillUpClick,
+                        onFuelAttachmentClick = callbacks.onFuelAttachmentClick,
+                        onDeleteFuelFillUp = callbacks.onDeleteFuelFillUp
+                    )
                 )
                 VehicleSubView.GLOVEBOX -> GloveboxTab(
                     car = state.carItem,

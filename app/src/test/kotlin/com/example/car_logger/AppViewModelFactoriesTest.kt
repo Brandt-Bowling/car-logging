@@ -133,6 +133,7 @@ class AppViewModelFactoriesTest {
         assertSame(container.preferencesManager, homeVm.preferencesManager)
         assertSame(container.odometerSyncService, homeVm.odometerSyncService)
         assertSame(container.vehicleImageRepository, homeVm.vehicleImageRepository)
+        assertSame(container.localReceiptAttachmentRepository, homeVm.localReceiptAttachmentRepository)
         assertSame(container.geminiAiService, homeVm.geminiAiService)
         assertSame(container.odometerLogDao, homeVm.odometerLogDao)
         assertSame(container.utilityBillDao, homeVm.utilityBillDao)
@@ -305,6 +306,7 @@ class AppViewModelFactoriesTest {
         override suspend fun getLogCount(): Int = 0
         override suspend fun insertLog(log: OdometerLogEntity) = Unit
         override suspend fun insertLogs(logs: List<OdometerLogEntity>) = Unit
+        override suspend fun deleteLogById(id: String) = Unit
         override suspend fun deleteLogsForCar(carId: String) = Unit
         override suspend fun deleteAllLogs() = Unit
     }

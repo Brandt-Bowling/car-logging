@@ -130,6 +130,9 @@ internal object TelemetryTestFixtures {
         override suspend fun insertLogs(logs: List<OdometerLogEntity>) {
             logs.forEach { insertLog(it) }
         }
+        override suspend fun deleteLogById(id: String) {
+            logs.removeAll { it.id == id }
+        }
         override suspend fun deleteLogsForCar(carId: String) {
             logs.removeAll { it.carId == carId }
         }

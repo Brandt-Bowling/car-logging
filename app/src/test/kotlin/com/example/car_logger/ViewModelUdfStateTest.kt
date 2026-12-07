@@ -8,10 +8,12 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import com.example.car_logger.data.insights.ChargingVenue
 import com.example.car_logger.data.insights.InsightsTimeGranularity
+import com.example.car_logger.data.local.LocalReceiptAttachmentRepository
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.UriContentReader
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.ChargingSessionDao
+import com.example.car_logger.data.local.dao.FuelFillUpDao
 import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.dao.GloveboxDao
 import com.example.car_logger.data.local.dao.MaintenanceRecordDao
@@ -20,6 +22,7 @@ import com.example.car_logger.data.local.dao.TireDao
 import com.example.car_logger.data.local.dao.UtilityBillDao
 import com.example.car_logger.data.local.entity.CarEntity
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
+import com.example.car_logger.data.local.entity.FuelFillUpEntity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.GloveboxEntity
 import com.example.car_logger.data.local.entity.MaintenanceRecordEntity
@@ -185,18 +188,24 @@ class ViewModelUdfStateTest {
 
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         backgroundScope.launch(dispatcher) { vm.cars.collect {} }
+        backgroundScope.launch(dispatcher) { vm.homeFabState.collect {} }
+        backgroundScope.launch(dispatcher) { vm.isSpeedDialOpen.collect {} }
         backgroundScope.launch(dispatcher) { vm.allRecords.collect {} }
         backgroundScope.launch(dispatcher) { vm.scheduledServices.collect {} }
         backgroundScope.launch(dispatcher) { vm.hasUrgentService.collect {} }
 
+        // Empty garage: direct Add Vehicle on tap, so toggleSpeedDial stays closed
+        assertTrue(vm.homeFabState.value.directAddVehicleOnTap)
         vm.toggleSpeedDial()
-        assertTrue(vm.isSpeedDialOpen.value)
+        assertFalse(vm.isSpeedDialOpen.value)
+
         vm.setTab(GarageNavigationTab.INSIGHTS)
         assertEquals(GarageNavigationTab.INSIGHTS, vm.currentTab.value)
+        assertFalse(vm.homeFabState.value.isVisible)
         assertFalse(vm.isSpeedDialOpen.value)
         vm.toggleSpeedDial()
-        vm.closeSpeedDial()
         assertFalse(vm.isSpeedDialOpen.value)
+        vm.setTab(GarageNavigationTab.GARAGE)
 
         vm.setInsightsVehicleFilter("car-1")
         assertEquals("car-1", vm.insightsVehicleFilter.value)
@@ -233,20 +242,37 @@ class ViewModelUdfStateTest {
             vm.cars.first { it.size == 1 }
             vm.allRecords.first { it.size == 1 }
             vm.hasUrgentService.first { it }
+            vm.homeFabState.first { !it.directAddVehicleOnTap }
         }
         assertEquals(1, vm.cars.value.size)
         assertEquals(1, vm.allRecords.value.size)
         assertTrue(vm.hasUrgentService.value)
+
+        // With an active non-EV vehicle, speed dial toggles open and closes on tab switch
+        vm.toggleSpeedDial()
+        assertTrue(vm.isSpeedDialOpen.first { it })
+        vm.setTab(GarageNavigationTab.ACTIVITY)
+        assertFalse(vm.isSpeedDialOpen.first { !it })
+        assertTrue(vm.homeFabState.first { it.isVisible }.isVisible)
     }
 
     @Test
-    fun homeViewModelDeleteMaintenanceRecordRemovesRecordAndEmitsToast() = runTest {
+    fun homeViewModelDeleteMaintenanceRecordRemovesRecordLocalReceiptAndEmitsToast() = runTest {
         val prefs = createPrefs("home_delete_rec")
         val carDao = MutableCarDao()
         val recordDao = MutableRecordDao()
         val odometerLogDao = NoOpOdometerLogDao()
         val chargingSessionDao = NoOpChargingSessionDao()
         val uriContentReader = NoOpUriContentReader()
+        val receiptsDir = tempFolder.newFolder("home_delete_receipts")
+        val receiptRepo = LocalReceiptAttachmentRepository(receiptsDir, uriContentReader)
+        val receiptPath = receiptRepo.saveReceiptBytes(
+            prefix = "service",
+            bytes = byteArrayOf(1, 2, 3),
+            fileName = "invoice.pdf",
+            mimeType = "application/pdf"
+        ).getOrThrow()
+        assertTrue(File(receiptPath).exists())
 
         recordDao.recordsFlow.value = listOf(
             MaintenanceRecordEntity(
@@ -254,7 +280,8 @@ class ViewModelUdfStateTest {
                 carId = "car-1",
                 title = "Cabin Air Filter",
                 date = "2026-02-14",
-                odometer = 12_000
+                odometer = 12_000,
+                localReceiptPath = receiptPath
             )
         )
 
@@ -266,7 +293,8 @@ class ViewModelUdfStateTest {
                 odometerLogDao = odometerLogDao,
                 chargingSessionDao = chargingSessionDao,
                 uriContentReader = uriContentReader,
-                imagesFolderName = "home_delete_images"
+                imagesFolderName = "home_delete_images",
+                localReceiptAttachmentRepository = receiptRepo
             )
         }
 
@@ -277,11 +305,14 @@ class ViewModelUdfStateTest {
 
         vm.deleteMaintenanceRecord("rec-1")
 
-        val toast = withTimeout(5_000) { toastDeferred.await() }
+        val toast = withContext(Dispatchers.Default.limitedParallelism(1)) {
+            withTimeout(5_000) { toastDeferred.await() }
+        }
         collectorJob.cancel()
-        assertEquals("Deleted maintenance record", toast)
+        assertEquals("Deleted service record", toast)
         assertEquals(listOf("rec-1"), recordDao.deletedIds)
         assertTrue(recordDao.recordsFlow.value.isEmpty())
+        assertFalse(File(receiptPath).exists())
     }
 
     @Test
@@ -490,6 +521,7 @@ class ViewModelUdfStateTest {
                 utilityBillDao = NoOpUtilityBillDao(),
                 chargingSessionDao = chargingSessionDao,
                 gasPriceSnapshotDao = GasPriceSyncServiceTest.FakeGasPriceSnapshotDao(),
+                fuelFillUpDao = NoOpFuelFillUpDao(),
                 preferencesManager = prefs,
                 googleDriveService = googleDriveService,
                 odometerSyncService = OdometerSyncService(prefs, carDao, odometerLogDao, chargingSessionDao),
@@ -497,6 +529,10 @@ class ViewModelUdfStateTest {
                     imagesDir = tempFolder.newFolder("details_images"),
                     uriContentReader = uriContentReader,
                     carDao = carDao
+                ),
+                localReceiptAttachmentRepository = LocalReceiptAttachmentRepository(
+                    receiptsDir = tempFolder.newFolder("details_receipts"),
+                    uriContentReader = uriContentReader
                 ),
                 geminiAiService = geminiAiService,
                 driveReceiptSyncUseCase = DriveReceiptSyncUseCase(
@@ -661,6 +697,7 @@ class ViewModelUdfStateTest {
                 utilityBillDao = NoOpUtilityBillDao(),
                 chargingSessionDao = chargingSessionDao,
                 gasPriceSnapshotDao = snapshotDao,
+                fuelFillUpDao = NoOpFuelFillUpDao(),
                 preferencesManager = prefs,
                 googleDriveService = googleDriveService,
                 odometerSyncService = OdometerSyncService(prefs, carDao, odometerLogDao, chargingSessionDao),
@@ -668,6 +705,10 @@ class ViewModelUdfStateTest {
                     imagesDir = tempFolder.newFolder("details_gas_images"),
                     uriContentReader = NoOpUriContentReader(),
                     carDao = carDao
+                ),
+                localReceiptAttachmentRepository = LocalReceiptAttachmentRepository(
+                    receiptsDir = tempFolder.newFolder("details_gas_receipts"),
+                    uriContentReader = NoOpUriContentReader()
                 ),
                 geminiAiService = geminiAiService,
                 driveReceiptSyncUseCase = DriveReceiptSyncUseCase(
@@ -714,7 +755,11 @@ class ViewModelUdfStateTest {
             gasPriceSnapshotDao = gasPriceSnapshotDao,
             httpClient = TelemetryTestFixtures.createMockClient { _, _ -> 500 to "{}" }
         ),
-        syncSchedulerController: SyncSchedulerController = RecordingGasScheduler()
+        syncSchedulerController: SyncSchedulerController = RecordingGasScheduler(),
+        localReceiptAttachmentRepository: LocalReceiptAttachmentRepository = LocalReceiptAttachmentRepository(
+            receiptsDir = tempFolder.newFolder("${imagesFolderName}_receipts"),
+            uriContentReader = uriContentReader
+        )
     ): HomeViewModel = HomeViewModel(
         carDao = carDao,
         recordDao = recordDao,
@@ -723,6 +768,7 @@ class ViewModelUdfStateTest {
         utilityBillDao = NoOpUtilityBillDao(),
         chargingSessionDao = chargingSessionDao,
         gasPriceSnapshotDao = gasPriceSnapshotDao,
+        fuelFillUpDao = NoOpFuelFillUpDao(),
         preferencesManager = prefs,
         odometerSyncService = OdometerSyncService(prefs, carDao, odometerLogDao, chargingSessionDao),
         vehicleImageRepository = VehicleImageRepository(
@@ -730,6 +776,7 @@ class ViewModelUdfStateTest {
             uriContentReader = uriContentReader,
             carDao = carDao
         ),
+        localReceiptAttachmentRepository = localReceiptAttachmentRepository,
         geminiAiService = GeminiAiService(prefs),
         uriContentReader = uriContentReader,
         comparisonVehicleCatalog = comparisonVehicleCatalog,
@@ -817,9 +864,13 @@ class ViewModelUdfStateTest {
         override suspend fun getAllRecordsList(): List<MaintenanceRecordEntity> = recordsFlow.value
         override fun getRecordsForCar(carId: String): Flow<List<MaintenanceRecordEntity>> = recordsFlow
         override suspend fun getRecordsListForCar(carId: String): List<MaintenanceRecordEntity> = recordsFlow.value
-        override suspend fun getRecordByDriveFileId(driveFileId: String): MaintenanceRecordEntity? = null
-        override suspend fun getRecordById(id: String): MaintenanceRecordEntity? = null
-        override suspend fun insertRecord(record: MaintenanceRecordEntity) = Unit
+        override suspend fun getRecordByDriveFileId(driveFileId: String): MaintenanceRecordEntity? =
+            recordsFlow.value.firstOrNull { it.driveFileId == driveFileId }
+        override suspend fun getRecordById(id: String): MaintenanceRecordEntity? =
+            recordsFlow.value.firstOrNull { it.id == id }
+        override suspend fun insertRecord(record: MaintenanceRecordEntity) {
+            recordsFlow.value = recordsFlow.value.filterNot { it.id == record.id } + record
+        }
         override suspend fun insertRecords(records: List<MaintenanceRecordEntity>) = Unit
         override suspend fun updateRecord(record: MaintenanceRecordEntity) = Unit
         override suspend fun deleteRecord(record: MaintenanceRecordEntity) = Unit
@@ -862,6 +913,7 @@ class ViewModelUdfStateTest {
         override suspend fun getLogCount(): Int = 0
         override suspend fun insertLog(log: OdometerLogEntity) = Unit
         override suspend fun insertLogs(logs: List<OdometerLogEntity>) = Unit
+        override suspend fun deleteLogById(id: String) = Unit
         override suspend fun deleteLogsForCar(carId: String) = Unit
         override suspend fun deleteAllLogs() = Unit
     }
@@ -893,5 +945,16 @@ class ViewModelUdfStateTest {
         override fun resolveFileName(uri: Uri): String? = null
         override fun resolveMimeType(uri: Uri, fileName: String): String = "application/octet-stream"
         override fun readBytes(uri: Uri): ByteArray? = null
+    }
+
+    private class NoOpFuelFillUpDao : FuelFillUpDao {
+        override fun getAllFillUps(): Flow<List<FuelFillUpEntity>> = flowOf(emptyList())
+        override suspend fun getAllFillUpsList(): List<FuelFillUpEntity> = emptyList()
+        override fun getFillUpsForCar(carId: String): Flow<List<FuelFillUpEntity>> = flowOf(emptyList())
+        override suspend fun getFillUpById(id: String): FuelFillUpEntity? = null
+        override suspend fun insertFillUp(fillUp: FuelFillUpEntity) = Unit
+        override suspend fun insertFillUps(fillUps: List<FuelFillUpEntity>) = Unit
+        override suspend fun deleteFillUpById(id: String) = Unit
+        override suspend fun deleteAllFillUps() = Unit
     }
 }
