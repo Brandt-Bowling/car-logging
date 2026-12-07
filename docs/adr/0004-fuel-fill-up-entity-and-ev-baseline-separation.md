@@ -1,0 +1,3 @@
+# First-Class Fuel Fill-Up Entity and Separation from EV Gas Equivalent Cost
+
+**Fuel Fill-Ups** are modeled as a dedicated first-class entity (recording gallons, fuel cost, odometer, and a full-tank flag for tank-to-tank MPG math across partial fills) rather than overloading **Service Records**, and saving one updates vehicle odometer history via a `FUEL` odometer log source. Actual gas spend and MPG remain strictly scoped to non-EV vehicles (`isEv == false`, keeping binary powertrain classification and deferring PHEVs for now) and never silently overwrite the configurable baseline gas price or MPG used to compute EV **Gas Equivalent Cost** and **Net Fuel Savings**.

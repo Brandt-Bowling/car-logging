@@ -1,0 +1,3 @@
+# Smart Document Scan Privacy Boundary and Local-First Receipt Attachments
+
+Home-screen AI document scanning uses a single camera-and-file entry point that classifies and pre-fills **Service Records**, **Fuel Fill-Ups**, **Utility Bills**, and **Charging Sessions** (falling back to a manual type chooser when uncertain or when no Gemini API key is configured, while CSV charger exports continue parsing offline). To balance automatic vehicle selection against PII exposure, prompts include only each active vehicle's year, make, and model—never VINs or license plates—and scanned receipt images or PDFs are persisted locally on-device first so attachments are immediately viewable without requiring Google Drive sync.
