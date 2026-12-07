@@ -1,5 +1,8 @@
 package com.example.car_logger.insights
 
+import com.example.car_logger.data.insights.GasPricePeriodHistory
+import com.example.car_logger.data.insights.InsightsTimeGranularity
+import com.example.car_logger.data.insights.InsightsUiState
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.ui.components.GarageNavigationTab
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScopeHeaderResolver
@@ -8,6 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 class InsightsScopeHeaderResolverTest {
 
@@ -271,5 +275,132 @@ class InsightsScopeHeaderResolverTest {
             canGoNext = false
         )
         assertFalse(singleVehicleWithoutOdo.showMileageSplitCard)
+    }
+
+    @Test
+    fun `InsightsTimeGranularity provides compact single-letter labels for outer strip`() {
+        assertEquals("Week", InsightsTimeGranularity.WEEKLY.label)
+        assertEquals("W", InsightsTimeGranularity.WEEKLY.compactLabel)
+        assertEquals("Month", InsightsTimeGranularity.MONTHLY.label)
+        assertEquals("M", InsightsTimeGranularity.MONTHLY.compactLabel)
+        assertEquals("Year", InsightsTimeGranularity.YTD.label)
+        assertEquals("Y", InsightsTimeGranularity.YTD.compactLabel)
+    }
+
+    @Test
+    fun `observation window row shows for odometer-only, charging-only, and both, and hides when neither exists`() {
+        val singleCar = listOf(car("c1", "Model 3"))
+        val multiCars = listOf(car("c1", "Model 3"), car("c2", "Bolt EUV"))
+        val cases = listOf(
+            Triple(false, false, false),
+            Triple(true, false, true),
+            Triple(false, true, true),
+            Triple(true, true, true)
+        )
+
+        for (cars in listOf(singleCar, multiCars)) {
+            for ((hasOdometer, hasCharging, expectedVisible) in cases) {
+                val state = InsightsScopeHeaderResolver.resolve(
+                    currentTab = GarageNavigationTab.INSIGHTS,
+                    cars = cars,
+                    hasOdometerData = hasOdometer,
+                    hasChargingData = hasCharging,
+                    selectedCarId = null,
+                    canGoNext = false
+                )
+                assertEquals(
+                    "Unexpected showObservationWindowRow for cars=${cars.size}, odo=$hasOdometer, charging=$hasCharging",
+                    expectedVisible,
+                    state.showObservationWindowRow
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `showResetAffordance is true only when canGoNext is true and observation window row is shown`() {
+        val multiCars = listOf(car("c1", "Model 3"), car("c2", "Bolt EUV"))
+
+        val hiddenRowButCanGoNext = InsightsScopeHeaderResolver.resolve(
+            currentTab = GarageNavigationTab.INSIGHTS,
+            cars = multiCars,
+            hasOdometerData = false,
+            hasChargingData = false,
+            selectedCarId = null,
+            canGoNext = true
+        )
+        assertFalse(hiddenRowButCanGoNext.showObservationWindowRow)
+        assertFalse(hiddenRowButCanGoNext.showResetAffordance)
+
+        val shownRowCurrentWindow = InsightsScopeHeaderResolver.resolve(
+            currentTab = GarageNavigationTab.INSIGHTS,
+            cars = multiCars,
+            hasOdometerData = true,
+            hasChargingData = false,
+            selectedCarId = null,
+            canGoNext = false
+        )
+        assertTrue(shownRowCurrentWindow.showObservationWindowRow)
+        assertFalse(shownRowCurrentWindow.showResetAffordance)
+
+        val shownRowPastWindow = InsightsScopeHeaderResolver.resolve(
+            currentTab = GarageNavigationTab.INSIGHTS,
+            cars = listOf(car("c1", "Model 3")),
+            hasOdometerData = true,
+            hasChargingData = false,
+            selectedCarId = null,
+            canGoNext = true
+        )
+        assertTrue(shownRowPastWindow.showObservationWindowRow)
+        assertTrue(shownRowPastWindow.showResetAffordance)
+    }
+
+    @Test
+    fun `resolveObservationWindowLabel prefers odometer window text, falls back to gas history windowLabel for charging-only, and formats blank states`() {
+        val odometerPresent = InsightsUiState(
+            hasOdometerData = true,
+            granularity = InsightsTimeGranularity.WEEKLY,
+            observationWindowText = "Dec 29, 2025 – Jan 4, 2026",
+            gasPricePeriodHistory = GasPricePeriodHistory(windowLabel = "Ignored label")
+        )
+        assertEquals(
+            "Dec 29, 2025 – Jan 4, 2026",
+            InsightsScopeHeaderResolver.resolveObservationWindowLabel(odometerPresent)
+        )
+
+        val chargingOnlyWithStatusCopy = InsightsUiState(
+            hasOdometerData = false,
+            granularity = InsightsTimeGranularity.WEEKLY,
+            periodOffset = -1,
+            observationWindowText = "No odometer readings logged yet",
+            gasPricePeriodHistory = GasPricePeriodHistory(windowLabel = "Oct 14 – Oct 20")
+        )
+        assertEquals(
+            "Oct 14 – Oct 20",
+            InsightsScopeHeaderResolver.resolveObservationWindowLabel(chargingOnlyWithStatusCopy)
+        )
+
+        val singleOdometerSyncWithCharging = InsightsUiState(
+            hasOdometerData = false,
+            granularity = InsightsTimeGranularity.MONTHLY,
+            observationWindowText = "Initial sync logged on Oct 29 (more readings needed to compute driving activity)",
+            gasPricePeriodHistory = GasPricePeriodHistory(windowLabel = "October")
+        )
+        assertEquals(
+            "October",
+            InsightsScopeHeaderResolver.resolveObservationWindowLabel(singleOdometerSyncWithCharging)
+        )
+
+        val blankFallback = InsightsUiState(
+            hasOdometerData = false,
+            granularity = InsightsTimeGranularity.YTD,
+            periodOffset = -1,
+            observationWindowText = "No odometer readings logged yet",
+            gasPricePeriodHistory = GasPricePeriodHistory(windowLabel = "")
+        )
+        assertEquals(
+            (LocalDate.now().year - 1).toString(),
+            InsightsScopeHeaderResolver.resolveObservationWindowLabel(blankFallback)
+        )
     }
 }

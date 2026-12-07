@@ -22,19 +22,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,7 +46,7 @@ import com.example.car_logger.ui.theme.ExpressiveMotionTokens
 import java.text.NumberFormat
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DrivingActivityCard(
     granularity: InsightsTimeGranularity,
@@ -64,13 +54,6 @@ fun DrivingActivityCard(
     observationWindowText: String,
     totalMiles: Int,
     dailyRate: Float,
-    canGoPrevious: Boolean,
-    canGoNext: Boolean,
-    canReset: Boolean = canGoNext,
-    onSelectGranularity: (InsightsTimeGranularity) -> Unit,
-    onPreviousPeriod: () -> Unit,
-    onNextPeriod: () -> Unit,
-    onResetPeriod: () -> Unit = {},
     car1Name: String,
     car2Name: String,
     selectedCarId: String?,
@@ -78,7 +61,9 @@ fun DrivingActivityCard(
     car2Id: String?,
     modifier: Modifier = Modifier
 ) {
-    var inspectedBarIndex by remember { mutableStateOf<Int?>(null) }
+    var inspectedBarIndex by remember(granularity, observationWindowText, selectedCarId) {
+        mutableStateOf<Int?>(null)
+    }
     val numberFormat = NumberFormat.getNumberInstance(Locale.US)
     val hasTwoCars = !car2Id.isNullOrBlank()
 
@@ -112,96 +97,21 @@ fun DrivingActivityCard(
             modifier = Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. Time Range Selector at the top (Google Health style: Week | Month | Year)
-            SingleChoiceSegmentedButtonRow(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                InsightsTimeGranularity.values().forEachIndexed { index, gran ->
-                    val isSelected = granularity == gran
-                    SegmentedButton(
-                        selected = isSelected,
-                        onClick = {
-                            inspectedBarIndex = null
-                            onSelectGranularity(gran)
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(
-                            index = index,
-                            count = InsightsTimeGranularity.values().size
-                        ),
-                        label = {
-                            Text(
-                                text = gran.label,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                            )
-                        }
-                    )
-                }
-            }
-
-            // 2. Current Time Range on Left, Navigation arrows and Reset button on Right (Google Health style)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Date on the left
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = observationWindowText,
+                    text = "Driving activity",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-
-                // Arrows on right with reset button on far right
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    IconButton(
-                        onClick = {
-                            inspectedBarIndex = null
-                            onPreviousPeriod()
-                        },
-                        enabled = canGoPrevious
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Previous period",
-                            tint = if (canGoPrevious) MaterialTheme.colorScheme.onSurface
-                                   else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = {
-                            inspectedBarIndex = null
-                            onNextPeriod()
-                        },
-                        enabled = canGoNext
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = "Next period",
-                            tint = if (canGoNext) MaterialTheme.colorScheme.onSurface
-                                   else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = {
-                            inspectedBarIndex = null
-                            onResetPeriod()
-                        },
-                        enabled = canReset
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.RestartAlt,
-                            contentDescription = "Reset to current period",
-                            tint = if (canReset) MaterialTheme.colorScheme.primary
-                                   else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-                        )
-                    }
-                }
+                Text(
+                    text = observationWindowText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
             // 3. Stat Readout & Legend

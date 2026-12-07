@@ -69,6 +69,7 @@ import com.example.car_logger.ui.screens.home.tabs.InsightsTab
 import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerUiState
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsActions
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsElectricityImportState
+import com.example.car_logger.ui.screens.home.tabs.insights.InsightsObservationWindowStripState
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsOuterShellScopeStrip
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScopeHeaderResolver
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScopeStripCallbacks
@@ -151,9 +152,37 @@ fun HomeScreen(
             canGoNext = insightsUiState.canGoNext
         )
     }
+    val observationWindowLabel = remember(
+        insightsUiState.hasOdometerData,
+        insightsUiState.observationWindowText,
+        insightsUiState.gasPricePeriodHistory.windowLabel,
+        insightsUiState.granularity,
+        insightsUiState.periodOffset
+    ) {
+        InsightsScopeHeaderResolver.resolveObservationWindowLabel(insightsUiState)
+    }
+    val observationWindowState = remember(
+        insightsUiState.granularity,
+        observationWindowLabel,
+        insightsUiState.canGoPrevious,
+        insightsUiState.canGoNext,
+        stripContentState.showResetAffordance
+    ) {
+        InsightsObservationWindowStripState(
+            granularity = insightsUiState.granularity,
+            observationWindowLabel = observationWindowLabel,
+            canGoPrevious = insightsUiState.canGoPrevious,
+            canGoNext = insightsUiState.canGoNext,
+            showResetAffordance = stripContentState.showResetAffordance
+        )
+    }
     val scopeStripCallbacks = remember(viewModel) {
         InsightsScopeStripCallbacks(
-            onSelectVehicle = viewModel::setInsightsVehicleFilter
+            onSelectVehicle = viewModel::setInsightsVehicleFilter,
+            onSelectGranularity = viewModel::setInsightsGranularity,
+            onPreviousPeriod = viewModel::navigateInsightsPreviousPeriod,
+            onNextPeriod = viewModel::navigateInsightsNextPeriod,
+            onResetPeriod = viewModel::resetInsightsPeriod
         )
     }
 
@@ -195,7 +224,7 @@ fun HomeScreen(
                     onToggleShowArchived = { showArchivedOnly = !showArchivedOnly }
                 )
                 AnimatedVisibility(
-                    visible = headerState.showVehicleFilterRow,
+                    visible = headerState.showOuterStrip,
                     enter = expandVertically(animationSpec = ExpressiveMotionTokens.SpatialSizeSpring) +
                         fadeIn(animationSpec = ExpressiveMotionTokens.SpatialSpring),
                     exit = shrinkVertically(animationSpec = ExpressiveMotionTokens.SnappySizeSpring) +
@@ -206,6 +235,7 @@ fun HomeScreen(
                         headerState = stripContentState,
                         activeCars = activeCars,
                         selectedCarId = insightsUiState.selectedCarId,
+                        observationWindowState = observationWindowState,
                         callbacks = scopeStripCallbacks
                     )
                 }
