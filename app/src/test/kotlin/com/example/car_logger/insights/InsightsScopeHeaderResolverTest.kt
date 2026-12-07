@@ -1,0 +1,275 @@
+package com.example.car_logger.insights
+
+import com.example.car_logger.data.model.Car
+import com.example.car_logger.ui.components.GarageNavigationTab
+import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScopeHeaderResolver
+import com.example.car_logger.ui.screens.home.tabs.insights.InsightsVehicleFilterMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class InsightsScopeHeaderResolverTest {
+
+    private fun car(
+        id: String,
+        model: String = "Vehicle $id",
+        isArchived: Boolean = false
+    ) = Car(
+        id = id,
+        make = "Make",
+        model = model,
+        year = 2024,
+        isEv = true,
+        isArchived = isArchived
+    )
+
+    @Test
+    fun `non-Insights tabs hide outer strip and vehicle filter regardless of cars or data`() {
+        val cars = listOf(car("c1", "Model 3"), car("c2", "Bolt EUV"), car("c3", "Ioniq 5"))
+        val nonInsightsTabs = listOf(
+            GarageNavigationTab.GARAGE,
+            GarageNavigationTab.ACTIVITY,
+            GarageNavigationTab.SETTINGS
+        )
+
+        for (tab in nonInsightsTabs) {
+            val state = InsightsScopeHeaderResolver.resolve(
+                currentTab = tab,
+                cars = cars,
+                hasOdometerData = true,
+                hasChargingData = true,
+                selectedCarId = null,
+                canGoNext = true
+            )
+
+            assertFalse("Expected showOuterStrip false on $tab", state.showOuterStrip)
+            assertEquals("Expected HIDDEN filter mode on $tab", InsightsVehicleFilterMode.HIDDEN, state.vehicleFilterMode)
+            assertFalse("Expected showVehicleFilterRow false on $tab", state.showVehicleFilterRow)
+            assertFalse("Expected showObservationWindowRow false on $tab", state.showObservationWindowRow)
+            assertFalse("Expected showResetAffordance false on $tab", state.showResetAffordance)
+        }
+    }
+
+    @Test
+    fun `empty garage on Insights hides outer strip and all scope controls`() {
+        val state = InsightsScopeHeaderResolver.resolve(
+            currentTab = GarageNavigationTab.INSIGHTS,
+            cars = emptyList(),
+            hasOdometerData = false,
+            hasChargingData = true,
+            selectedCarId = null,
+            canGoNext = true
+        )
+
+        assertEquals(emptyList<Car>(), InsightsScopeHeaderResolver.resolveActiveCars(emptyList()))
+        assertFalse(state.showOuterStrip)
+        assertEquals(InsightsVehicleFilterMode.HIDDEN, state.vehicleFilterMode)
+        assertFalse(state.showVehicleFilterRow)
+        assertFalse(state.showObservationWindowRow)
+        assertFalse(state.showResetAffordance)
+        assertFalse(state.showMileageSplitCard)
+    }
+
+    @Test
+    fun `single active car hides vehicle filter row and toggles strip by data availability`() {
+        val singleActiveWithArchived = listOf(
+            car("active-1", "Model 3", isArchived = false),
+            car("archived-1", "Civic", isArchived = true)
+        )
+        assertEquals(listOf("active-1"), InsightsScopeHeaderResolver.resolveActiveCars(singleActiveWithArchived).map { it.id })
+
+        val noData = InsightsScopeHeaderResolver.resolve(
+            currentTab = GarageNavigationTab.INSIGHTS,
+            cars = listOf(car("active-1", "Model 3")),
+            hasOdometerData = false,
+            hasChargingData = false,
+            selectedCarId = null,
+            canGoNext = false
+        )
+        assertFalse(noData.showOuterStrip)
+        assertEquals(InsightsVehicleFilterMode.HIDDEN, noData.vehicleFilterMode)
+        assertFalse(noData.showVehicleFilterRow)
+        assertFalse(noData.showObservationWindowRow)
+        assertFalse(noData.showResetAffordance)
+
+        val odometerData = InsightsScopeHeaderResolver.resolve(
+            currentTab = GarageNavigationTab.INSIGHTS,
+            cars = singleActiveWithArchived,
+            hasOdometerData = true,
+            hasChargingData = false,
+            selectedCarId = null,
+            canGoNext = false
+        )
+        assertTrue(odometerData.showOuterStrip)
+        assertEquals(InsightsVehicleFilterMode.HIDDEN, odometerData.vehicleFilterMode)
+        assertFalse(odometerData.showVehicleFilterRow)
+        assertTrue(odometerData.showObservationWindowRow)
+        assertFalse(odometerData.showResetAffordance)
+
+        val chargingOnlyPastWindow = InsightsScopeHeaderResolver.resolve(
+            currentTab = GarageNavigationTab.INSIGHTS,
+            cars = singleActiveWithArchived,
+            hasOdometerData = false,
+            hasChargingData = true,
+            selectedCarId = null,
+            canGoNext = true
+        )
+        assertTrue(chargingOnlyPastWindow.showOuterStrip)
+        assertEquals(InsightsVehicleFilterMode.HIDDEN, chargingOnlyPastWindow.vehicleFilterMode)
+        assertFalse(chargingOnlyPastWindow.showVehicleFilterRow)
+        assertTrue(chargingOnlyPastWindow.showObservationWindowRow)
+        assertTrue(chargingOnlyPastWindow.showResetAffordance)
+    }
+
+    @Test
+    fun `two active cars show connected button group even without data`() {
+        val cars = listOf(
+            car("c1", "Model 3"),
+            car("c2", "Bolt EUV"),
+            car("c-arch", "Civic", isArchived = true)
+        )
+
+        val stateNoData = InsightsScopeHeaderResolver.resolve(
+            currentTab = GarageNavigationTab.INSIGHTS,
+            cars = cars,
+            hasOdometerData = false,
+            hasChargingData = false,
+            selectedCarId = null,
+            canGoNext = false
+        )
+
+        assertTrue(stateNoData.showOuterStrip)
+        assertEquals(InsightsVehicleFilterMode.CONNECTED_BUTTON_GROUP, stateNoData.vehicleFilterMode)
+        assertTrue(stateNoData.showVehicleFilterRow)
+        assertFalse(stateNoData.showObservationWindowRow)
+        assertFalse(stateNoData.showResetAffordance)
+
+        val stateWithData = InsightsScopeHeaderResolver.resolve(
+            currentTab = GarageNavigationTab.INSIGHTS,
+            cars = cars,
+            hasOdometerData = true,
+            hasChargingData = true,
+            selectedCarId = "c1",
+            canGoNext = true
+        )
+
+        assertTrue(stateWithData.showOuterStrip)
+        assertEquals(InsightsVehicleFilterMode.CONNECTED_BUTTON_GROUP, stateWithData.vehicleFilterMode)
+        assertTrue(stateWithData.showVehicleFilterRow)
+        assertTrue(stateWithData.showObservationWindowRow)
+        assertTrue(stateWithData.showResetAffordance)
+    }
+
+    @Test
+    fun `three or more active cars show scrollable chips`() {
+        val threeActive = listOf(
+            car("c1", "Model 3"),
+            car("c2", "Bolt EUV"),
+            car("c3", "Ioniq 5")
+        )
+        val fourWithArchived = threeActive + car("c4", "Model Y") + car("arch", "Prius", isArchived = true)
+
+        for (cars in listOf(threeActive, fourWithArchived)) {
+            val state = InsightsScopeHeaderResolver.resolve(
+                currentTab = GarageNavigationTab.INSIGHTS,
+                cars = cars,
+                hasOdometerData = false,
+                hasChargingData = false,
+                selectedCarId = null,
+                canGoNext = false
+            )
+            assertTrue(state.showOuterStrip)
+            assertEquals(InsightsVehicleFilterMode.SCROLLABLE_CHIPS, state.vehicleFilterMode)
+            assertTrue(state.showVehicleFilterRow)
+        }
+    }
+
+    @Test
+    fun `all-archived garage falls back to all archived cars for active car count`() {
+        val oneArchived = listOf(car("a1", "Civic", isArchived = true))
+        val twoArchived = listOf(car("a1", "Civic", isArchived = true), car("a2", "Accord", isArchived = true))
+        val threeArchived = twoArchived + car("a3", "CR-V", isArchived = true)
+
+        assertEquals(listOf("a1"), InsightsScopeHeaderResolver.resolveActiveCars(oneArchived).map { it.id })
+        assertEquals(listOf("a1", "a2"), InsightsScopeHeaderResolver.resolveActiveCars(twoArchived).map { it.id })
+
+        val oneState = InsightsScopeHeaderResolver.resolve(
+            currentTab = GarageNavigationTab.INSIGHTS,
+            cars = oneArchived,
+            hasOdometerData = false,
+            hasChargingData = false,
+            selectedCarId = null,
+            canGoNext = false
+        )
+        assertEquals(InsightsVehicleFilterMode.HIDDEN, oneState.vehicleFilterMode)
+        assertFalse(oneState.showVehicleFilterRow)
+
+        val twoState = InsightsScopeHeaderResolver.resolve(
+            currentTab = GarageNavigationTab.INSIGHTS,
+            cars = twoArchived,
+            hasOdometerData = false,
+            hasChargingData = false,
+            selectedCarId = null,
+            canGoNext = false
+        )
+        assertEquals(InsightsVehicleFilterMode.CONNECTED_BUTTON_GROUP, twoState.vehicleFilterMode)
+        assertTrue(twoState.showOuterStrip)
+
+        val threeState = InsightsScopeHeaderResolver.resolve(
+            currentTab = GarageNavigationTab.INSIGHTS,
+            cars = threeArchived,
+            hasOdometerData = false,
+            hasChargingData = false,
+            selectedCarId = null,
+            canGoNext = false
+        )
+        assertEquals(InsightsVehicleFilterMode.SCROLLABLE_CHIPS, threeState.vehicleFilterMode)
+        assertTrue(threeState.showOuterStrip)
+    }
+
+    @Test
+    fun `showMileageSplitCard is true only when odometer data exists and All vehicles are selected`() {
+        val cars = listOf(car("c1", "Model 3"), car("c2", "Bolt EUV"))
+
+        val allVehiclesWithOdo = InsightsScopeHeaderResolver.resolve(
+            currentTab = GarageNavigationTab.INSIGHTS,
+            cars = cars,
+            hasOdometerData = true,
+            hasChargingData = true,
+            selectedCarId = null,
+            canGoNext = false
+        )
+        assertTrue(allVehiclesWithOdo.showMileageSplitCard)
+
+        val singleVehicleSelectedWithOdo = InsightsScopeHeaderResolver.resolve(
+            currentTab = GarageNavigationTab.INSIGHTS,
+            cars = cars,
+            hasOdometerData = true,
+            hasChargingData = true,
+            selectedCarId = "c1",
+            canGoNext = false
+        )
+        assertFalse(singleVehicleSelectedWithOdo.showMileageSplitCard)
+
+        val allVehiclesWithoutOdo = InsightsScopeHeaderResolver.resolve(
+            currentTab = GarageNavigationTab.INSIGHTS,
+            cars = cars,
+            hasOdometerData = false,
+            hasChargingData = true,
+            selectedCarId = null,
+            canGoNext = false
+        )
+        assertFalse(allVehiclesWithoutOdo.showMileageSplitCard)
+
+        val singleVehicleWithoutOdo = InsightsScopeHeaderResolver.resolve(
+            currentTab = GarageNavigationTab.INSIGHTS,
+            cars = cars,
+            hasOdometerData = false,
+            hasChargingData = false,
+            selectedCarId = "c1",
+            canGoNext = false
+        )
+        assertFalse(singleVehicleWithoutOdo.showMileageSplitCard)
+    }
+}
