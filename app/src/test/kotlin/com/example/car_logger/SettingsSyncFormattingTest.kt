@@ -237,7 +237,7 @@ class SettingsSyncFormattingTest {
             )
         )
         assertEquals(
-            "Checks hourly weekdays, 12:00 PM – 5:00 PM (zero-wake)",
+            "Checks hourly weekdays, 12:00 PM – 5:00 PM",
             formatWorkChargingSubtitle(
                 teslaConnected = true,
                 lastSyncTimeMs = null,
@@ -249,7 +249,7 @@ class SettingsSyncFormattingTest {
             )
         )
         assertEquals(
-            "Checks hourly daily, 12:00 PM – 5:00 PM (zero-wake)",
+            "Checks hourly daily, 12:00 PM – 5:00 PM",
             formatWorkChargingSubtitle(
                 teslaConnected = true,
                 lastSyncTimeMs = null,
@@ -285,11 +285,11 @@ class SettingsSyncFormattingTest {
             )
         )
         assertEquals(
-            "Checked 3h ago • Tesla asleep (zero-wake check skipped)",
+            "Checked 3h ago • Tesla asleep (skipped to save battery)",
             formatWorkChargingSubtitle(
                 teslaConnected = true,
                 lastSyncTimeMs = lastSync3h,
-                lastSyncStatus = "Tesla asleep (zero-wake check skipped)",
+                lastSyncStatus = "Tesla asleep (skipped to save battery)",
                 syncEnabled = true,
                 weekdaysOnly = true,
                 formattedWindowRange = window,
@@ -349,7 +349,7 @@ class SettingsSyncFormattingTest {
         )
         assertTrue(isSuperchargerScopeError("Missing vehicle_charging_cmds scope (403)"))
         assertEquals(
-            "Ready • Zero-wake sync with daily charging sync",
+            "Ready • Daily sync",
             formatSuperchargerSubtitle(
                 teslaConnected = true,
                 hasChargingScope = true,
@@ -409,7 +409,7 @@ class SettingsSyncFormattingTest {
             )
         )
         assertEquals(
-            "History unavailable on this vehicle • use receipt scan or Tesla Supercharger sync",
+            "Unavailable on this vehicle",
             formatSmartcarDcSubtitle(
                 smartcarConnected = true,
                 capability = PreferencesManager.SMARTCAR_CAPABILITY_UNSUPPORTED,
@@ -442,7 +442,7 @@ class SettingsSyncFormattingTest {
             )
         )
         assertEquals(
-            "Tap Check / Sync to probe vehicle DC charging support",
+            "Not checked yet",
             formatSmartcarDcSubtitle(
                 smartcarConnected = true,
                 capability = PreferencesManager.SMARTCAR_CAPABILITY_UNKNOWN,

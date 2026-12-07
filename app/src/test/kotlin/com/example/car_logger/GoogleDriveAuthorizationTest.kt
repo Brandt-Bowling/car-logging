@@ -192,7 +192,7 @@ class GoogleDriveAuthorizationTest {
         val account = DriveAccount(email = "garage@example.com", displayName = "Garage Owner")
 
         assertEquals(
-            "Back up and import service receipts",
+            "Not connected",
             formatGoogleDriveSettingsSubtitle(DriveAuthState.Disconnected, null)
         )
         assertEquals(

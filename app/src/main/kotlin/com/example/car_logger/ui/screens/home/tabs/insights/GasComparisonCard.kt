@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.car_logger.data.insights.GasComparisonData
+import com.example.car_logger.ui.components.LabelWithInfoTooltip
 import com.example.car_logger.ui.theme.AmberUrgent
 import com.example.car_logger.ui.theme.ExpressiveThemeTokens
 import com.example.car_logger.ui.theme.expressiveBounceClick
@@ -68,19 +69,13 @@ fun GasComparisonCard(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Header
-            Column {
-                Text(
-                    text = "Gas comparison",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Estimated cost in a gas car",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            LabelWithInfoTooltip(
+                label = "Gas comparison",
+                tooltipDescription = "Estimates what your miles would have cost in a gas car using your gas price and MPG assumptions, then compares it with your charging spend.",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Bold
+            )
 
             // Hero Tonal Highlight Container (Amber)
             Surface(

@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.example.car_logger.data.local.WakeProtectionPolicy
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.OdometerSyncService
+import com.example.car_logger.ui.components.LabelWithInfoTooltip
 
 @Composable
 internal fun VehicleSyncSettingsSection(
@@ -115,18 +116,11 @@ private fun OdometerSyncHeaderRow() {
             )
         }
         Spacer(modifier = Modifier.width(14.dp))
-        Column {
-            Text(
-                text = "Odometer sync",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = "Automatic mileage updates",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        Text(
+            text = "Odometer sync",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }
 
@@ -136,9 +130,9 @@ private fun SleepProtectionSelectorRow(
     onSelectWakePolicy: (WakeProtectionPolicy) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = "Sleep protection",
-            style = MaterialTheme.typography.labelMedium,
+        LabelWithInfoTooltip(
+            label = "Sleep protection",
+            tooltipDescription = "• When awake — only syncs if your car is already awake.\n• After driving — syncs right after a trip ends.\n• Manual — only syncs when you tap Sync.",
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -159,9 +153,9 @@ private fun MinimumWaitSelectorRow(
     onSelectCooldownHours: (Int) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = "Minimum wait",
-            style = MaterialTheme.typography.labelMedium,
+        LabelWithInfoTooltip(
+            label = "Minimum wait",
+            tooltipDescription = "The shortest gap between automatic odometer checks. Longer waits save battery and API requests; manual Sync still works anytime.",
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -189,15 +183,11 @@ private fun NightlyMileageCheckRow(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Nightly mileage check",
+            LabelWithInfoTooltip(
+                label = "Nightly mileage check",
+                tooltipDescription = "Checks your odometer automatically at 11:00 PM each night. Uses cached data first and wakes your car once if needed, bypassing Sleep protection and Minimum wait.",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = "Sync odometer daily at 11:00 PM",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (dailyPollEnabled) {
                 val lastRunText = if (lastDailyPollTime > 0L) {

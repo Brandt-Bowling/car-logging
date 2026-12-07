@@ -74,7 +74,6 @@ fun EvElectricityCostCard(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             ChargingCostCardHeader(
-                selectedVenue = selectedVenue,
                 billCount = billCount,
                 sessionCount = sessionCount,
                 onOpenManageSheet = onOpenManageSheet
@@ -142,7 +141,6 @@ fun EvElectricityCostCard(
 
 @Composable
 private fun ChargingCostCardHeader(
-    selectedVenue: ChargingVenue,
     billCount: Int,
     sessionCount: Int,
     onOpenManageSheet: () -> Unit,
@@ -153,22 +151,12 @@ private fun ChargingCostCardHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Charging costs",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = when (selectedVenue) {
-                    ChargingVenue.HOME -> "Home charging & electric rate"
-                    ChargingVenue.WORK -> "Free workplace J1772 charging"
-                    ChargingVenue.PUBLIC -> "Superchargers & DC fast charging"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        Text(
+            text = "Charging costs",
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
 
         Surface(
             shape = CircleShape,

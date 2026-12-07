@@ -141,11 +141,10 @@ private fun SettingsContentList(
         item {
             BackupSettingsSection(
                 isDriveConnected = uiState.generalBackup.isDriveConnected,
-                driveEmail = uiState.generalBackup.driveEmail,
+                driveSubtitle = uiState.generalBackup.driveSubtitle,
                 onSignInClick = callbacks.onSignInDrive,
                 onDisconnectClick = callbacks.onDisconnectDrive,
                 isDriveReauthRequired = uiState.generalBackup.isDriveReauthRequired,
-                driveStatusMessage = uiState.generalBackup.driveStatusMessage,
                 onExportBackupClick = onExportBackupClick,
                 onImportBackupClick = onImportBackupClick
             )

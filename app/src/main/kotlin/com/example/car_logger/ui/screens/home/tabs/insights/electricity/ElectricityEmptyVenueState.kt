@@ -82,7 +82,7 @@ internal fun EmptyVenueState(
                     text = when {
                         !data.hasAnyData && isHome -> "Add an electric bill or charging session to see efficiency and savings."
                         isHome -> "Sync your Wall Connectors, import a file, or add a home session."
-                        isWork -> "Sync your Tesla after work, import a Charge Stats screenshot, or add a free J1772 session."
+                        isWork -> "Sync your Tesla after work, import a Charge Stats screenshot, or add a free work session."
                         else -> "Sync Superchargers & DC charging, import a receipt screenshot, or add a session."
                     },
                     style = MaterialTheme.typography.bodySmall,

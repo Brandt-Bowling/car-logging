@@ -204,7 +204,7 @@ private fun WorkChargeWakeDialog(
         onDismissRequest = onDismiss,
         title = { Text("Tesla is asleep") },
         text = {
-            Text("Zero-wake check did not find cached charge data. Wake your Tesla briefly to check for a work charge now?")
+            Text("No cached charge data was found while your Tesla was asleep. Wake it briefly to check for a work charge now?")
         },
         confirmButton = {
             TextButton(onClick = onConfirm) {

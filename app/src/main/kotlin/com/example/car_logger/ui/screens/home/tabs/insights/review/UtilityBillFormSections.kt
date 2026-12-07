@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.services.ParsedUtilityBillDraft
+import com.example.car_logger.ui.components.LabelWithInfoTooltip
 import com.example.car_logger.ui.theme.AmberUrgent
 import com.example.car_logger.ui.theme.expressiveBounceClick
 import java.util.Locale
@@ -47,19 +48,12 @@ fun UtilityBillHeaderSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = if (initialDraft != null) "Review electric bill" else "Add electric bill",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "Excludes flat fees or uses off-peak rates to find your real $/kWh.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        Text(
+            text = if (initialDraft != null) "Review electric bill" else "Add electric bill",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
 
         if (initialDraft?.source == "gemini" && initialDraft.error == null) {
             GeminiBillBanner(initialDraft = initialDraft)
@@ -230,8 +224,10 @@ fun UtilityBillEffectiveRateCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Text(
-                    text = if (state.useOverrideRate && state.parsedOverride != null) "OFF-PEAK EV RATE" else "EFFECTIVE RATE",
+                LabelWithInfoTooltip(
+                    label = if (state.useOverrideRate && state.parsedOverride != null) "OFF-PEAK EV RATE" else "EFFECTIVE RATE",
+                    tooltipDescription = "Calculated by subtracting flat monthly fixed fees from your total bill and dividing by total kWh — or by combining your off-peak supply and delivery rates.",
+                    tooltipTitle = "Effective rate",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -275,18 +271,13 @@ fun UtilityBillTouOverrideCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Use off-peak rate",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Combine off-peak supply and delivery per kWh",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                LabelWithInfoTooltip(
+                    label = "Use off-peak rate",
+                    tooltipDescription = "For Time-of-Use plans: combines your off-peak supply rate and per-kWh delivery rate instead of averaging the whole bill.",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 Switch(checked = state.useOverrideRate, onCheckedChange = state::updateUseOverrideRate)
             }
 

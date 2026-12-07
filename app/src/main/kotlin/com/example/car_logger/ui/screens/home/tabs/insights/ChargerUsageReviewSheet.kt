@@ -31,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -38,7 +39,8 @@ import com.example.car_logger.data.insights.ChargingVenue
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.ParsedChargerImportResult
-import com.example.car_logger.ui.screens.home.tabs.insights.review.ChargerImportAiBanner
+import com.example.car_logger.ui.components.InfoTooltipIcon
+import com.example.car_logger.ui.components.LabelWithInfoTooltip
 import com.example.car_logger.ui.screens.home.tabs.insights.review.ChargerImportReviewContent
 import com.example.car_logger.ui.screens.home.tabs.insights.review.ChargerManualEntryContent
 import com.example.car_logger.ui.screens.home.tabs.insights.review.ChargerUsageReviewState
@@ -150,8 +152,6 @@ private fun ChargerSheetBody(
                     onUndoAndRetagLastUpload = onUndoAndRetagLastUpload
                 )
             }
-        } else if (initialImport?.source == "gemini") {
-            ChargerImportAiBanner()
         }
 
         if (initialImport?.error != null) {
@@ -206,45 +206,55 @@ private fun ChargerSheetBody(
 
 @Composable
 private fun ChargerSheetHeader(isImportReviewMode: Boolean, fileName: String?) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = if (isImportReviewMode) "Review import" else "Add charging",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = if (isImportReviewMode) {
-                "From ${fileName ?: "file"}. Choose a vehicle and confirm."
-            } else {
-                "Import a file, or enter a session or monthly total."
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (isImportReviewMode) {
+            LabelWithInfoTooltip(
+                label = "Review import",
+                tooltipDescription = "Tap any venue badge to cycle Home, Work, or Public, or tap × to skip rows already synced.",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "From ${fileName ?: "file"}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Text(
+                text = "Add charging",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
     }
 }
 
 @Composable
 private fun VehicleAssignmentSection(state: ChargerUsageReviewState) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = "Which vehicle charged?",
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurface
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = "Which vehicle charged?",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (state.activeCars.size > 1) {
+                InfoTooltipIcon(
+                    title = "Shared charging",
+                    description = "Choose All to split energy across active EVs in proportion to miles driven during the period."
+                )
+            }
+        }
         VehicleAssignmentGroup(
             cars = state.activeCars,
             selectedCarId = state.selectedCarId,
             onSelectCarId = state::selectCarId
         )
-        if (state.selectedCarId == null && state.activeCars.size > 1) {
-            Text(
-                text = "Split across vehicles by miles driven.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
     }
 }
 

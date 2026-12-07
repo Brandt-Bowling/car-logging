@@ -1,6 +1,5 @@
 package com.example.car_logger.ui.screens.home.tabs.insights.review
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -33,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.car_logger.services.ElectricityImportParser
+import com.example.car_logger.ui.components.LabelWithInfoTooltip
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
 import com.example.car_logger.ui.theme.ExpressiveThemeTokens
 import com.example.car_logger.ui.theme.expressiveBounceClick
@@ -42,7 +42,6 @@ fun ChargerManualEntryContent(
     state: ChargerUsageReviewState,
     modifier: Modifier = Modifier
 ) {
-    val workChipFg = ExpressiveThemeTokens.savingsAccent
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -52,30 +51,23 @@ fun ChargerManualEntryContent(
             onSelectMode = state::selectEntryMode
         )
 
-        ChargerVenueChipsRow(
-            venue = state.venue,
-            onSelectVenue = state::selectVenue
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LabelWithInfoTooltip(
+                label = "Charging venue",
+                tooltipDescription = "• Home — uses your electric bill or default home rate.\n• Work — logged at $0.00 and counted toward efficiency.\n• Public — enter the total paid for the session.",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.SemiBold
+            )
+            ChargerVenueChipsRow(
+                venue = state.venue,
+                onSelectVenue = state::selectVenue
+            )
+        }
 
         ManualDateFieldsSection(state = state)
 
         ManualEnergyAndCostRow(state = state)
-
-        AnimatedVisibility(visible = state.venue == ElectricityImportParser.VENUE_HOME) {
-            Text(
-                text = "Uses your electric bill rate, or your default home rate.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        AnimatedVisibility(visible = state.venue == ElectricityImportParser.VENUE_WORK) {
-            Text(
-                text = "Free workplace charging — logged at $0.00 and included in overall efficiency.",
-                style = MaterialTheme.typography.bodySmall,
-                color = workChipFg
-            )
-        }
 
         OutlinedTextField(
             value = state.chargerNameText,
@@ -103,6 +95,13 @@ private fun ManualDateFieldsSection(state: ChargerUsageReviewState) {
         )
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LabelWithInfoTooltip(
+                label = "Date range",
+                tooltipDescription = "Total kWh is spread evenly across these dates for weekly and monthly charts.",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.SemiBold
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -126,11 +125,6 @@ private fun ManualDateFieldsSection(state: ChargerUsageReviewState) {
                     modifier = Modifier.weight(1f)
                 )
             }
-            Text(
-                text = "Spread evenly across these dates for weekly and monthly charts.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }
@@ -298,6 +292,6 @@ private fun chargerNameLabel(venue: String): String = when (venue) {
 
 private fun chargerNamePlaceholder(venue: String): String = when (venue) {
     ElectricityImportParser.VENUE_HOME -> "e.g., Garage Wall Connector"
-    ElectricityImportParser.VENUE_WORK -> "e.g., Work J1772"
+    ElectricityImportParser.VENUE_WORK -> "e.g., Workplace charger"
     else -> "e.g., Supercharger or Electrify America"
 }
