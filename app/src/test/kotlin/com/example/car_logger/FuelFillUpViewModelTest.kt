@@ -259,11 +259,115 @@ class FuelFillUpViewModelTest {
             assertEquals(30.0f, prefs.getBaselineMpg(), 0.001f)
             assertTrue(File(stagedPath).exists())
 
-            // Delete Fuel Fill-Up -> deletes row and removes local receipt file
+            // Delete Fuel Fill-Up -> deletes row, removes FUEL odometer log, and removes local receipt file
             vm.deleteFuelFillUp(draft.id)
             withTimeout(5_000) { fuelDao.fillUpsFlow.first { it.isEmpty() } }
             awaitDeleted(stagedPath)
             assertFalse(File(stagedPath).exists())
+            assertTrue(odometerDao.insertedLogs.isEmpty())
+        } finally {
+            c1.cancel()
+            c2.cancel()
+        }
+    }
+
+    @Test
+    fun manualFuelReceiptAttachmentStagesCleansUpOnDismissAndPersistsOnSave() = runBlocking {
+        val prefs = createPrefs("manual_fuel_receipt")
+        val carDao = MutableCarDao().apply {
+            carsFlow.value = listOf(CarEntity(id = "gas-1", make = "Mazda", model = "CX-5", year = 2023, isEv = false, odometer = 18_000))
+        }
+        val fuelDao = MutableFuelFillUpDao()
+        val odometerDao = RecordingOdometerLogDao()
+        val receiptsDir = tempFolder.newFolder("manual_fuel_receipts")
+        val uri1 = testUri("content://com.example/receipts/first.jpg")
+        val uri2 = testUri("content://com.example/receipts/second.jpg")
+        val uri3 = testUri("content://com.example/receipts/final.pdf")
+        val reader = FakeUriContentReader(
+            bytesByUri = mapOf(
+                uri1.toString() to byteArrayOf(1, 2, 3),
+                uri2.toString() to byteArrayOf(4, 5, 6),
+                uri3.toString() to "%PDF-1.4 receipt".toByteArray()
+            ),
+            namesByUri = mapOf(
+                uri1.toString() to "first.jpg",
+                uri2.toString() to "second.jpg",
+                uri3.toString() to "final.pdf"
+            ),
+            mimesByUri = mapOf(
+                uri1.toString() to "image/jpeg",
+                uri2.toString() to "image/jpeg",
+                uri3.toString() to "application/pdf"
+            )
+        )
+
+        val vm = buildHomeViewModel(
+            prefs = prefs,
+            carDao = carDao,
+            fuelFillUpDao = fuelDao,
+            odometerLogDao = odometerDao,
+            uriContentReader = reader,
+            receiptsDir = receiptsDir,
+            geminiClient = mockGeminiClient(500, "{}")
+        )
+        val c1 = launch { vm.cars.collect {} }
+        val c2 = launch { vm.allFuelFillUps.collect {} }
+        try {
+            withTimeout(5_000) { vm.cars.first { it.size == 1 } }
+
+            // Attach -> replace -> dismiss removes both temporary staged files
+            vm.openManualFuelFillUpSheet("gas-1")
+            vm.attachReceiptToOpenFuelSheet(uri1)
+            val firstPath = withTimeout(5_000) {
+                vm.fuelFillUpSheetState.first { it?.attachmentPath != null }?.attachmentPath
+            }!!
+            assertTrue(File(firstPath).exists())
+
+            vm.attachReceiptToOpenFuelSheet(uri2)
+            val secondPath = withTimeout(5_000) {
+                vm.fuelFillUpSheetState.first {
+                    val p = it?.attachmentPath
+                    p != null && p != firstPath
+                }?.attachmentPath
+            }!!
+            awaitDeleted(firstPath)
+            assertFalse(File(firstPath).exists())
+            assertTrue(File(secondPath).exists())
+
+            vm.dismissFuelFillUpSheet()
+            awaitDeleted(secondPath)
+            assertFalse(File(secondPath).exists())
+
+            // Attach -> save persists path on FuelFillUp & FUEL odometer log
+            vm.openManualFuelFillUpSheet("gas-1")
+            vm.attachReceiptToOpenFuelSheet(uri3)
+            val savedPath = withTimeout(5_000) {
+                vm.fuelFillUpSheetState.first { it?.attachmentPath != null }?.attachmentPath
+            }!!
+            val savedModel = FuelFillUp(
+                id = "manual-1",
+                carId = "gas-1",
+                date = "2026-11-25",
+                timestampMs = 1764046800000L,
+                gallons = 11.2,
+                totalCost = 38.08,
+                pricePerGallon = 3.40,
+                odometer = 18_350,
+                isFullTank = true,
+                localReceiptPath = savedPath
+            )
+            vm.saveFuelFillUp(savedModel)
+            withTimeout(5_000) { fuelDao.fillUpsFlow.first { it.size == 1 } }
+            assertEquals(savedPath, fuelDao.fillUpsFlow.value.single().localReceiptPath)
+            assertEquals(18_350, carDao.updatedOdometers["gas-1"])
+            assertEquals("fuel_manual-1", odometerDao.insertedLogs.single().id)
+            assertTrue(File(savedPath).exists())
+
+            vm.deleteFuelFillUp("manual-1")
+            withTimeout(5_000) { fuelDao.fillUpsFlow.first { it.isEmpty() } }
+            awaitDeleted(savedPath)
+            assertFalse(File(savedPath).exists())
+            assertTrue(odometerDao.insertedLogs.isEmpty())
         } finally {
             c1.cancel()
             c2.cancel()
@@ -472,6 +576,7 @@ class FuelFillUpViewModelTest {
         override suspend fun getLogCount(): Int = insertedLogs.size
         override suspend fun insertLog(log: OdometerLogEntity) { insertedLogs += log }
         override suspend fun insertLogs(logs: List<OdometerLogEntity>) { insertedLogs += logs }
+        override suspend fun deleteLogById(id: String) { insertedLogs.removeAll { it.id == id } }
         override suspend fun deleteLogsForCar(carId: String) = Unit
         override suspend fun deleteAllLogs() = Unit
     }

@@ -66,13 +66,12 @@ internal class SmartDocumentScanController(
 
     fun scanDocumentUri(
         uri: Uri,
-        cars: List<Car>,
-        includeFuelSupport: Boolean = false
+        cars: List<Car>
     ) {
         scope.launch {
             val activeCars = cars.filter { !it.isArchived }
             val hasActiveEv = activeCars.any { it.isEv }
-            val hasActiveGas = includeFuelSupport && activeCars.any { !it.isEv }
+            val hasActiveGas = activeCars.any { !it.isEv }
 
             // Clean up any abandoned staged files before starting a new scan
             _smartScanFallbackState.value?.stagedLocalReceiptPath?.let {
@@ -190,7 +189,7 @@ internal class SmartDocumentScanController(
 
                     SmartScanDocumentType.FUEL_RECEIPT -> {
                         val parsedFuel = scanResult.fuelReceipt
-                        if (includeFuelSupport && parsedFuel != null && activeCars.any { !it.isEv }) {
+                        if (parsedFuel != null && activeCars.any { !it.isEv }) {
                             val activeGasCars = activeCars.filter { !it.isEv }
                             val matchedGasCarId = scanResult.matchedVehicleId
                                 ?.takeIf { id -> activeGasCars.any { it.id == id } }

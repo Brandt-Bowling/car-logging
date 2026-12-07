@@ -36,6 +36,7 @@ import com.example.car_logger.services.DriveAuthState
 import com.example.car_logger.services.DriveAuthorizationRequestResult
 import com.example.car_logger.services.DriveFileItem
 import com.example.car_logger.services.DriveReceiptSyncUseCase
+import com.example.car_logger.services.FuelFillUpPersistenceService
 import com.example.car_logger.services.GeminiAiService
 import com.example.car_logger.services.GoogleDriveService
 import com.example.car_logger.services.OdometerSyncResult
@@ -82,6 +83,13 @@ class VehicleDetailsViewModel(
     internal val geminiAiService: GeminiAiService,
     internal val driveReceiptSyncUseCase: DriveReceiptSyncUseCase
 ) : ViewModel() {
+
+    private val fuelPersistenceService = FuelFillUpPersistenceService(
+        carDao = carDao,
+        fuelFillUpDao = fuelFillUpDao,
+        odometerLogDao = odometerLogDao,
+        localReceiptAttachmentRepository = localReceiptAttachmentRepository
+    )
 
     val isSyncingOdometer: StateFlow<Boolean> = odometerSyncService.isSyncing
     val isDriveSignedIn: StateFlow<Boolean> = combine(
@@ -439,9 +447,7 @@ class VehicleDetailsViewModel(
 
     fun deleteFuelFillUp(fillUpId: String) {
         viewModelScope.launch {
-            val existing = fuelFillUpDao.getFillUpById(fillUpId)
-            fuelFillUpDao.deleteFillUpById(fillUpId)
-            localReceiptAttachmentRepository.deleteReceipt(existing?.localReceiptPath)
+            fuelPersistenceService.deleteFillUp(fillUpId)
         }
     }
 

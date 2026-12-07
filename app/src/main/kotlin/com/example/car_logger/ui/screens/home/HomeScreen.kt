@@ -81,6 +81,13 @@ import kotlinx.coroutines.CancellationException
 import java.io.File
 
 @Immutable
+private data class HomeTabFuelActions(
+    val fuelFillUps: List<FuelFillUp>,
+    val onOpenFuelFillUpSheet: (FuelFillUp) -> Unit,
+    val onOpenFuelAttachmentViewer: (FuelFillUp) -> Unit
+)
+
+@Immutable
 private data class HomeGarageActions(
     val onToggleArchive: (String) -> Unit,
     val onDeleteCar: (String) -> Unit,
@@ -257,20 +264,22 @@ fun HomeScreen(
                 currentTab = currentTab,
                 cars = cars,
                 allRecords = allRecords,
-                allFuelFillUps = allFuelFillUps,
                 showArchivedOnly = showArchivedOnly,
                 insightsUiState = insightsUiState,
                 insightsImportState = insightsImportState,
                 comparisonPickerState = comparisonPickerState,
                 insightsActions = insightsActions,
                 garageActions = garageActions,
+                fuelActions = HomeTabFuelActions(
+                    fuelFillUps = allFuelFillUps,
+                    onOpenFuelFillUpSheet = viewModel::openEditFuelFillUpSheet,
+                    onOpenFuelAttachmentViewer = onOpenFuelAttachmentViewer
+                ),
                 cardBoundsRegistry = cardBoundsRegistry,
                 onNavigateToCarDetails = onNavigateToCarDetails,
                 onOpenAddCarSheet = onOpenAddCarSheet,
                 onOpenRecordDialog = onOpenRecordDialog,
                 onOpenAttachmentViewer = onOpenAttachmentViewer,
-                onOpenFuelFillUpSheet = viewModel::openEditFuelFillUpSheet,
-                onOpenFuelAttachmentViewer = onOpenFuelAttachmentViewer,
                 settingsContent = settingsContent
             )
         }
@@ -317,7 +326,11 @@ fun HomeScreen(
     }
 
     if (insightsImportState.showChargerUsageSheet) {
-        val activeCars = remember(cars) { cars.filter { !it.isArchived }.ifEmpty { cars } }
+        val activeEvCars = remember(cars) {
+            cars.filter { !it.isArchived && it.isEv }
+                .ifEmpty { cars.filter { it.isEv } }
+                .ifEmpty { cars.filter { !it.isArchived }.ifEmpty { cars } }
+        }
         val fingerprints = remember(insightsUiState.chargingSessions) {
             insightsUiState.chargingSessions.map { it.fingerprint }.toSet()
         }
@@ -326,7 +339,7 @@ fun HomeScreen(
         }
         ChargerUsageReviewSheet(
             initialImport = insightsImportState.pendingChargerImport,
-            cars = activeCars,
+            cars = activeEvCars,
             existingFingerprints = fingerprints,
             onUploadFile = launchChargerPicker,
             onDismiss = insightsActions.onDismissChargerUsageSheet,
@@ -482,20 +495,18 @@ private fun HomeTabContent(
     currentTab: GarageNavigationTab,
     cars: List<Car>,
     allRecords: List<MaintenanceRecord>,
-    allFuelFillUps: List<FuelFillUp>,
     showArchivedOnly: Boolean,
     insightsUiState: InsightsUiState,
     insightsImportState: InsightsElectricityImportState,
     comparisonPickerState: ComparisonVehiclePickerUiState,
     insightsActions: InsightsActions,
     garageActions: HomeGarageActions,
+    fuelActions: HomeTabFuelActions,
     cardBoundsRegistry: VehicleCardBoundsRegistry?,
     onNavigateToCarDetails: (Car) -> Unit,
     onOpenAddCarSheet: () -> Unit,
     onOpenRecordDialog: (MaintenanceRecord) -> Unit,
     onOpenAttachmentViewer: (MaintenanceRecord) -> Unit,
-    onOpenFuelFillUpSheet: (FuelFillUp) -> Unit,
-    onOpenFuelAttachmentViewer: (FuelFillUp) -> Unit,
     settingsContent: @Composable () -> Unit
 ) {
     AnimatedContent(
@@ -534,9 +545,9 @@ private fun HomeTabContent(
                 cars = cars,
                 onRecordClick = onOpenRecordDialog,
                 onAttachmentClick = onOpenAttachmentViewer,
-                fuelFillUps = allFuelFillUps,
-                onFuelFillUpClick = onOpenFuelFillUpSheet,
-                onFuelAttachmentClick = onOpenFuelAttachmentViewer
+                fuelFillUps = fuelActions.fuelFillUps,
+                onFuelFillUpClick = fuelActions.onOpenFuelFillUpSheet,
+                onFuelAttachmentClick = fuelActions.onOpenFuelAttachmentViewer
             )
             GarageNavigationTab.INSIGHTS -> InsightsTab(
                 state = insightsUiState,

@@ -13,22 +13,22 @@ class HomeFabStateTest {
 
     @Test
     fun emptyGarageShowsDirectAddVehicleFabOnGarageAndActivityAndHidesOnInsightsAndSettings() {
-        val garage = HomeFabResolver.resolve(emptyList(), GarageNavigationTab.GARAGE, includeFuelAction = false)
+        val garage = HomeFabResolver.resolve(emptyList(), GarageNavigationTab.GARAGE)
         assertTrue(garage.isVisible)
         assertTrue(garage.directAddVehicleOnTap)
         assertTrue(garage.actions.isEmpty())
 
-        val activity = HomeFabResolver.resolve(emptyList(), GarageNavigationTab.ACTIVITY, includeFuelAction = false)
+        val activity = HomeFabResolver.resolve(emptyList(), GarageNavigationTab.ACTIVITY)
         assertTrue(activity.isVisible)
         assertTrue(activity.directAddVehicleOnTap)
         assertTrue(activity.actions.isEmpty())
 
-        val insights = HomeFabResolver.resolve(emptyList(), GarageNavigationTab.INSIGHTS, includeFuelAction = false)
+        val insights = HomeFabResolver.resolve(emptyList(), GarageNavigationTab.INSIGHTS)
         assertFalse(insights.isVisible)
         assertFalse(insights.directAddVehicleOnTap)
         assertTrue(insights.actions.isEmpty())
 
-        val settings = HomeFabResolver.resolve(emptyList(), GarageNavigationTab.SETTINGS, includeFuelAction = false)
+        val settings = HomeFabResolver.resolve(emptyList(), GarageNavigationTab.SETTINGS)
         assertFalse(settings.isVisible)
         assertFalse(settings.directAddVehicleOnTap)
         assertTrue(settings.actions.isEmpty())
@@ -41,7 +41,7 @@ class HomeFabStateTest {
             sampleCar(id = "gas-arch", isEv = false, isArchived = true)
         )
 
-        val state = HomeFabResolver.resolve(archivedCars, GarageNavigationTab.GARAGE, includeFuelAction = true)
+        val state = HomeFabResolver.resolve(archivedCars, GarageNavigationTab.GARAGE)
         assertTrue(state.isVisible)
         assertTrue(state.directAddVehicleOnTap)
         assertTrue(state.actions.isEmpty())
@@ -54,7 +54,7 @@ class HomeFabStateTest {
             sampleCar(id = "gas-arch", isEv = false, isArchived = true)
         )
 
-        val state = HomeFabResolver.resolve(cars, GarageNavigationTab.GARAGE, includeFuelAction = true)
+        val state = HomeFabResolver.resolve(cars, GarageNavigationTab.GARAGE)
         assertTrue(state.isVisible)
         assertFalse(state.directAddVehicleOnTap)
         assertEquals(
@@ -73,22 +73,12 @@ class HomeFabStateTest {
     }
 
     @Test
-    fun gasOnlyGaragePhaseOneOmitsLogChargingAndPhaseTwoIncludesLogFuel() {
+    fun gasOnlyGarageShowsFourActionsIncludingLogFuelAndOmitsLogCharging() {
         val cars = listOf(sampleCar(id = "gas-1", isEv = false, isArchived = false))
 
-        val phase1 = HomeFabResolver.resolve(cars, GarageNavigationTab.ACTIVITY, includeFuelAction = false)
-        assertTrue(phase1.isVisible)
-        assertFalse(phase1.directAddVehicleOnTap)
-        assertEquals(
-            listOf(
-                HomeFabAction.ADD_VEHICLE,
-                HomeFabAction.LOG_SERVICE,
-                HomeFabAction.SCAN_DOCUMENT
-            ),
-            phase1.actions
-        )
-
-        val phase2 = HomeFabResolver.resolve(cars, GarageNavigationTab.ACTIVITY, includeFuelAction = true)
+        val state = HomeFabResolver.resolve(cars, GarageNavigationTab.ACTIVITY)
+        assertTrue(state.isVisible)
+        assertFalse(state.directAddVehicleOnTap)
         assertEquals(
             listOf(
                 HomeFabAction.ADD_VEHICLE,
@@ -96,29 +86,18 @@ class HomeFabStateTest {
                 HomeFabAction.LOG_SERVICE,
                 HomeFabAction.SCAN_DOCUMENT
             ),
-            phase2.actions
+            state.actions
         )
     }
 
     @Test
-    fun mixedGarageOrdersFiveActionsInPhaseTwoAndFourInPhaseOne() {
+    fun mixedGarageOrdersFiveActionsIncludingLogFuelAndLogCharging() {
         val cars = listOf(
             sampleCar(id = "ev-1", isEv = true, isArchived = false),
             sampleCar(id = "gas-1", isEv = false, isArchived = false)
         )
 
-        val phase1 = HomeFabResolver.resolve(cars, GarageNavigationTab.GARAGE, includeFuelAction = false)
-        assertEquals(
-            listOf(
-                HomeFabAction.ADD_VEHICLE,
-                HomeFabAction.LOG_CHARGING,
-                HomeFabAction.LOG_SERVICE,
-                HomeFabAction.SCAN_DOCUMENT
-            ),
-            phase1.actions
-        )
-
-        val phase2 = HomeFabResolver.resolve(cars, GarageNavigationTab.GARAGE, includeFuelAction = true)
+        val state = HomeFabResolver.resolve(cars, GarageNavigationTab.GARAGE)
         assertEquals(
             listOf(
                 HomeFabAction.ADD_VEHICLE,
@@ -127,7 +106,7 @@ class HomeFabStateTest {
                 HomeFabAction.LOG_SERVICE,
                 HomeFabAction.SCAN_DOCUMENT
             ),
-            phase2.actions
+            state.actions
         )
     }
 

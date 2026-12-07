@@ -23,8 +23,7 @@ object HomeFabResolver {
 
     fun resolve(
         cars: List<Car>,
-        currentTab: GarageNavigationTab,
-        includeFuelAction: Boolean = false
+        currentTab: GarageNavigationTab
     ): HomeFabState {
         val isVisible = currentTab == GarageNavigationTab.GARAGE ||
             currentTab == GarageNavigationTab.ACTIVITY
@@ -51,7 +50,7 @@ object HomeFabResolver {
         // Ordered top-to-bottom in ascending frequency (furthest-to-closest from thumb above '+')
         val actions = buildList {
             add(HomeFabAction.ADD_VEHICLE)
-            if (includeFuelAction && hasActiveGas) {
+            if (hasActiveGas) {
                 add(HomeFabAction.LOG_FUEL)
             }
             if (hasActiveEv) {

@@ -37,6 +37,9 @@ interface OdometerLogDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertLogs(logs: List<OdometerLogEntity>)
 
+    @Query("DELETE FROM odometer_logs WHERE id = :id")
+    suspend fun deleteLogById(id: String)
+
     @Query("DELETE FROM odometer_logs WHERE carId = :carId")
     suspend fun deleteLogsForCar(carId: String)
 

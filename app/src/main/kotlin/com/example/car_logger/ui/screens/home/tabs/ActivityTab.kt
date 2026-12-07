@@ -44,13 +44,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.car_logger.data.insights.FuelFillUpCalculator
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.data.model.MaintenanceRecord
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
 import com.example.car_logger.ui.theme.expressiveBounceClick
 import java.text.NumberFormat
-import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 
@@ -118,11 +118,7 @@ fun ActivityTab(
     val unifiedEntries = remember(records, fuelFillUps) {
         val zoneId = ZoneId.systemDefault()
         val serviceEntries = records.map { rec ->
-            val ts = try {
-                LocalDate.parse(rec.date.take(10)).atStartOfDay(zoneId).toInstant().toEpochMilli()
-            } catch (_: Exception) {
-                0L
-            }
+            val ts = FuelFillUpCalculator.parseIsoDateToEpochMs(rec.date, zoneId, fallbackMs = 0L)
             ActivityEntry.Service(rec, ts, rec.date.take(4).toIntOrNull())
         }
         val fuelEntries = fuelFillUps.map { fill ->

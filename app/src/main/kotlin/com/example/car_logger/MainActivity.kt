@@ -248,6 +248,9 @@ class MainActivity : ComponentActivity() {
                             editingFillUp = sheet.editingFillUp,
                             initialDraft = sheet.draft,
                             initialCarId = sheet.initialCarId,
+                            attachmentPath = sheet.attachmentPath,
+                            onAttachReceiptUri = homeViewModel::attachReceiptToOpenFuelSheet,
+                            onRemoveAttachment = homeViewModel::removeAttachmentFromOpenFuelSheet,
                             onDelete = if (sheet.editingFillUp != null) homeViewModel::deleteFuelFillUp else null,
                             onPreviewAttachment = { path ->
                                 activeAttachment = AttachmentPreviewTarget(

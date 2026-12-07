@@ -62,6 +62,7 @@ import com.example.car_logger.ui.screens.dialogs.DriveFolderPickerSheet
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleCostHistory
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleInsightsBentoState
 import com.example.car_logger.ui.screens.vehicledetails.tabs.GloveboxTab
+import com.example.car_logger.ui.screens.vehicledetails.tabs.VehicleOverviewFuelUi
 import com.example.car_logger.ui.screens.vehicledetails.tabs.VehicleOverviewTab
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
 import com.example.car_logger.ui.theme.ExpressiveThemeTokens
@@ -223,12 +224,14 @@ internal fun VehicleDetailsBodyContent(
                     onRecordClick = callbacks.onRecordClick,
                     onAttachmentClick = callbacks.onAttachmentClick,
                     onDeleteRecord = callbacks.onDeleteRecord,
-                    fuelFillUps = state.fuelFillUps,
-                    fuelMetrics = state.fuelMetrics,
-                    onLogFuelClick = callbacks.onLogFuelClick,
-                    onFuelFillUpClick = callbacks.onFuelFillUpClick,
-                    onFuelAttachmentClick = callbacks.onFuelAttachmentClick,
-                    onDeleteFuelFillUp = callbacks.onDeleteFuelFillUp
+                    fuelUi = VehicleOverviewFuelUi(
+                        fuelFillUps = state.fuelFillUps,
+                        fuelMetrics = state.fuelMetrics,
+                        onLogFuelClick = callbacks.onLogFuelClick,
+                        onFuelFillUpClick = callbacks.onFuelFillUpClick,
+                        onFuelAttachmentClick = callbacks.onFuelAttachmentClick,
+                        onDeleteFuelFillUp = callbacks.onDeleteFuelFillUp
+                    )
                 )
                 VehicleSubView.GLOVEBOX -> GloveboxTab(
                     car = state.carItem,

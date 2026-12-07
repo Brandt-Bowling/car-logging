@@ -1,5 +1,6 @@
 package com.example.car_logger.insights
 
+import com.example.car_logger.data.insights.FuelFillUpCalculator
 import com.example.car_logger.data.insights.FuelMetricsCalculator
 import com.example.car_logger.data.insights.InsightsCalculationEngine
 import com.example.car_logger.data.insights.InsightsTimeGranularity
@@ -231,5 +232,35 @@ class FuelMetricsCalculatorTest {
         assertEquals(20.0, withFuelState.fuelInsights.periodTotalGallons, 1e-6)
         assertEquals(30.0, withFuelState.fuelInsights.realWorldMpg!!, 1e-6)
         assertFalse(withFuelState.fuelInsights.vehicleMetrics.any { it.carId == "ev-1" })
+    }
+
+    @Test
+    fun fuelFillUpEntryCalculatorSynchronizesFieldsAndParsesDates() {
+        val (ppgAfterGallons, totalAfterGallons) = FuelFillUpCalculator.recalculateFromGallons(
+            gallonsText = "10.0",
+            pricePerGallonText = "3.500",
+            totalCostText = ""
+        )
+        assertEquals("3.500", ppgAfterGallons)
+        assertEquals("35.00", totalAfterGallons)
+
+        val (gallonsAfterPpg, totalAfterPpg) = FuelFillUpCalculator.recalculateFromPricePerGallon(
+            gallonsText = "",
+            pricePerGallonText = "4.000",
+            totalCostText = "48.00"
+        )
+        assertEquals("12.000", gallonsAfterPpg)
+        assertEquals("48.00", totalAfterPpg)
+
+        val (gallonsAfterTotal, ppgAfterTotal) = FuelFillUpCalculator.recalculateFromTotalCost(
+            gallonsText = "10.0",
+            pricePerGallonText = "1.000",
+            totalCostText = "34.50"
+        )
+        assertEquals("10.0", gallonsAfterTotal)
+        assertEquals("3.450", ppgAfterTotal)
+
+        assertEquals(dayMs("2026-11-20"), FuelFillUpCalculator.parseIsoDateToEpochMs("2026-11-20", zoneId))
+        assertEquals(42L, FuelFillUpCalculator.parseIsoDateToEpochMs("not-a-date", zoneId, fallbackMs = 42L))
     }
 }

@@ -1,6 +1,11 @@
 package com.example.car_logger.ui.screens.dialogs
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -47,14 +52,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.car_logger.data.insights.FuelFillUpCalculator
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.FuelFillUp
 import java.time.LocalDate
-import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FuelFillUpSheet(
     cars: List<Car>,
@@ -64,15 +69,26 @@ fun FuelFillUpSheet(
     editingFillUp: FuelFillUp? = null,
     initialDraft: FuelFillUp? = null,
     initialCarId: String? = null,
+    attachmentPath: String? = null,
+    onAttachReceiptUri: ((Uri) -> Unit)? = null,
+    onRemoveAttachment: (() -> Unit)? = null,
     onDelete: ((String) -> Unit)? = null,
     onPreviewAttachment: ((String) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isEditing = editingFillUp != null
     val seed = editingFillUp ?: initialDraft
+    val effectiveAttachmentPath = attachmentPath ?: if (onAttachReceiptUri == null) seed?.localReceiptPath else null
     val selectableCars = remember(cars, editingFillUp?.carId) {
         cars.filter { (!it.isArchived && !it.isEv) || it.id == editingFillUp?.carId }
             .ifEmpty { cars.filter { !it.isEv } }
+    }
+    val attachmentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onAttachReceiptUri?.invoke(uri)
+        }
     }
 
     var selectedCarId by remember(seed?.id, initialCarId, selectableCars) {
@@ -95,7 +111,10 @@ fun FuelFillUpSheet(
     var totalCostText by remember(seed?.id) {
         mutableStateOf(seed?.totalCost?.takeIf { it > 0.0 }?.let { String.format(Locale.US, "%.2f", it) } ?: "")
     }
-    var odometerText by remember(seed?.id, selectedCarId) {
+    var hasEditedOdometer by remember(seed?.id) {
+        mutableStateOf(seed?.odometer != null && seed.odometer > 0)
+    }
+    var odometerText by remember(seed?.id) {
         val defaultOdo = seed?.odometer?.takeIf { it > 0 }?.toString()
             ?: selectableCars.find { it.id == selectedCarId }?.odometer?.toString()
             ?: ""
@@ -117,25 +136,12 @@ fun FuelFillUpSheet(
     val topClearance = maxOf(topInset + 8.dp, 72.dp)
 
     if (showDeleteConfirm && editingFillUp != null && onDelete != null) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Delete fuel fill-up?") },
-            text = { Text("This removes the fill-up and any locally attached receipt.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteConfirm = false
-                        onDelete(editingFillUp.id)
-                    }
-                ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
-                }
+        DeleteFuelFillUpConfirmDialog(
+            onConfirm = {
+                showDeleteConfirm = false
+                onDelete(editingFillUp.id)
             },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text("Cancel")
-                }
-            }
+            onDismiss = { showDeleteConfirm = false }
         )
     }
 
@@ -188,8 +194,8 @@ fun FuelFillUpSheet(
                                 text = { Text(car.displayName) },
                                 onClick = {
                                     selectedCarId = car.id
-                                    if (odometerText.isBlank() && car.odometer != null) {
-                                        odometerText = car.odometer.toString()
+                                    if (!hasEditedOdometer) {
+                                        odometerText = car.odometer?.takeIf { it > 0 }?.toString() ?: ""
                                     }
                                     carDropdownExpanded = false
                                 }
@@ -221,16 +227,13 @@ fun FuelFillUpSheet(
                     value = gallonsText,
                     onValueChange = { next ->
                         gallonsText = next
-                        val g = next.toDoubleOrNull()
-                        val ppg = pricePerGallonText.toDoubleOrNull()
-                        val total = totalCostText.toDoubleOrNull()
-                        if (g != null && g > 0.0) {
-                            if (ppg != null && ppg > 0.0) {
-                                totalCostText = String.format(Locale.US, "%.2f", g * ppg)
-                            } else if (total != null && total > 0.0) {
-                                pricePerGallonText = String.format(Locale.US, "%.3f", total / g)
-                            }
-                        }
+                        val (nextPpg, nextTotal) = FuelFillUpCalculator.recalculateFromGallons(
+                            gallonsText = next,
+                            pricePerGallonText = pricePerGallonText,
+                            totalCostText = totalCostText
+                        )
+                        pricePerGallonText = nextPpg
+                        totalCostText = nextTotal
                     },
                     label = { Text("Gallons") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -242,16 +245,13 @@ fun FuelFillUpSheet(
                     value = pricePerGallonText,
                     onValueChange = { next ->
                         pricePerGallonText = next
-                        val ppg = next.toDoubleOrNull()
-                        val g = gallonsText.toDoubleOrNull()
-                        val total = totalCostText.toDoubleOrNull()
-                        if (ppg != null && ppg > 0.0) {
-                            if (g != null && g > 0.0) {
-                                totalCostText = String.format(Locale.US, "%.2f", g * ppg)
-                            } else if (total != null && total > 0.0) {
-                                gallonsText = String.format(Locale.US, "%.3f", total / ppg)
-                            }
-                        }
+                        val (nextGallons, nextTotal) = FuelFillUpCalculator.recalculateFromPricePerGallon(
+                            gallonsText = gallonsText,
+                            pricePerGallonText = next,
+                            totalCostText = totalCostText
+                        )
+                        gallonsText = nextGallons
+                        totalCostText = nextTotal
                     },
                     label = { Text("Price / gal ($)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -268,16 +268,13 @@ fun FuelFillUpSheet(
                     value = totalCostText,
                     onValueChange = { next ->
                         totalCostText = next
-                        val total = next.toDoubleOrNull()
-                        val g = gallonsText.toDoubleOrNull()
-                        val ppg = pricePerGallonText.toDoubleOrNull()
-                        if (total != null && total >= 0.0) {
-                            if (g != null && g > 0.0) {
-                                pricePerGallonText = String.format(Locale.US, "%.3f", total / g)
-                            } else if (ppg != null && ppg > 0.0) {
-                                gallonsText = String.format(Locale.US, "%.3f", total / ppg)
-                            }
-                        }
+                        val (nextGallons, nextPpg) = FuelFillUpCalculator.recalculateFromTotalCost(
+                            gallonsText = gallonsText,
+                            pricePerGallonText = pricePerGallonText,
+                            totalCostText = next
+                        )
+                        gallonsText = nextGallons
+                        pricePerGallonText = nextPpg
                     },
                     label = { Text("Total cost ($)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -287,7 +284,10 @@ fun FuelFillUpSheet(
 
                 OutlinedTextField(
                     value = odometerText,
-                    onValueChange = { odometerText = it },
+                    onValueChange = {
+                        odometerText = it
+                        hasEditedOdometer = true
+                    },
                     label = { Text("Odometer (mi)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
@@ -336,11 +336,39 @@ fun FuelFillUpSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            val localReceiptPath = seed?.localReceiptPath
-            if (!localReceiptPath.isNullOrBlank()) {
+            if (!effectiveAttachmentPath.isNullOrBlank()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    AssistChip(
+                        onClick = { onPreviewAttachment?.invoke(effectiveAttachmentPath) },
+                        label = { Text("Receipt attached locally") },
+                        leadingIcon = {
+                            Icon(imageVector = Icons.Filled.AttachFile, contentDescription = null)
+                        }
+                    )
+                    if (onAttachReceiptUri != null) {
+                        TextButton(
+                            onClick = {
+                                attachmentLauncher.launch(arrayOf("image/*", "application/pdf"))
+                            }
+                        ) {
+                            Text("Change")
+                        }
+                    }
+                    if (onRemoveAttachment != null) {
+                        TextButton(onClick = onRemoveAttachment) {
+                            Text("Remove")
+                        }
+                    }
+                }
+            } else if (onAttachReceiptUri != null) {
                 AssistChip(
-                    onClick = { onPreviewAttachment?.invoke(localReceiptPath) },
-                    label = { Text("Receipt attached locally") },
+                    onClick = {
+                        attachmentLauncher.launch(arrayOf("image/*", "application/pdf"))
+                    },
+                    label = { Text("Attach receipt (photo or PDF)") },
                     leadingIcon = {
                         Icon(imageVector = Icons.Filled.AttachFile, contentDescription = null)
                     }
@@ -373,14 +401,10 @@ fun FuelFillUpSheet(
                             val totalVal = parsedTotal ?: return@Button
                             val ppgVal = parsedPpg?.takeIf { it > 0.0 } ?: (totalVal / gallonsVal)
                             val trimmedDate = dateText.trim().ifEmpty { LocalDate.now().toString() }
-                            val ts = try {
-                                LocalDate.parse(trimmedDate.take(10))
-                                    .atStartOfDay(ZoneId.systemDefault())
-                                    .toInstant()
-                                    .toEpochMilli()
-                            } catch (_: Exception) {
-                                seed?.timestampMs ?: System.currentTimeMillis()
-                            }
+                            val ts = FuelFillUpCalculator.parseIsoDateToEpochMs(
+                                dateStr = trimmedDate,
+                                fallbackMs = seed?.timestampMs ?: System.currentTimeMillis()
+                            )
                             onSave(
                                 FuelFillUp(
                                     id = editingFillUp?.id ?: seed?.id ?: UUID.randomUUID().toString(),
@@ -394,7 +418,7 @@ fun FuelFillUpSheet(
                                     isFullTank = isFullTank,
                                     stationName = stationName.trim().ifEmpty { null },
                                     notes = notes.trim().ifEmpty { null },
-                                    localReceiptPath = seed?.localReceiptPath
+                                    localReceiptPath = effectiveAttachmentPath
                                 )
                             )
                         }
@@ -405,4 +429,26 @@ fun FuelFillUpSheet(
             }
         }
     }
+}
+
+@Composable
+internal fun DeleteFuelFillUpConfirmDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Delete fuel fill-up?") },
+        text = { Text("This removes the fill-up and any locally attached receipt.") },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("Delete", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }

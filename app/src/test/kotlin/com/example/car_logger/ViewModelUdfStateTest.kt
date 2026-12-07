@@ -913,6 +913,7 @@ class ViewModelUdfStateTest {
         override suspend fun getLogCount(): Int = 0
         override suspend fun insertLog(log: OdometerLogEntity) = Unit
         override suspend fun insertLogs(logs: List<OdometerLogEntity>) = Unit
+        override suspend fun deleteLogById(id: String) = Unit
         override suspend fun deleteLogsForCar(carId: String) = Unit
         override suspend fun deleteAllLogs() = Unit
     }

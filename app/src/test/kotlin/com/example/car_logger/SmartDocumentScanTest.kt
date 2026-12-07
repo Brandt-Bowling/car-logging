@@ -354,6 +354,98 @@ class SmartDocumentScanTest {
     }
 
     @Test
+    fun geminiChargerUsageScanRoutesToChargerReviewSheetWithPrivacyBoundary() = runBlocking {
+        val prefs = createPrefs("scan_gemini_charger_usage")
+        prefs.setGeminiApiKey("gemini-secret-key")
+        val carDao = MutableCarDao().apply {
+            carsFlow.value = listOf(
+                CarEntity(
+                    id = "car-ev-1",
+                    make = "Rivian",
+                    model = "R1S",
+                    year = 2025,
+                    vin = "7PDSGABA5SN000123",
+                    licensePlate = "EV-RIV",
+                    odometer = 5_000,
+                    isEv = true,
+                    isArchived = false
+                ),
+                CarEntity(
+                    id = "car-arch-ev",
+                    make = "Nissan",
+                    model = "Leaf",
+                    year = 2019,
+                    vin = "1N4AZ1CP4KC000999",
+                    licensePlate = "OLD-EV",
+                    isEv = true,
+                    isArchived = true
+                )
+            )
+        }
+        val receiptsDir = tempFolder.newFolder("charger_scan_receipts")
+        val chargerPhotoUri = testUri("content://com.example/scans/supercharger.jpg")
+        val reader = FakeUriContentReader(
+            bytesByUri = mapOf(chargerPhotoUri.toString() to byteArrayOf(7, 8, 9, 10)),
+            namesByUri = mapOf(chargerPhotoUri.toString() to "supercharger.jpg"),
+            mimesByUri = mapOf(chargerPhotoUri.toString() to "image/jpeg")
+        )
+        val capturedBodies = mutableListOf<String>()
+        val innerJson = """
+            {
+              "documentType": "CHARGER_USAGE",
+              "matchedVehicleId": "car-ev-1",
+              "chargerUsage": {
+                "chargerName": "Tesla Supercharger",
+                "venue": "PUBLIC",
+                "sessions": [
+                  {
+                    "startDateIso": "2026-11-20",
+                    "endDateIso": "2026-11-20",
+                    "kwh": 54.2,
+                    "directCost": 21.68
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        val vm = buildHomeViewModel(
+            prefs = prefs,
+            carDao = carDao,
+            uriContentReader = reader,
+            receiptsDir = receiptsDir,
+            geminiClient = mockGeminiClient(200, { geminiCandidateResponseJson(innerJson) }) { body ->
+                capturedBodies += body
+            }
+        )
+        val collector = launch { vm.cars.collect {} }
+        try {
+            withTimeout(5_000) { vm.cars.first { it.size == 2 } }
+            vm.setTab(GarageNavigationTab.GARAGE)
+
+            vm.scanDocumentUri(chargerPhotoUri)
+
+            val sheetOpen = withTimeout(5_000) { vm.showChargerUsageSheet.first { it } }
+            assertTrue(sheetOpen)
+            val parsed = vm.pendingChargerImport.value!!
+            assertEquals(1, parsed.sessions.size)
+            assertEquals(54.2, parsed.sessions.single().kwh, 0.001)
+            assertEquals(21.68, parsed.sessions.single().directCost ?: 0.0, 0.001)
+            assertEquals(GarageNavigationTab.GARAGE, vm.currentTab.value)
+            assertTrue(receiptsDir.listFiles().orEmpty().isEmpty())
+
+            val outbound = capturedBodies.single()
+            assertTrue(outbound.contains("Rivian"))
+            assertTrue(outbound.contains("R1S"))
+            assertFalse("VIN leaked to Gemini", outbound.contains("7PDSGABA5SN000123"))
+            assertFalse("License plate leaked to Gemini", outbound.contains("EV-RIV"))
+            assertFalse("Archived vehicle leaked to Gemini", outbound.contains("Leaf"))
+            assertFalse("Archived VIN leaked to Gemini", outbound.contains("1N4AZ1CP4KC000999"))
+        } finally {
+            collector.cancel()
+        }
+    }
+
+    @Test
     fun geminiServiceClassifyReturnsUnknownOnHttpFailureAndFallbackSwitchesToSettingsCleanly() = runBlocking {
         val prefs = createPrefs("scan_error_fallback")
         prefs.setGeminiApiKey("gemini-secret-key")
@@ -553,6 +645,7 @@ class SmartDocumentScanTest {
         override suspend fun getLogCount(): Int = insertedLogs.size
         override suspend fun insertLog(log: OdometerLogEntity) { insertedLogs += log }
         override suspend fun insertLogs(logs: List<OdometerLogEntity>) { insertedLogs += logs }
+        override suspend fun deleteLogById(id: String) { insertedLogs.removeAll { it.id == id } }
         override suspend fun deleteLogsForCar(carId: String) = Unit
         override suspend fun deleteAllLogs() = Unit
     }

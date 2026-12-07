@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -33,8 +32,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +49,7 @@ import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.data.model.MaintenanceRecord
 import com.example.car_logger.data.model.Tire
+import com.example.car_logger.ui.screens.dialogs.DeleteFuelFillUpConfirmDialog
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleCostHistory
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleCostHistoryCard
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleHeroCard
@@ -60,6 +60,16 @@ import com.example.car_logger.ui.theme.ExpressiveMotionTokens
 import com.example.car_logger.ui.theme.expressiveBounceClick
 import java.text.NumberFormat
 import java.util.Locale
+
+@Immutable
+data class VehicleOverviewFuelUi(
+    val fuelFillUps: List<FuelFillUp> = emptyList(),
+    val fuelMetrics: VehicleFuelMetrics? = null,
+    val onLogFuelClick: () -> Unit = {},
+    val onFuelFillUpClick: (FuelFillUp) -> Unit = {},
+    val onFuelAttachmentClick: (FuelFillUp) -> Unit = {},
+    val onDeleteFuelFillUp: (String) -> Unit = {}
+)
 
 @Composable
 fun VehicleOverviewTab(
@@ -85,35 +95,17 @@ fun VehicleOverviewTab(
     onAttachmentClick: (MaintenanceRecord) -> Unit,
     onDeleteRecord: (String) -> Unit,
     modifier: Modifier = Modifier,
-    fuelFillUps: List<FuelFillUp> = emptyList(),
-    fuelMetrics: VehicleFuelMetrics? = null,
-    onLogFuelClick: () -> Unit = {},
-    onFuelFillUpClick: (FuelFillUp) -> Unit = {},
-    onFuelAttachmentClick: (FuelFillUp) -> Unit = {},
-    onDeleteFuelFillUp: (String) -> Unit = {}
+    fuelUi: VehicleOverviewFuelUi = VehicleOverviewFuelUi()
 ) {
     var pendingDeleteFuelId by remember { mutableStateOf<String?>(null) }
 
     pendingDeleteFuelId?.let { targetId ->
-        AlertDialog(
-            onDismissRequest = { pendingDeleteFuelId = null },
-            title = { Text("Delete fuel fill-up?") },
-            text = { Text("This removes the fill-up and any locally attached receipt.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingDeleteFuelId = null
-                        onDeleteFuelFillUp(targetId)
-                    }
-                ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
-                }
+        DeleteFuelFillUpConfirmDialog(
+            onConfirm = {
+                pendingDeleteFuelId = null
+                fuelUi.onDeleteFuelFillUp(targetId)
             },
-            dismissButton = {
-                TextButton(onClick = { pendingDeleteFuelId = null }) {
-                    Text("Cancel")
-                }
-            }
+            onDismiss = { pendingDeleteFuelId = null }
         )
     }
 
@@ -174,11 +166,11 @@ fun VehicleOverviewTab(
         if (!car.isEv) {
             item {
                 VehicleFuelSummaryCard(
-                    fuelMetrics = fuelMetrics,
-                    fuelFillUps = fuelFillUps,
-                    onLogFuelClick = onLogFuelClick,
-                    onFuelFillUpClick = onFuelFillUpClick,
-                    onFuelAttachmentClick = onFuelAttachmentClick,
+                    fuelMetrics = fuelUi.fuelMetrics,
+                    fuelFillUps = fuelUi.fuelFillUps,
+                    onLogFuelClick = fuelUi.onLogFuelClick,
+                    onFuelFillUpClick = fuelUi.onFuelFillUpClick,
+                    onFuelAttachmentClick = fuelUi.onFuelAttachmentClick,
                     onRequestDeleteFuelFillUp = { pendingDeleteFuelId = it }
                 )
             }
