@@ -2,6 +2,7 @@ package com.example.car_logger
 
 import com.example.car_logger.data.insights.VehicleCostHistoryCalculator
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.data.model.MaintenanceRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -80,5 +81,34 @@ class VehicleCostHistoryCalculatorTest {
         assertEquals(2, year2024.recordCount)
         assertEquals(10_000, year2024.milesDriven)
         assertEquals(0.05, year2024.costPerMile!!, 1e-6)
+    }
+
+    @Test
+    fun includesFuelFillUpsForGasVehicleAndExcludesForEvVehicle() {
+        val gasCar = Car(id = "gas", make = "Honda", model = "Civic", year = 2021, odometer = 35_000, isEv = false)
+        val evCar = Car(id = "ev", make = "Tesla", model = "Model 3", year = 2024, odometer = 12_000, isEv = true)
+        val records = listOf(
+            MaintenanceRecord(id = "r1", carId = "gas", title = "Oil", date = "2025-02-01", odometer = 25_000, cost = 100.0)
+        )
+        val fillUps = listOf(
+            FuelFillUp(
+                id = "f1",
+                carId = "gas",
+                date = "2025-03-01",
+                timestampMs = 1_740_787_200_000L,
+                gallons = 10.0,
+                totalCost = 35.0,
+                pricePerGallon = 3.50,
+                odometer = 25_300
+            )
+        )
+
+        val gasHistory = VehicleCostHistoryCalculator.calculate(records = records, car = gasCar, fuelFillUps = fillUps)
+        assertEquals(135.0, gasHistory.lifetimeTotalCost, 1e-6)
+        assertEquals(2, gasHistory.yearlyBreakdowns.single().recordCount)
+        assertEquals(135.0 / 10_000.0, gasHistory.lifetimeCostPerMile!!, 1e-6)
+
+        val evHistory = VehicleCostHistoryCalculator.calculate(records = emptyList(), car = evCar, fuelFillUps = fillUps)
+        assertEquals(0.0, evHistory.lifetimeTotalCost, 1e-6)
     }
 }

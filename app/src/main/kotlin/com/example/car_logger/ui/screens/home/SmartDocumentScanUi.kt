@@ -68,7 +68,7 @@ fun SmartScanSourceChooserSheet(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Scan a service receipt, electric bill, or charger export.",
+                text = "Scan a service receipt, fuel receipt, electric bill, or charger export.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

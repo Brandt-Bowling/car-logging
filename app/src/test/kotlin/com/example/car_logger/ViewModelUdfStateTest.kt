@@ -13,6 +13,7 @@ import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.UriContentReader
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.ChargingSessionDao
+import com.example.car_logger.data.local.dao.FuelFillUpDao
 import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.dao.GloveboxDao
 import com.example.car_logger.data.local.dao.MaintenanceRecordDao
@@ -21,6 +22,7 @@ import com.example.car_logger.data.local.dao.TireDao
 import com.example.car_logger.data.local.dao.UtilityBillDao
 import com.example.car_logger.data.local.entity.CarEntity
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
+import com.example.car_logger.data.local.entity.FuelFillUpEntity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.GloveboxEntity
 import com.example.car_logger.data.local.entity.MaintenanceRecordEntity
@@ -519,6 +521,7 @@ class ViewModelUdfStateTest {
                 utilityBillDao = NoOpUtilityBillDao(),
                 chargingSessionDao = chargingSessionDao,
                 gasPriceSnapshotDao = GasPriceSyncServiceTest.FakeGasPriceSnapshotDao(),
+                fuelFillUpDao = NoOpFuelFillUpDao(),
                 preferencesManager = prefs,
                 googleDriveService = googleDriveService,
                 odometerSyncService = OdometerSyncService(prefs, carDao, odometerLogDao, chargingSessionDao),
@@ -694,6 +697,7 @@ class ViewModelUdfStateTest {
                 utilityBillDao = NoOpUtilityBillDao(),
                 chargingSessionDao = chargingSessionDao,
                 gasPriceSnapshotDao = snapshotDao,
+                fuelFillUpDao = NoOpFuelFillUpDao(),
                 preferencesManager = prefs,
                 googleDriveService = googleDriveService,
                 odometerSyncService = OdometerSyncService(prefs, carDao, odometerLogDao, chargingSessionDao),
@@ -764,6 +768,7 @@ class ViewModelUdfStateTest {
         utilityBillDao = NoOpUtilityBillDao(),
         chargingSessionDao = chargingSessionDao,
         gasPriceSnapshotDao = gasPriceSnapshotDao,
+        fuelFillUpDao = NoOpFuelFillUpDao(),
         preferencesManager = prefs,
         odometerSyncService = OdometerSyncService(prefs, carDao, odometerLogDao, chargingSessionDao),
         vehicleImageRepository = VehicleImageRepository(
@@ -939,5 +944,16 @@ class ViewModelUdfStateTest {
         override fun resolveFileName(uri: Uri): String? = null
         override fun resolveMimeType(uri: Uri, fileName: String): String = "application/octet-stream"
         override fun readBytes(uri: Uri): ByteArray? = null
+    }
+
+    private class NoOpFuelFillUpDao : FuelFillUpDao {
+        override fun getAllFillUps(): Flow<List<FuelFillUpEntity>> = flowOf(emptyList())
+        override suspend fun getAllFillUpsList(): List<FuelFillUpEntity> = emptyList()
+        override fun getFillUpsForCar(carId: String): Flow<List<FuelFillUpEntity>> = flowOf(emptyList())
+        override suspend fun getFillUpById(id: String): FuelFillUpEntity? = null
+        override suspend fun insertFillUp(fillUp: FuelFillUpEntity) = Unit
+        override suspend fun insertFillUps(fillUps: List<FuelFillUpEntity>) = Unit
+        override suspend fun deleteFillUpById(id: String) = Unit
+        override suspend fun deleteAllFillUps() = Unit
     }
 }

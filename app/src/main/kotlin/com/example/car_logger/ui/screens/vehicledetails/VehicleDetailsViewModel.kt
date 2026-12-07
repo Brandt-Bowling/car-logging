@@ -5,12 +5,15 @@ import android.content.IntentSender
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.car_logger.data.insights.FuelMetricsCalculator
 import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.insights.VehicleCostHistoryCalculator
+import com.example.car_logger.data.insights.VehicleFuelMetrics
 import com.example.car_logger.data.local.LocalReceiptAttachmentRepository
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.ChargingSessionDao
+import com.example.car_logger.data.local.dao.FuelFillUpDao
 import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.dao.GloveboxDao
 import com.example.car_logger.data.local.dao.MaintenanceRecordDao
@@ -23,6 +26,7 @@ import com.example.car_logger.data.local.entity.MaintenanceRecordEntity
 import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.local.entity.TireEntity
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.data.model.Glovebox
 import com.example.car_logger.data.model.MaintenanceRecord
 import com.example.car_logger.data.model.Tire
@@ -69,6 +73,7 @@ class VehicleDetailsViewModel(
     private val utilityBillDao: UtilityBillDao,
     private val chargingSessionDao: ChargingSessionDao,
     private val gasPriceSnapshotDao: GasPriceSnapshotDao,
+    private val fuelFillUpDao: FuelFillUpDao,
     private val preferencesManager: PreferencesManager,
     private val googleDriveService: GoogleDriveService,
     internal val odometerSyncService: OdometerSyncService,
@@ -135,9 +140,33 @@ class VehicleDetailsViewModel(
         list.map { it.toModel() }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val costHistory: StateFlow<VehicleCostHistory> = combine(records, car) { recordsList, carItem ->
-        VehicleCostHistoryCalculator.calculate(records = recordsList, car = carItem)
+    val fuelFillUps: StateFlow<List<FuelFillUp>> = fuelFillUpDao.getFillUpsForCar(carId).map { list ->
+        list.map { it.toModel() }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val costHistory: StateFlow<VehicleCostHistory> = combine(
+        records,
+        car,
+        fuelFillUpDao.getFillUpsForCar(carId).map { list -> list.map { it.toModel() } }
+    ) { recordsList, carItem, fillUps ->
+        VehicleCostHistoryCalculator.calculate(
+            records = recordsList,
+            car = carItem,
+            fuelFillUps = fillUps
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VehicleCostHistory(0.0, null, emptyList(), 0.0))
+
+    val fuelMetrics: StateFlow<VehicleFuelMetrics?> = combine(car, fuelFillUps) { carItem, fillUps ->
+        val target = carItem ?: return@combine null
+        if (target.isEv) return@combine null
+        FuelMetricsCalculator.computeFuelInsights(
+            cars = listOf(target),
+            selectedCarId = target.id,
+            fillUps = fillUps,
+            windowStartMs = null,
+            windowEndMs = null
+        ).vehicleMetrics.firstOrNull()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     private data class BentoPricingPrefs(
         val gasPrice: Float,
@@ -404,6 +433,14 @@ class VehicleDetailsViewModel(
         viewModelScope.launch {
             val existing = recordDao.getRecordById(recordId)
             recordDao.deleteRecordById(recordId)
+            localReceiptAttachmentRepository.deleteReceipt(existing?.localReceiptPath)
+        }
+    }
+
+    fun deleteFuelFillUp(fillUpId: String) {
+        viewModelScope.launch {
+            val existing = fuelFillUpDao.getFillUpById(fillUpId)
+            fuelFillUpDao.deleteFillUpById(fillUpId)
             localReceiptAttachmentRepository.deleteReceipt(existing?.localReceiptPath)
         }
     }

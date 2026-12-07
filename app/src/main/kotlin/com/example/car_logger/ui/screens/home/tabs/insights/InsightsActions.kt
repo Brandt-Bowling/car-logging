@@ -103,5 +103,6 @@ data class InsightsActions(
     val onUseSavedBillRate: () -> Unit = {},
     val onSyncWallConnectors: () -> Unit = {},
     val onSyncWorkCharging: () -> Unit = {},
-    val onSyncPublicCharging: () -> Unit = {}
+    val onSyncPublicCharging: () -> Unit = {},
+    val onOpenLogFuel: () -> Unit = {}
 )

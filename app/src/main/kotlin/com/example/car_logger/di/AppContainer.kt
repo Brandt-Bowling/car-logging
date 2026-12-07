@@ -12,12 +12,14 @@ import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.UriContentReader
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.ChargingSessionDao
+import com.example.car_logger.data.local.dao.FuelFillUpDao
 import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.dao.GloveboxDao
 import com.example.car_logger.data.local.dao.MaintenanceRecordDao
 import com.example.car_logger.data.local.dao.OdometerLogDao
 import com.example.car_logger.data.local.dao.TireDao
 import com.example.car_logger.data.local.dao.UtilityBillDao
+import com.example.car_logger.data.local.entity.FuelFillUpEntity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.vehicle.ComparisonVehicleCatalog
 import com.example.car_logger.data.vehicle.VehicleImageRepository
@@ -50,6 +52,7 @@ class AppContainer private constructor(
     utilityBillDaoOverride: UtilityBillDao? = null,
     chargingSessionDaoOverride: ChargingSessionDao? = null,
     gasPriceSnapshotDaoOverride: GasPriceSnapshotDao? = null,
+    fuelFillUpDaoOverride: FuelFillUpDao? = null,
     vehicleImageRepositoryOverride: VehicleImageRepository? = null,
     localReceiptAttachmentRepositoryOverride: LocalReceiptAttachmentRepository? = null,
     driveReceiptSyncUseCaseOverride: DriveReceiptSyncUseCase? = null,
@@ -92,6 +95,10 @@ class AppContainer private constructor(
 
     val gasPriceSnapshotDao: GasPriceSnapshotDao by lazy {
         gasPriceSnapshotDaoOverride ?: database.gasPriceSnapshotDao()
+    }
+
+    val fuelFillUpDao: FuelFillUpDao by lazy {
+        fuelFillUpDaoOverride ?: database.fuelFillUpDao()
     }
 
     val preferencesManager: PreferencesManager by lazy {
@@ -262,6 +269,7 @@ class AppContainer private constructor(
             garageBackupController: GarageBackupController? = null,
             comparisonVehicleCatalog: ComparisonVehicleCatalog? = null,
             gasPriceSnapshotDao: GasPriceSnapshotDao? = null,
+            fuelFillUpDao: FuelFillUpDao? = null,
             gasPriceSyncService: GasPriceSyncService? = null
         ): AppContainer = AppContainer(
             context = null,
@@ -277,6 +285,7 @@ class AppContainer private constructor(
             utilityBillDaoOverride = utilityBillDao,
             chargingSessionDaoOverride = chargingSessionDao,
             gasPriceSnapshotDaoOverride = gasPriceSnapshotDao ?: NoOpGasPriceSnapshotDao,
+            fuelFillUpDaoOverride = fuelFillUpDao ?: NoOpFuelFillUpDao,
             vehicleImageRepositoryOverride = vehicleImageRepository,
             localReceiptAttachmentRepositoryOverride = localReceiptAttachmentRepository
                 ?: LocalReceiptAttachmentRepository(
@@ -307,6 +316,17 @@ class AppContainer private constructor(
             override suspend fun upsertSnapshot(snapshot: GasPriceSnapshotEntity) = Unit
             override suspend fun upsertSnapshots(snapshots: List<GasPriceSnapshotEntity>) = Unit
             override suspend fun deleteAllSnapshots() = Unit
+        }
+
+        private object NoOpFuelFillUpDao : FuelFillUpDao {
+            override fun getAllFillUps(): Flow<List<FuelFillUpEntity>> = flowOf(emptyList())
+            override suspend fun getAllFillUpsList(): List<FuelFillUpEntity> = emptyList()
+            override fun getFillUpsForCar(carId: String): Flow<List<FuelFillUpEntity>> = flowOf(emptyList())
+            override suspend fun getFillUpById(id: String): FuelFillUpEntity? = null
+            override suspend fun insertFillUp(fillUp: FuelFillUpEntity) = Unit
+            override suspend fun insertFillUps(fillUps: List<FuelFillUpEntity>) = Unit
+            override suspend fun deleteFillUpById(id: String) = Unit
+            override suspend fun deleteAllFillUps() = Unit
         }
     }
 }

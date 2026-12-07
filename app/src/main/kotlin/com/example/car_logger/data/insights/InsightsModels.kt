@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
+import com.example.car_logger.data.model.FuelFillUp
 import java.util.Locale
 
 enum class InsightsTimeGranularity(val label: String) {
@@ -180,7 +181,9 @@ data class InsightsUiState(
     val lastGasPriceSyncTimeMs: Long? = null,
     val lastGasPriceSyncStatus: String? = null,
     val isSyncingGasPrice: Boolean = false,
-    val oilPriceApiKeyConfigured: Boolean = false
+    val oilPriceApiKeyConfigured: Boolean = false,
+    val fuelInsights: FuelInsightsData = FuelInsightsData(),
+    val fuelFillUps: List<FuelFillUp> = emptyList()
 )
 
 @Immutable

@@ -22,12 +22,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.data.model.MaintenanceRecord
 import com.example.car_logger.di.AppViewModelFactories
 import com.example.car_logger.ui.components.DriveAttachmentViewerSheet
 import com.example.car_logger.ui.components.VehicleContainerTransformHost
 import com.example.car_logger.ui.screens.addcar.AddCarModalSheet
 import com.example.car_logger.ui.screens.addcar.AddCarViewModel
+import com.example.car_logger.ui.screens.dialogs.FuelFillUpSheet
 import com.example.car_logger.ui.screens.dialogs.MaintenanceRecordDialog
 import com.example.car_logger.ui.screens.home.HomeScreen
 import com.example.car_logger.ui.screens.home.HomeViewModel
@@ -94,6 +96,7 @@ class MainActivity : ComponentActivity() {
                     var showRecordDialog by remember { mutableStateOf(false) }
                     var targetCarIdForRecord by remember { mutableStateOf<String?>(null) }
                     val pendingScannedServiceDraft by homeViewModel.pendingScannedServiceDraft.collectAsStateWithLifecycle()
+                    val fuelFillUpSheetState by homeViewModel.fuelFillUpSheetState.collectAsStateWithLifecycle()
 
                     var activeAttachment by remember { mutableStateOf<AttachmentPreviewTarget?>(null) }
                     val attachmentSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -102,6 +105,7 @@ class MainActivity : ComponentActivity() {
                         cars = cars,
                         isPredictiveBackEnabled = !showRecordDialog &&
                             pendingScannedServiceDraft == null &&
+                            fuelFillUpSheetState == null &&
                             activeAttachment == null &&
                             !showAddCarSheet,
                         modifier = Modifier.fillMaxSize(),
@@ -126,7 +130,10 @@ class MainActivity : ComponentActivity() {
                                 settingsContent = {
                                     SettingsTab(viewModel = settingsViewModel)
                                 },
-                                cardBoundsRegistry = boundsRegistry
+                                cardBoundsRegistry = boundsRegistry,
+                                onOpenFuelAttachmentViewer = { fillUp ->
+                                    activeAttachment = AttachmentPreviewTarget.fromFuelFillUp(fillUp)
+                                }
                             )
                         },
                         cardPreviewContent = { previewCar ->
@@ -158,6 +165,13 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onOpenAttachmentViewer = { record ->
                                     activeAttachment = AttachmentPreviewTarget.fromRecord(record)
+                                },
+                                onOpenLogFuelDialog = { targetId ->
+                                    homeViewModel.openManualFuelFillUpSheet(targetId)
+                                },
+                                onOpenFuelFillUpSheet = homeViewModel::openEditFuelFillUpSheet,
+                                onOpenFuelAttachmentViewer = { fillUp ->
+                                    activeAttachment = AttachmentPreviewTarget.fromFuelFillUp(fillUp)
                                 }
                             )
                         }
@@ -225,6 +239,25 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    // Add / Edit Fuel Fill-Up Sheet (manual or Smart Document Scan draft)
+                    fuelFillUpSheetState?.let { sheet ->
+                        FuelFillUpSheet(
+                            cars = cars,
+                            onDismiss = homeViewModel::dismissFuelFillUpSheet,
+                            onSave = homeViewModel::saveFuelFillUp,
+                            editingFillUp = sheet.editingFillUp,
+                            initialDraft = sheet.draft,
+                            initialCarId = sheet.initialCarId,
+                            onDelete = if (sheet.editingFillUp != null) homeViewModel::deleteFuelFillUp else null,
+                            onPreviewAttachment = { path ->
+                                activeAttachment = AttachmentPreviewTarget(
+                                    title = "Fuel receipt",
+                                    localReceiptPath = path
+                                )
+                            }
+                        )
+                    }
+
                     // Attachment Viewer Sheet (local receipts, Drive files, and URLs)
                     if (activeAttachment != null) {
                         val target = activeAttachment!!
@@ -262,6 +295,11 @@ private data class AttachmentPreviewTarget(
             localReceiptPath = record.localReceiptPath,
             driveFileId = record.driveFileId,
             receiptUrl = record.receiptUrl
+        )
+
+        fun fromFuelFillUp(fillUp: FuelFillUp): AttachmentPreviewTarget = AttachmentPreviewTarget(
+            title = fillUp.stationName?.takeIf { it.isNotBlank() }?.let { "$it receipt" } ?: "Fuel receipt",
+            localReceiptPath = fillUp.localReceiptPath
         )
     }
 }

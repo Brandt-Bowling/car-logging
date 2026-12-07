@@ -1,6 +1,7 @@
 package com.example.car_logger.ui.screens.home
 
 import android.net.Uri
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.car_logger.data.gas.UsStateCatalog
@@ -15,6 +16,7 @@ import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.UriContentReader
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.ChargingSessionDao
+import com.example.car_logger.data.local.dao.FuelFillUpDao
 import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.dao.MaintenanceRecordDao
 import com.example.car_logger.data.local.dao.OdometerLogDao
@@ -22,10 +24,12 @@ import com.example.car_logger.data.local.dao.TireDao
 import com.example.car_logger.data.local.dao.UtilityBillDao
 import com.example.car_logger.data.local.entity.CarEntity
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
+import com.example.car_logger.data.local.entity.FuelFillUpEntity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.MaintenanceRecordEntity
 import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.data.model.MaintenanceRecord
 import com.example.car_logger.data.vehicle.ComparisonVehicleCatalog
 import com.example.car_logger.data.vehicle.ComparisonVehicleSelection
@@ -35,6 +39,7 @@ import com.example.car_logger.services.GasPriceSyncService
 import com.example.car_logger.services.GeminiAiService
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.ParsedChargerImportResult
+import com.example.car_logger.services.ParsedFuelReceiptDraft
 import com.example.car_logger.services.ParsedUtilityBillDraft
 import com.example.car_logger.services.SyncSchedulerController
 import com.example.car_logger.ui.components.GarageNavigationTab
@@ -55,6 +60,14 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
 
+@Immutable
+data class FuelFillUpSheetState(
+    val editingFillUp: FuelFillUp? = null,
+    val draft: FuelFillUp? = null,
+    val initialCarId: String? = null,
+    val stagedLocalReceiptPath: String? = null
+)
+
 class HomeViewModel(
     private val carDao: CarDao,
     private val recordDao: MaintenanceRecordDao,
@@ -63,6 +76,7 @@ class HomeViewModel(
     internal val utilityBillDao: UtilityBillDao,
     internal val chargingSessionDao: ChargingSessionDao,
     internal val gasPriceSnapshotDao: GasPriceSnapshotDao,
+    internal val fuelFillUpDao: FuelFillUpDao,
     internal val preferencesManager: PreferencesManager,
     internal val odometerSyncService: OdometerSyncService,
     internal val vehicleImageRepository: VehicleImageRepository,
@@ -103,11 +117,11 @@ class HomeViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val homeFabState: StateFlow<HomeFabState> = combine(cars, currentTab) { carList, tab ->
-        HomeFabResolver.resolve(carList, tab, includeFuelAction = false)
+        HomeFabResolver.resolve(carList, tab, includeFuelAction = true)
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
-        HomeFabResolver.resolve(emptyList(), GarageNavigationTab.GARAGE, includeFuelAction = false)
+        HomeFabResolver.resolve(emptyList(), GarageNavigationTab.GARAGE, includeFuelAction = true)
     )
 
     val isSpeedDialOpen: StateFlow<Boolean> = combine(_isSpeedDialOpen, homeFabState) { open, fab ->
@@ -117,6 +131,13 @@ class HomeViewModel(
     val allRecords: StateFlow<List<MaintenanceRecord>> = recordDao.getAllRecords().map { entities ->
         entities.map { it.toModel() }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allFuelFillUps: StateFlow<List<FuelFillUp>> = fuelFillUpDao.getAllFillUps().map { entities ->
+        entities.map { it.toModel() }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _fuelFillUpSheetState = MutableStateFlow<FuelFillUpSheetState?>(null)
+    val fuelFillUpSheetState: StateFlow<FuelFillUpSheetState?> = _fuelFillUpSheetState.asStateFlow()
 
     val scheduledServices: StateFlow<List<ScheduledServiceItem>> = combine(
         cars,
@@ -177,7 +198,10 @@ class HomeViewModel(
         uriContentReader = uriContentReader,
         geminiAiService = geminiAiService,
         localReceiptAttachmentRepository = localReceiptAttachmentRepository,
-        electricityImportController = electricityImportController
+        electricityImportController = electricityImportController,
+        onOpenFuelDraft = { parsedFuel, matchedCarId, stagedPath ->
+            openScannedFuelDraft(parsedFuel, matchedCarId, stagedPath)
+        }
     )
 
     val insightsChargingVenue: StateFlow<ChargingVenue> = electricityImportController.insightsChargingVenue
@@ -253,8 +277,13 @@ class HomeViewModel(
             gasPricePreferencesFlow,
             ::Pair
         ),
-        combine(utilityBillDao.getAllBills(), chargingSessionDao.getAllSessions(), ::Pair)
-    ) { carList, logs, (gran, selectedCar, offset), (pricing, gasState), (bills, sessions) ->
+        combine(
+            utilityBillDao.getAllBills(),
+            chargingSessionDao.getAllSessions(),
+            fuelFillUpDao.getAllFillUps(),
+            ::Triple
+        )
+    ) { carList, logs, (gran, selectedCar, offset), (pricing, gasState), (bills, sessions, fillUps) ->
         InsightsCalculationEngine.computeUiState(
             cars = carList,
             allLogs = logs,
@@ -269,7 +298,8 @@ class HomeViewModel(
             useCustomElectricityRate = pricing.useCustomElectricityRate,
             gasPriceSnapshots = gasState.snapshots,
             useCustomGasPrice = gasState.useCustomGasPrice,
-            gasPriceStateCode = gasState.stateCode
+            gasPriceStateCode = gasState.stateCode,
+            fuelFillUps = fillUps
         ).copy(
             lastGasPriceSyncTimeMs = gasState.lastSyncTimeMs.takeIf { it > 0L },
             lastGasPriceSyncStatus = gasState.lastSyncStatus,
@@ -315,10 +345,13 @@ class HomeViewModel(
         electricityImportController.updateChargingSessionDirectCost(sessionId, newCost)
 
     fun scanDocumentUri(uri: Uri) =
-        smartDocumentScanController.scanDocumentUri(uri, cars.value, includeFuelSupport = false)
+        smartDocumentScanController.scanDocumentUri(uri, cars.value, includeFuelSupport = true)
 
     fun selectFallbackServiceRecord() =
         smartDocumentScanController.selectFallbackServiceRecord(cars.value)
+
+    fun selectFallbackFuelFillUp() =
+        smartDocumentScanController.selectFallbackFuelFillUp(cars.value)
 
     fun selectFallbackUtilityBill() = smartDocumentScanController.selectFallbackUtilityBill()
 
@@ -336,6 +369,138 @@ class HomeViewModel(
     fun saveScannedServiceRecord(record: MaintenanceRecord) {
         smartDocumentScanController.consumePendingServiceDraftOnSave()
         addMaintenanceRecord(record)
+    }
+
+    fun openManualFuelFillUpSheet(initialCarId: String? = null) {
+        val activeGasCars = cars.value.filter { !it.isArchived && !it.isEv }
+        val resolvedCarId = initialCarId?.takeIf { id -> activeGasCars.any { it.id == id } }
+            ?: activeGasCars.firstOrNull()?.id
+        _fuelFillUpSheetState.value = FuelFillUpSheetState(
+            editingFillUp = null,
+            draft = null,
+            initialCarId = resolvedCarId,
+            stagedLocalReceiptPath = null
+        )
+    }
+
+    fun openEditFuelFillUpSheet(fillUp: FuelFillUp) {
+        _fuelFillUpSheetState.value = FuelFillUpSheetState(
+            editingFillUp = fillUp,
+            draft = null,
+            initialCarId = fillUp.carId,
+            stagedLocalReceiptPath = null
+        )
+    }
+
+    fun dismissFuelFillUpSheet() {
+        val current = _fuelFillUpSheetState.value ?: return
+        _fuelFillUpSheetState.value = null
+        val stagedPath = current.stagedLocalReceiptPath
+        if (!stagedPath.isNullOrBlank()) {
+            viewModelScope.launch {
+                localReceiptAttachmentRepository.deleteReceipt(stagedPath)
+            }
+        }
+    }
+
+    private fun openScannedFuelDraft(
+        parsed: ParsedFuelReceiptDraft,
+        matchedGasCarId: String?,
+        stagedPath: String?
+    ) {
+        val activeGasCars = cars.value.filter { !it.isArchived && !it.isEv }
+        val resolvedCarId = matchedGasCarId?.takeIf { id -> activeGasCars.any { it.id == id } }
+            ?: activeGasCars.firstOrNull()?.id
+            ?: ""
+        val matchedCar = activeGasCars.firstOrNull { it.id == resolvedCarId }
+        val gallons = parsed.gallons ?: if (
+            parsed.totalCost != null && parsed.pricePerGallon != null && parsed.pricePerGallon > 0.0
+        ) {
+            parsed.totalCost / parsed.pricePerGallon
+        } else {
+            0.0
+        }
+        val pricePerGallon = parsed.pricePerGallon ?: if (parsed.totalCost != null && gallons > 0.0) {
+            parsed.totalCost / gallons
+        } else {
+            0.0
+        }
+        val totalCost = parsed.totalCost ?: if (gallons > 0.0 && pricePerGallon > 0.0) {
+            gallons * pricePerGallon
+        } else {
+            0.0
+        }
+        val timestampMs = parseIsoDateToEpochMs(parsed.date)
+        val draft = FuelFillUp(
+            id = UUID.randomUUID().toString(),
+            carId = resolvedCarId,
+            date = parsed.date,
+            timestampMs = timestampMs,
+            gallons = gallons,
+            totalCost = totalCost,
+            pricePerGallon = pricePerGallon,
+            odometer = parsed.odometer ?: matchedCar?.odometer,
+            isFullTank = parsed.isFullTank,
+            stationName = parsed.stationName,
+            notes = parsed.notes,
+            localReceiptPath = stagedPath
+        )
+        _fuelFillUpSheetState.value = FuelFillUpSheetState(
+            editingFillUp = null,
+            draft = draft,
+            initialCarId = resolvedCarId.ifBlank { null },
+            stagedLocalReceiptPath = stagedPath
+        )
+    }
+
+    fun saveFuelFillUp(fillUp: FuelFillUp) {
+        _fuelFillUpSheetState.value = null
+        viewModelScope.launch {
+            val previous = fuelFillUpDao.getFillUpById(fillUp.id)
+            if (previous != null &&
+                !previous.localReceiptPath.isNullOrBlank() &&
+                previous.localReceiptPath != fillUp.localReceiptPath
+            ) {
+                localReceiptAttachmentRepository.deleteReceipt(previous.localReceiptPath)
+            }
+            fuelFillUpDao.insertFillUp(FuelFillUpEntity.fromModel(fillUp))
+            val odo = fillUp.odometer
+            if (odo != null && odo > 0) {
+                val car = carDao.getCarById(fillUp.carId)
+                if (car != null && (car.odometer == null || odo > car.odometer)) {
+                    carDao.updateOdometer(fillUp.carId, odo)
+                }
+                odometerLogDao.insertLog(
+                    OdometerLogEntity(
+                        id = "fuel_${fillUp.id}",
+                        carId = fillUp.carId,
+                        odometer = odo,
+                        timestamp = fillUp.timestampMs,
+                        source = "FUEL"
+                    )
+                )
+            }
+            _toastMessage.emit("Saved fuel fill-up")
+        }
+    }
+
+    fun deleteFuelFillUp(fillUpId: String) {
+        _fuelFillUpSheetState.value = null
+        viewModelScope.launch {
+            val existing = fuelFillUpDao.getFillUpById(fillUpId)
+            fuelFillUpDao.deleteFillUpById(fillUpId)
+            localReceiptAttachmentRepository.deleteReceipt(existing?.localReceiptPath)
+            _toastMessage.emit("Deleted fuel fill-up")
+        }
+    }
+
+    private fun parseIsoDateToEpochMs(dateStr: String): Long = try {
+        LocalDate.parse(dateStr.take(10))
+            .atStartOfDay(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
+    } catch (_: Exception) {
+        System.currentTimeMillis()
     }
 
     fun setInsightsVehicleFilter(carId: String?) {
@@ -458,7 +623,7 @@ class HomeViewModel(
     }
 
     fun toggleSpeedDial() {
-        val fabState = HomeFabResolver.resolve(cars.value, _currentTab.value, includeFuelAction = false)
+        val fabState = HomeFabResolver.resolve(cars.value, _currentTab.value, includeFuelAction = true)
         if (!fabState.isVisible || fabState.directAddVehicleOnTap) {
             _isSpeedDialOpen.value = false
             return

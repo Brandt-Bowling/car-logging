@@ -59,6 +59,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.car_logger.data.insights.InsightsUiState
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.data.model.MaintenanceRecord
 import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.ui.components.EnvelopedBodyCanvas
@@ -100,7 +101,8 @@ fun HomeScreen(
     onOpenAttachmentViewer: (MaintenanceRecord) -> Unit,
     settingsContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    cardBoundsRegistry: VehicleCardBoundsRegistry? = null
+    cardBoundsRegistry: VehicleCardBoundsRegistry? = null,
+    onOpenFuelAttachmentViewer: (FuelFillUp) -> Unit = {}
 ) {
     val context = LocalContext.current
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
@@ -109,6 +111,7 @@ fun HomeScreen(
     val garageName by viewModel.garageName.collectAsStateWithLifecycle()
     val cars by viewModel.cars.collectAsStateWithLifecycle()
     val allRecords by viewModel.allRecords.collectAsStateWithLifecycle()
+    val allFuelFillUps by viewModel.allFuelFillUps.collectAsStateWithLifecycle()
     val hasUrgentService by viewModel.hasUrgentService.collectAsStateWithLifecycle()
     val insightsUiState by viewModel.insightsUiState.collectAsStateWithLifecycle()
     val comparisonPickerState by viewModel.comparisonPickerState.collectAsStateWithLifecycle()
@@ -241,9 +244,7 @@ fun HomeScreen(
                             HomeFabAction.SCAN_DOCUMENT -> {
                                 showScanSourceChooser = true
                             }
-                            HomeFabAction.LOG_FUEL -> {
-                                // Wired in Phase 2
-                            }
+                            HomeFabAction.LOG_FUEL -> viewModel.openManualFuelFillUpSheet()
                         }
                     },
                     predictiveBackProgress = predictiveBackProgress
@@ -256,6 +257,7 @@ fun HomeScreen(
                 currentTab = currentTab,
                 cars = cars,
                 allRecords = allRecords,
+                allFuelFillUps = allFuelFillUps,
                 showArchivedOnly = showArchivedOnly,
                 insightsUiState = insightsUiState,
                 insightsImportState = insightsImportState,
@@ -267,6 +269,8 @@ fun HomeScreen(
                 onOpenAddCarSheet = onOpenAddCarSheet,
                 onOpenRecordDialog = onOpenRecordDialog,
                 onOpenAttachmentViewer = onOpenAttachmentViewer,
+                onOpenFuelFillUpSheet = viewModel::openEditFuelFillUpSheet,
+                onOpenFuelAttachmentViewer = onOpenFuelAttachmentViewer,
                 settingsContent = settingsContent
             )
         }
@@ -294,7 +298,7 @@ fun HomeScreen(
         SmartScanFallbackDialog(
             state = fallback,
             onSelectServiceRecord = viewModel::selectFallbackServiceRecord,
-            onSelectFuelFillUp = {},
+            onSelectFuelFillUp = viewModel::selectFallbackFuelFillUp,
             onSelectUtilityBill = viewModel::selectFallbackUtilityBill,
             onSelectChargingSession = viewModel::selectFallbackChargingSession,
             onOpenSettings = viewModel::openSettingsFromSmartScanFallback,
@@ -478,6 +482,7 @@ private fun HomeTabContent(
     currentTab: GarageNavigationTab,
     cars: List<Car>,
     allRecords: List<MaintenanceRecord>,
+    allFuelFillUps: List<FuelFillUp>,
     showArchivedOnly: Boolean,
     insightsUiState: InsightsUiState,
     insightsImportState: InsightsElectricityImportState,
@@ -489,6 +494,8 @@ private fun HomeTabContent(
     onOpenAddCarSheet: () -> Unit,
     onOpenRecordDialog: (MaintenanceRecord) -> Unit,
     onOpenAttachmentViewer: (MaintenanceRecord) -> Unit,
+    onOpenFuelFillUpSheet: (FuelFillUp) -> Unit,
+    onOpenFuelAttachmentViewer: (FuelFillUp) -> Unit,
     settingsContent: @Composable () -> Unit
 ) {
     AnimatedContent(
@@ -526,7 +533,10 @@ private fun HomeTabContent(
                 records = allRecords,
                 cars = cars,
                 onRecordClick = onOpenRecordDialog,
-                onAttachmentClick = onOpenAttachmentViewer
+                onAttachmentClick = onOpenAttachmentViewer,
+                fuelFillUps = allFuelFillUps,
+                onFuelFillUpClick = onOpenFuelFillUpSheet,
+                onFuelAttachmentClick = onOpenFuelAttachmentViewer
             )
             GarageNavigationTab.INSIGHTS -> InsightsTab(
                 state = insightsUiState,
@@ -641,5 +651,6 @@ private fun buildInsightsActions(
     onUseSavedBillRate = viewModel::useSavedBillRate,
     onSyncWallConnectors = viewModel::syncWallConnectorCharging,
     onSyncWorkCharging = viewModel::syncWorkCharging,
-    onSyncPublicCharging = viewModel::syncPublicCharging
+    onSyncPublicCharging = viewModel::syncPublicCharging,
+    onOpenLogFuel = { viewModel.openManualFuelFillUpSheet(viewModel.insightsVehicleFilter.value) }
 )

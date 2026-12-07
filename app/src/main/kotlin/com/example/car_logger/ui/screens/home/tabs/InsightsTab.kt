@@ -27,6 +27,7 @@ import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePic
 import com.example.car_logger.ui.screens.home.tabs.insights.DrivingActivityCard
 import com.example.car_logger.ui.screens.home.tabs.insights.EvElectricityCostCard
 import com.example.car_logger.ui.screens.home.tabs.insights.FleetShareCard
+import com.example.car_logger.ui.screens.home.tabs.insights.FuelEconomyInsightsCard
 import com.example.car_logger.ui.screens.home.tabs.insights.GasComparisonCard
 import com.example.car_logger.ui.screens.home.tabs.insights.GasComparisonDisplayFormatter
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsActions
@@ -157,8 +158,16 @@ private fun InsightsTabLazyContent(
                     onOpenComparisonVehiclePicker = onOpenComparisonVehiclePicker
                 )
             }
+            if (state.fuelInsights.hasGasVehicles || state.fuelInsights.hasAnyData) {
+                item {
+                    FuelEconomyInsightsCard(
+                        data = state.fuelInsights,
+                        onOpenLogFuel = actions.onOpenLogFuel
+                    )
+                }
+            }
         } else {
-            if (state.electricityCost.hasAnyData) {
+            if (state.electricityCost.hasAnyData || state.fuelInsights.hasAnyData) {
                 item {
                     CompactElectricityPeriodBar(
                         granularity = state.granularity,
@@ -168,6 +177,14 @@ private fun InsightsTabLazyContent(
                         onSelectGranularity = actions.onSelectGranularity,
                         onPreviousPeriod = actions.onPreviousPeriod,
                         onNextPeriod = actions.onNextPeriod
+                    )
+                }
+            }
+            if (state.fuelInsights.hasGasVehicles || state.fuelInsights.hasAnyData) {
+                item {
+                    FuelEconomyInsightsCard(
+                        data = state.fuelInsights,
+                        onOpenLogFuel = actions.onOpenLogFuel
                     )
                 }
             }

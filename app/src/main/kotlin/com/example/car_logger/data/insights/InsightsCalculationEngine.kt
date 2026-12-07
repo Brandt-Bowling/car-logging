@@ -1,6 +1,7 @@
 package com.example.car_logger.data.insights
 
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
+import com.example.car_logger.data.local.entity.FuelFillUpEntity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
@@ -32,9 +33,11 @@ object InsightsCalculationEngine {
         useCustomElectricityRate: Boolean = false,
         gasPriceSnapshots: List<GasPriceSnapshotEntity> = emptyList(),
         useCustomGasPrice: Boolean = false,
-        gasPriceStateCode: String? = null
+        gasPriceStateCode: String? = null,
+        fuelFillUps: List<FuelFillUpEntity> = emptyList()
     ): InsightsUiState {
         val activeCars = cars.filter { !it.isArchived }.ifEmpty { cars }
+        val fuelFillUpModels = fuelFillUps.map { it.toModel() }.sortedByDescending { it.timestampMs }
         val input = InsightsCalculationInput(
             activeCars = activeCars,
             granularity = granularity,
@@ -55,7 +58,8 @@ object InsightsCalculationEngine {
             ),
             gasPriceSnapshots = gasPriceSnapshots,
             useCustomGasPrice = useCustomGasPrice,
-            gasPriceStateCode = gasPriceStateCode
+            gasPriceStateCode = gasPriceStateCode,
+            fuelFillUps = fuelFillUpModels
         )
 
         if (activeCars.isEmpty() || allLogs.isEmpty()) {
@@ -105,8 +109,10 @@ object InsightsCalculationEngine {
         val now = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate()
         val earliestShownStartMs = input.intervals.first().startMs
         val earliestSessionMs = chargingSessions.minOfOrNull { it.startDateMs }
+        val earliestFillUpMs = fuelFillUpModels.minOfOrNull { it.timestampMs }
         val canGoPrevious = minTimestamp < earliestShownStartMs ||
-            (earliestSessionMs != null && earliestSessionMs < earliestShownStartMs)
+            (earliestSessionMs != null && earliestSessionMs < earliestShownStartMs) ||
+            (earliestFillUpMs != null && earliestFillUpMs < earliestShownStartMs)
 
         val activityBars = computeActivityBars(car1, car2, car1Logs, car2Logs, input.intervals)
         val totalC1Miles = activityBars.sumOf { it.car1Miles }
@@ -167,6 +173,14 @@ object InsightsCalculationEngine {
             today = now,
             electricityCost = electricityCost
         )
+        val fuelInsights = FuelMetricsCalculator.computeFuelInsights(
+            cars = activeCars,
+            selectedCarId = selectedCarId,
+            fillUps = fuelFillUpModels,
+            windowStartMs = input.intervals.first().startMs,
+            windowEndMs = input.intervals.last().endMs,
+            milesByCarId = milesByCarId
+        )
 
         return InsightsUiState(
             selectedCarId = selectedCarId,
@@ -204,7 +218,9 @@ object InsightsCalculationEngine {
             gasPriceIsStale = gasMetadata.isStale,
             gasPriceAsOfDateIso = gasMetadata.asOfDateIso,
             recentGasPriceSnapshots = gasMetadata.recentSnapshots,
-            gasPricePeriodHistory = gasMetadata.periodHistory
+            gasPricePeriodHistory = gasMetadata.periodHistory,
+            fuelInsights = fuelInsights,
+            fuelFillUps = fuelFillUpModels
         )
     }
 
@@ -275,7 +291,15 @@ object InsightsCalculationEngine {
             gasPriceIsStale = gasMeta.isStale,
             gasPriceAsOfDateIso = gasMeta.asOfDateIso,
             recentGasPriceSnapshots = gasMeta.recentSnapshots,
-            gasPricePeriodHistory = gasMeta.periodHistory
+            gasPricePeriodHistory = gasMeta.periodHistory,
+            fuelInsights = FuelMetricsCalculator.computeFuelInsights(
+                cars = input.activeCars,
+                selectedCarId = input.selectedCarId,
+                fillUps = input.fuelFillUps,
+                windowStartMs = null,
+                windowEndMs = null
+            ),
+            fuelFillUps = input.fuelFillUps
         )
     }
 
