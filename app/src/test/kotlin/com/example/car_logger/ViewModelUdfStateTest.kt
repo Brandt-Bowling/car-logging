@@ -884,7 +884,7 @@ class ViewModelUdfStateTest {
             assertTrue(prevWeek.canGoNext)
             val prevWeekLabel = InsightsCalculationEngine.formatObservationWindowText(InsightsTimeGranularity.WEEKLY, -1, today)
             assertEquals(prevWeekLabel, prevWeek.observationWindowText)
-            assertEquals(prevWeekLabel, InsightsScopeHeaderResolver.resolveObservationWindowLabel(prevWeek))
+            assertEquals(prevWeekLabel, InsightsCalculationEngine.resolveObservationWindowLabel(prevWeek))
             val prevHeader = InsightsScopeHeaderResolver.resolve(
                 currentTab = vm1.currentTab.value,
                 cars = vm1.cars.value,
@@ -1055,7 +1055,7 @@ class ViewModelUdfStateTest {
             assertTrue(initial.canGoPrevious)
             assertFalse(initial.canGoNext)
             val currWeekLabel = InsightsCalculationEngine.formatObservationWindowText(InsightsTimeGranularity.WEEKLY, 0, today)
-            assertEquals(currWeekLabel, InsightsScopeHeaderResolver.resolveObservationWindowLabel(initial))
+            assertEquals(currWeekLabel, InsightsCalculationEngine.resolveObservationWindowLabel(initial))
 
             // Navigate to previous week in charging-only mode
             vm.navigateInsightsPreviousPeriod()
@@ -1064,7 +1064,7 @@ class ViewModelUdfStateTest {
             }
             assertTrue(prevWeek.canGoNext)
             val prevWeekLabel = InsightsCalculationEngine.formatObservationWindowText(InsightsTimeGranularity.WEEKLY, -1, today)
-            assertEquals(prevWeekLabel, InsightsScopeHeaderResolver.resolveObservationWindowLabel(prevWeek))
+            assertEquals(prevWeekLabel, InsightsCalculationEngine.resolveObservationWindowLabel(prevWeek))
             val prevHeader = InsightsScopeHeaderResolver.resolve(
                 currentTab = vm.currentTab.value,
                 cars = vm.cars.value,
@@ -1099,7 +1099,7 @@ class ViewModelUdfStateTest {
             assertFalse(monthlyCurr.canGoNext)
             assertEquals(
                 InsightsCalculationEngine.formatObservationWindowText(InsightsTimeGranularity.MONTHLY, 0, today),
-                InsightsScopeHeaderResolver.resolveObservationWindowLabel(monthlyCurr)
+                InsightsCalculationEngine.resolveObservationWindowLabel(monthlyCurr)
             )
 
             vm.setInsightsGranularity(InsightsTimeGranularity.YTD)
@@ -1115,13 +1115,13 @@ class ViewModelUdfStateTest {
                 }
             }
             assertTrue(prevYear.canGoNext)
-            assertEquals((today.year - 1).toString(), InsightsScopeHeaderResolver.resolveObservationWindowLabel(prevYear))
+            assertEquals((today.year - 1).toString(), InsightsCalculationEngine.resolveObservationWindowLabel(prevYear))
 
             vm.resetInsightsPeriod()
             val resetYtd = withTimeout(5_000) {
                 vm.insightsUiState.first { it.granularity == InsightsTimeGranularity.YTD && it.periodOffset == 0 && !it.canGoNext }
             }
-            assertEquals(today.year.toString(), InsightsScopeHeaderResolver.resolveObservationWindowLabel(resetYtd))
+            assertEquals(today.year.toString(), InsightsCalculationEngine.resolveObservationWindowLabel(resetYtd))
         } finally {
             collector.cancel()
         }

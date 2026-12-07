@@ -41,7 +41,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.car_logger.data.insights.DrivingActivityBar
-import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
 import java.text.NumberFormat
 import java.util.Locale
@@ -49,7 +48,6 @@ import java.util.Locale
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DrivingActivityCard(
-    granularity: InsightsTimeGranularity,
     activityBars: List<DrivingActivityBar>,
     observationWindowText: String,
     totalMiles: Int,
@@ -61,7 +59,7 @@ fun DrivingActivityCard(
     car2Id: String?,
     modifier: Modifier = Modifier
 ) {
-    var inspectedBarIndex by remember(granularity, observationWindowText, selectedCarId) {
+    var inspectedBarIndex by remember(observationWindowText, activityBars.size, selectedCarId) {
         mutableStateOf<Int?>(null)
     }
     val numberFormat = NumberFormat.getNumberInstance(Locale.US)

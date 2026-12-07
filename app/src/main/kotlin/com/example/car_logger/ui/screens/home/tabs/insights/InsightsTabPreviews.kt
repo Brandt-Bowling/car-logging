@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import com.example.car_logger.data.insights.DrivingActivityBar
 import com.example.car_logger.data.insights.ElectricityCostData
 import com.example.car_logger.data.insights.GasComparisonData
+import com.example.car_logger.data.insights.InsightsCalculationEngine
 import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.insights.InsightsUiState
 import com.example.car_logger.data.insights.VehicleGasComparisonItem
@@ -238,7 +239,6 @@ private fun DrivingActivityCardGoogleHealthPreview() {
             color = MaterialTheme.colorScheme.surface
         ) {
             DrivingActivityCard(
-                granularity = InsightsTimeGranularity.WEEKLY,
                 activityBars = sampleUiState.activityBars,
                 observationWindowText = "Oct 21 – Oct 27",
                 totalMiles = sampleUiState.totalMiles,
@@ -584,31 +584,41 @@ private val multiSampleCars = sampleCars + listOf(
     )
 )
 
-@Preview(name = "Scope Strip - 2 Vehicles Light", showBackground = true)
 @Composable
-private fun InsightsOuterShellScopeStripTwoVehiclesLightPreview() {
+private fun ScopeStripPreviewSurface(
+    cars: List<Car>,
+    selectedCarId: String?,
+    granularity: InsightsTimeGranularity,
+    observationWindowLabel: String,
+    modifier: Modifier = Modifier,
+    darkTheme: Boolean = false,
+    hasOdometerData: Boolean = true,
+    hasChargingData: Boolean = true,
+    canGoPrevious: Boolean = true,
+    canGoNext: Boolean = false
+) {
     val headerState = InsightsScopeHeaderResolver.resolve(
         currentTab = GarageNavigationTab.INSIGHTS,
-        cars = sampleCars,
-        hasOdometerData = true,
-        hasChargingData = true,
-        selectedCarId = null,
-        canGoNext = false
+        cars = cars,
+        hasOdometerData = hasOdometerData,
+        hasChargingData = hasChargingData,
+        selectedCarId = selectedCarId,
+        canGoNext = canGoNext
     )
-    CarLoggerTheme {
+    CarLoggerTheme(darkTheme = darkTheme) {
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = modifier.fillMaxWidth(),
             color = ExpressiveThemeTokens.shellColor
         ) {
             InsightsOuterShellScopeStrip(
                 headerState = headerState,
-                activeCars = sampleCars,
-                selectedCarId = null,
+                activeCars = InsightsCalculationEngine.resolveActiveCars(cars),
+                selectedCarId = selectedCarId,
                 observationWindowState = InsightsObservationWindowStripState(
-                    granularity = InsightsTimeGranularity.WEEKLY,
-                    observationWindowLabel = "Oct 21 – Oct 27",
-                    canGoPrevious = true,
-                    canGoNext = false,
+                    granularity = granularity,
+                    observationWindowLabel = observationWindowLabel,
+                    canGoPrevious = canGoPrevious,
+                    canGoNext = canGoNext,
                     showResetAffordance = headerState.showResetAffordance
                 ),
                 callbacks = InsightsScopeStripCallbacks(),
@@ -618,38 +628,26 @@ private fun InsightsOuterShellScopeStripTwoVehiclesLightPreview() {
     }
 }
 
+@Preview(name = "Scope Strip - 2 Vehicles Light", showBackground = true)
+@Composable
+private fun InsightsOuterShellScopeStripTwoVehiclesLightPreview() {
+    ScopeStripPreviewSurface(
+        cars = sampleCars,
+        selectedCarId = null,
+        granularity = InsightsTimeGranularity.WEEKLY,
+        observationWindowLabel = "Oct 21 – Oct 27"
+    )
+}
+
 @Preview(name = "Scope Strip - 3+ Vehicles Chips Light", showBackground = true)
 @Composable
 private fun InsightsOuterShellScopeStripMultiVehicleChipsLightPreview() {
-    val headerState = InsightsScopeHeaderResolver.resolve(
-        currentTab = GarageNavigationTab.INSIGHTS,
+    ScopeStripPreviewSurface(
         cars = multiSampleCars,
-        hasOdometerData = true,
-        hasChargingData = true,
         selectedCarId = "car_3",
-        canGoNext = false
+        granularity = InsightsTimeGranularity.MONTHLY,
+        observationWindowLabel = "October"
     )
-    CarLoggerTheme {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = ExpressiveThemeTokens.shellColor
-        ) {
-            InsightsOuterShellScopeStrip(
-                headerState = headerState,
-                activeCars = multiSampleCars,
-                selectedCarId = "car_3",
-                observationWindowState = InsightsObservationWindowStripState(
-                    granularity = InsightsTimeGranularity.MONTHLY,
-                    observationWindowLabel = "October",
-                    canGoPrevious = true,
-                    canGoNext = false,
-                    showResetAffordance = headerState.showResetAffordance
-                ),
-                callbacks = InsightsScopeStripCallbacks(),
-                modifier = Modifier.padding(top = 8.dp)
-            )
-        }
-    }
 }
 
 @Preview(
@@ -659,35 +657,13 @@ private fun InsightsOuterShellScopeStripMultiVehicleChipsLightPreview() {
 )
 @Composable
 private fun InsightsOuterShellScopeStripTwoVehiclesDarkPreview() {
-    val headerState = InsightsScopeHeaderResolver.resolve(
-        currentTab = GarageNavigationTab.INSIGHTS,
+    ScopeStripPreviewSurface(
         cars = sampleCars,
-        hasOdometerData = true,
-        hasChargingData = true,
         selectedCarId = "car_1",
-        canGoNext = false
+        granularity = InsightsTimeGranularity.WEEKLY,
+        observationWindowLabel = "Oct 21 – Oct 27",
+        darkTheme = true
     )
-    CarLoggerTheme(darkTheme = true) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = ExpressiveThemeTokens.shellColor
-        ) {
-            InsightsOuterShellScopeStrip(
-                headerState = headerState,
-                activeCars = sampleCars,
-                selectedCarId = "car_1",
-                observationWindowState = InsightsObservationWindowStripState(
-                    granularity = InsightsTimeGranularity.WEEKLY,
-                    observationWindowLabel = "Oct 21 – Oct 27",
-                    canGoPrevious = true,
-                    canGoNext = false,
-                    showResetAffordance = headerState.showResetAffordance
-                ),
-                callbacks = InsightsScopeStripCallbacks(),
-                modifier = Modifier.padding(top = 8.dp)
-            )
-        }
-    }
 }
 
 @Preview(
@@ -697,69 +673,25 @@ private fun InsightsOuterShellScopeStripTwoVehiclesDarkPreview() {
 )
 @Composable
 private fun InsightsOuterShellScopeStripMultiVehicleChipsDarkPreview() {
-    val headerState = InsightsScopeHeaderResolver.resolve(
-        currentTab = GarageNavigationTab.INSIGHTS,
+    ScopeStripPreviewSurface(
         cars = multiSampleCars,
-        hasOdometerData = true,
-        hasChargingData = true,
         selectedCarId = null,
-        canGoNext = false
+        granularity = InsightsTimeGranularity.YTD,
+        observationWindowLabel = "2026",
+        darkTheme = true
     )
-    CarLoggerTheme(darkTheme = true) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = ExpressiveThemeTokens.shellColor
-        ) {
-            InsightsOuterShellScopeStrip(
-                headerState = headerState,
-                activeCars = multiSampleCars,
-                selectedCarId = null,
-                observationWindowState = InsightsObservationWindowStripState(
-                    granularity = InsightsTimeGranularity.YTD,
-                    observationWindowLabel = "2026",
-                    canGoPrevious = true,
-                    canGoNext = false,
-                    showResetAffordance = headerState.showResetAffordance
-                ),
-                callbacks = InsightsScopeStripCallbacks(),
-                modifier = Modifier.padding(top = 8.dp)
-            )
-        }
-    }
 }
 
 @Preview(name = "Scope Strip - Past Window Reset Pill", showBackground = true)
 @Composable
 private fun InsightsOuterShellScopeStripPastWindowPreview() {
-    val headerState = InsightsScopeHeaderResolver.resolve(
-        currentTab = GarageNavigationTab.INSIGHTS,
+    ScopeStripPreviewSurface(
         cars = sampleCars,
-        hasOdometerData = true,
-        hasChargingData = true,
         selectedCarId = null,
+        granularity = InsightsTimeGranularity.WEEKLY,
+        observationWindowLabel = "Oct 14 – Oct 20",
         canGoNext = true
     )
-    CarLoggerTheme {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = ExpressiveThemeTokens.shellColor
-        ) {
-            InsightsOuterShellScopeStrip(
-                headerState = headerState,
-                activeCars = sampleCars,
-                selectedCarId = null,
-                observationWindowState = InsightsObservationWindowStripState(
-                    granularity = InsightsTimeGranularity.WEEKLY,
-                    observationWindowLabel = "Oct 14 – Oct 20",
-                    canGoPrevious = true,
-                    canGoNext = true,
-                    showResetAffordance = headerState.showResetAffordance
-                ),
-                callbacks = InsightsScopeStripCallbacks(),
-                modifier = Modifier.padding(top = 8.dp)
-            )
-        }
-    }
 }
 
 @Preview(
@@ -769,70 +701,26 @@ private fun InsightsOuterShellScopeStripPastWindowPreview() {
 )
 @Composable
 private fun InsightsOuterShellScopeStripNarrowCrossYearPreview() {
-    val headerState = InsightsScopeHeaderResolver.resolve(
-        currentTab = GarageNavigationTab.INSIGHTS,
+    ScopeStripPreviewSurface(
         cars = sampleCars,
-        hasOdometerData = true,
-        hasChargingData = false,
         selectedCarId = null,
+        granularity = InsightsTimeGranularity.WEEKLY,
+        observationWindowLabel = "Dec 29, 2025 – Jan 4, 2026",
+        hasChargingData = false,
         canGoNext = true
     )
-    CarLoggerTheme {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = ExpressiveThemeTokens.shellColor
-        ) {
-            InsightsOuterShellScopeStrip(
-                headerState = headerState,
-                activeCars = sampleCars,
-                selectedCarId = null,
-                observationWindowState = InsightsObservationWindowStripState(
-                    granularity = InsightsTimeGranularity.WEEKLY,
-                    observationWindowLabel = "Dec 29, 2025 – Jan 4, 2026",
-                    canGoPrevious = true,
-                    canGoNext = true,
-                    showResetAffordance = headerState.showResetAffordance
-                ),
-                callbacks = InsightsScopeStripCallbacks(),
-                modifier = Modifier.padding(top = 8.dp)
-            )
-        }
-    }
 }
 
 @Preview(name = "Scope Strip - Single Vehicle Observation Window Only", showBackground = true)
 @Composable
 private fun InsightsOuterShellScopeStripSingleVehicleOnlyPreview() {
-    val singleCar = listOf(sampleCars.first())
-    val headerState = InsightsScopeHeaderResolver.resolve(
-        currentTab = GarageNavigationTab.INSIGHTS,
-        cars = singleCar,
-        hasOdometerData = false,
-        hasChargingData = true,
+    ScopeStripPreviewSurface(
+        cars = listOf(sampleCars.first()),
         selectedCarId = null,
-        canGoNext = false
+        granularity = InsightsTimeGranularity.WEEKLY,
+        observationWindowLabel = "Oct 21 – Oct 27",
+        hasOdometerData = false
     )
-    CarLoggerTheme {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = ExpressiveThemeTokens.shellColor
-        ) {
-            InsightsOuterShellScopeStrip(
-                headerState = headerState,
-                activeCars = singleCar,
-                selectedCarId = null,
-                observationWindowState = InsightsObservationWindowStripState(
-                    granularity = InsightsTimeGranularity.WEEKLY,
-                    observationWindowLabel = "Oct 21 – Oct 27",
-                    canGoPrevious = true,
-                    canGoNext = false,
-                    showResetAffordance = headerState.showResetAffordance
-                ),
-                callbacks = InsightsScopeStripCallbacks(),
-                modifier = Modifier.padding(top = 8.dp)
-            )
-        }
-    }
 }
 
 @Preview(
@@ -842,35 +730,13 @@ private fun InsightsOuterShellScopeStripSingleVehicleOnlyPreview() {
 )
 @Composable
 private fun InsightsOuterShellScopeStripPastWindowDarkPreview() {
-    val singleCar = listOf(sampleCars.first())
-    val headerState = InsightsScopeHeaderResolver.resolve(
-        currentTab = GarageNavigationTab.INSIGHTS,
-        cars = singleCar,
-        hasOdometerData = true,
-        hasChargingData = true,
+    ScopeStripPreviewSurface(
+        cars = listOf(sampleCars.first()),
         selectedCarId = null,
+        granularity = InsightsTimeGranularity.WEEKLY,
+        observationWindowLabel = "Dec 29, 2025 – Jan 4, 2026",
+        darkTheme = true,
         canGoNext = true
     )
-    CarLoggerTheme(darkTheme = true) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = ExpressiveThemeTokens.shellColor
-        ) {
-            InsightsOuterShellScopeStrip(
-                headerState = headerState,
-                activeCars = singleCar,
-                selectedCarId = null,
-                observationWindowState = InsightsObservationWindowStripState(
-                    granularity = InsightsTimeGranularity.WEEKLY,
-                    observationWindowLabel = "Dec 29, 2025 – Jan 4, 2026",
-                    canGoPrevious = true,
-                    canGoNext = true,
-                    showResetAffordance = headerState.showResetAffordance
-                ),
-                callbacks = InsightsScopeStripCallbacks(),
-                modifier = Modifier.padding(top = 8.dp)
-            )
-        }
-    }
 }
 

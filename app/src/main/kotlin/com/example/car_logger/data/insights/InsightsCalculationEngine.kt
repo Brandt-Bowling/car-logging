@@ -17,6 +17,9 @@ object InsightsCalculationEngine {
 
     private val zoneId = ZoneId.systemDefault()
 
+    fun resolveActiveCars(cars: List<Car>): List<Car> =
+        cars.filter { !it.isArchived }.ifEmpty { cars }
+
     fun computeUiState(
         cars: List<Car>,
         allLogs: List<OdometerLogEntity>,
@@ -34,7 +37,7 @@ object InsightsCalculationEngine {
         useCustomGasPrice: Boolean = false,
         gasPriceStateCode: String? = null
     ): InsightsUiState {
-        val activeCars = cars.filter { !it.isArchived }.ifEmpty { cars }
+        val activeCars = resolveActiveCars(cars)
         val input = InsightsCalculationInput(
             activeCars = activeCars,
             granularity = granularity,
@@ -475,6 +478,15 @@ object InsightsCalculationEngine {
         periodOffset: Int,
         now: LocalDate = LocalDate.now(zoneId)
     ): String = InsightsDateIntervals.formatObservationWindowText(granularity, periodOffset, now)
+
+    fun resolveObservationWindowLabel(
+        state: InsightsUiState,
+        now: LocalDate = LocalDate.now(zoneId)
+    ): String = when {
+        state.hasOdometerData && state.observationWindowText.isNotBlank() -> state.observationWindowText
+        state.gasPricePeriodHistory.windowLabel.isNotBlank() -> state.gasPricePeriodHistory.windowLabel
+        else -> formatObservationWindowText(state.granularity, state.periodOffset, now)
+    }
 
     fun resolvePeriodBounds(
         granularity: InsightsTimeGranularity,

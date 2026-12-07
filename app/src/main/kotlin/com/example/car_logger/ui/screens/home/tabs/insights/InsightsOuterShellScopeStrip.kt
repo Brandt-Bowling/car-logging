@@ -6,6 +6,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -31,12 +32,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.model.Car
@@ -140,66 +143,25 @@ private fun ObservationWindowCompactRow(
         ) {
             InsightsTimeGranularity.entries.forEachIndexed { index, gran ->
                 val isSelected = gran == state.granularity
-                val startTarget = if (index == 0 || isSelected) 20.dp else 6.dp
-                val endTarget = if (index == InsightsTimeGranularity.entries.lastIndex || isSelected) 20.dp else 6.dp
-
-                val startRadius by animateDpAsState(
-                    targetValue = startTarget,
-                    animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
-                    label = "obs_gran_start_$index"
-                )
-                val endRadius by animateDpAsState(
-                    targetValue = endTarget,
-                    animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
-                    label = "obs_gran_end_$index"
-                )
-                val bg by animateColorAsState(
-                    targetValue = if (isSelected) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerLowest
-                    },
-                    animationSpec = ExpressiveMotionTokens.ColorSpring,
-                    label = "obs_gran_bg_$index"
-                )
-                val fg by animateColorAsState(
-                    targetValue = if (isSelected) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    animationSpec = ExpressiveMotionTokens.ColorSpring,
-                    label = "obs_gran_fg_$index"
-                )
-
-                Surface(
+                ExpressiveConnectedSegmentPill(
+                    text = gran.compactLabel,
+                    selected = isSelected,
+                    isFirst = index == 0,
+                    isLast = index == InsightsTimeGranularity.entries.lastIndex,
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    animationKey = "obs_gran_$index",
+                    onClick = { callbacks.onSelectGranularity(gran) },
                     modifier = Modifier
                         .widthIn(min = 32.dp)
                         .semantics(mergeDescendants = true) {
                             contentDescription = gran.label
                             selected = isSelected
-                        }
-                        .expressiveBounceClick { callbacks.onSelectGranularity(gran) },
-                    shape = RoundedCornerShape(
-                        topStart = startRadius,
-                        bottomStart = startRadius,
-                        topEnd = endRadius,
-                        bottomEnd = endRadius
-                    ),
-                    color = bg,
-                    contentColor = fg
-                ) {
-                    Text(
-                        text = gran.compactLabel,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                    )
-                }
+                        },
+                    outerCornerRadius = 20.dp,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+                    softWrap = false
+                )
             }
         }
 
@@ -335,64 +297,93 @@ private fun VehicleScopeConnectedButtonGroup(
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         options.forEachIndexed { index, option ->
-            val selected = selectedCarId == option.carId
-            val startTarget = if (index == 0 || selected) 24.dp else 6.dp
-            val endTarget = if (index == options.lastIndex || selected) 24.dp else 6.dp
-
-            val startRadius by animateDpAsState(
-                targetValue = startTarget,
-                animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
-                label = "scope_veh_start_$index"
+            val isSelected = selectedCarId == option.carId
+            ExpressiveConnectedSegmentPill(
+                text = option.label,
+                selected = isSelected,
+                isFirst = index == 0,
+                isLast = index == options.lastIndex,
+                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                animationKey = "scope_veh_$index",
+                onClick = { onSelectVehicle(option.carId) },
+                modifier = Modifier.weight(1f),
+                outerCornerRadius = 24.dp,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
             )
-            val endRadius by animateDpAsState(
-                targetValue = endTarget,
-                animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
-                label = "scope_veh_end_$index"
-            )
-            val bg by animateColorAsState(
-                targetValue = if (selected) {
-                    MaterialTheme.colorScheme.secondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerLowest
-                },
-                animationSpec = ExpressiveMotionTokens.ColorSpring,
-                label = "scope_veh_bg_$index"
-            )
-            val fg by animateColorAsState(
-                targetValue = if (selected) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                animationSpec = ExpressiveMotionTokens.ColorSpring,
-                label = "scope_veh_fg_$index"
-            )
-
-            Surface(
-                modifier = Modifier
-                    .weight(1f)
-                    .expressiveBounceClick { onSelectVehicle(option.carId) },
-                shape = RoundedCornerShape(
-                    topStart = startRadius,
-                    bottomStart = startRadius,
-                    topEnd = endRadius,
-                    bottomEnd = endRadius
-                ),
-                color = bg,
-                contentColor = fg
-            ) {
-                Text(
-                    text = option.label,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)
-                )
-            }
         }
+    }
+}
+
+@Composable
+private fun ExpressiveConnectedSegmentPill(
+    text: String,
+    selected: Boolean,
+    isFirst: Boolean,
+    isLast: Boolean,
+    selectedContainerColor: Color,
+    selectedContentColor: Color,
+    animationKey: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    outerCornerRadius: Dp = 20.dp,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+    softWrap: Boolean = true
+) {
+    val startTarget = if (isFirst || selected) outerCornerRadius else 6.dp
+    val endTarget = if (isLast || selected) outerCornerRadius else 6.dp
+
+    val startRadius by animateDpAsState(
+        targetValue = startTarget,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+        label = "${animationKey}_start"
+    )
+    val endRadius by animateDpAsState(
+        targetValue = endTarget,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+        label = "${animationKey}_end"
+    )
+    val bg by animateColorAsState(
+        targetValue = if (selected) {
+            selectedContainerColor
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLowest
+        },
+        animationSpec = ExpressiveMotionTokens.ColorSpring,
+        label = "${animationKey}_bg"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) {
+            selectedContentColor
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = ExpressiveMotionTokens.ColorSpring,
+        label = "${animationKey}_fg"
+    )
+
+    Surface(
+        modifier = modifier.expressiveBounceClick(onClick = onClick),
+        shape = RoundedCornerShape(
+            topStart = startRadius,
+            bottomStart = startRadius,
+            topEnd = endRadius,
+            bottomEnd = endRadius
+        ),
+        color = bg,
+        contentColor = fg
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            ),
+            maxLines = 1,
+            softWrap = softWrap,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(contentPadding)
+        )
     }
 }
 
