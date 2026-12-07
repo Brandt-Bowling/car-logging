@@ -1,8 +1,6 @@
 package com.example.car_logger.insights
 
-import com.example.car_logger.data.insights.GasPricePeriodHistory
 import com.example.car_logger.data.insights.InsightsTimeGranularity
-import com.example.car_logger.data.insights.InsightsUiState
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.ui.components.GarageNavigationTab
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScopeHeaderResolver
@@ -11,7 +9,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
 
 class InsightsScopeHeaderResolverTest {
 
@@ -66,7 +63,6 @@ class InsightsScopeHeaderResolverTest {
             canGoNext = true
         )
 
-        assertEquals(emptyList<Car>(), InsightsScopeHeaderResolver.resolveActiveCars(emptyList()))
         assertFalse(state.showOuterStrip)
         assertEquals(InsightsVehicleFilterMode.HIDDEN, state.vehicleFilterMode)
         assertFalse(state.showVehicleFilterRow)
@@ -81,7 +77,6 @@ class InsightsScopeHeaderResolverTest {
             car("active-1", "Model 3", isArchived = false),
             car("archived-1", "Civic", isArchived = true)
         )
-        assertEquals(listOf("active-1"), InsightsScopeHeaderResolver.resolveActiveCars(singleActiveWithArchived).map { it.id })
 
         val noData = InsightsScopeHeaderResolver.resolve(
             currentTab = GarageNavigationTab.INSIGHTS,
@@ -194,9 +189,6 @@ class InsightsScopeHeaderResolverTest {
         val oneArchived = listOf(car("a1", "Civic", isArchived = true))
         val twoArchived = listOf(car("a1", "Civic", isArchived = true), car("a2", "Accord", isArchived = true))
         val threeArchived = twoArchived + car("a3", "CR-V", isArchived = true)
-
-        assertEquals(listOf("a1"), InsightsScopeHeaderResolver.resolveActiveCars(oneArchived).map { it.id })
-        assertEquals(listOf("a1", "a2"), InsightsScopeHeaderResolver.resolveActiveCars(twoArchived).map { it.id })
 
         val oneState = InsightsScopeHeaderResolver.resolve(
             currentTab = GarageNavigationTab.INSIGHTS,
@@ -353,54 +345,5 @@ class InsightsScopeHeaderResolverTest {
         )
         assertTrue(shownRowPastWindow.showObservationWindowRow)
         assertTrue(shownRowPastWindow.showResetAffordance)
-    }
-
-    @Test
-    fun `resolveObservationWindowLabel prefers odometer window text, falls back to gas history windowLabel for charging-only, and formats blank states`() {
-        val odometerPresent = InsightsUiState(
-            hasOdometerData = true,
-            granularity = InsightsTimeGranularity.WEEKLY,
-            observationWindowText = "Dec 29, 2025 – Jan 4, 2026",
-            gasPricePeriodHistory = GasPricePeriodHistory(windowLabel = "Ignored label")
-        )
-        assertEquals(
-            "Dec 29, 2025 – Jan 4, 2026",
-            InsightsScopeHeaderResolver.resolveObservationWindowLabel(odometerPresent)
-        )
-
-        val chargingOnlyWithStatusCopy = InsightsUiState(
-            hasOdometerData = false,
-            granularity = InsightsTimeGranularity.WEEKLY,
-            periodOffset = -1,
-            observationWindowText = "No odometer readings logged yet",
-            gasPricePeriodHistory = GasPricePeriodHistory(windowLabel = "Oct 14 – Oct 20")
-        )
-        assertEquals(
-            "Oct 14 – Oct 20",
-            InsightsScopeHeaderResolver.resolveObservationWindowLabel(chargingOnlyWithStatusCopy)
-        )
-
-        val singleOdometerSyncWithCharging = InsightsUiState(
-            hasOdometerData = false,
-            granularity = InsightsTimeGranularity.MONTHLY,
-            observationWindowText = "Initial sync logged on Oct 29 (more readings needed to compute driving activity)",
-            gasPricePeriodHistory = GasPricePeriodHistory(windowLabel = "October")
-        )
-        assertEquals(
-            "October",
-            InsightsScopeHeaderResolver.resolveObservationWindowLabel(singleOdometerSyncWithCharging)
-        )
-
-        val blankFallback = InsightsUiState(
-            hasOdometerData = false,
-            granularity = InsightsTimeGranularity.YTD,
-            periodOffset = -1,
-            observationWindowText = "No odometer readings logged yet",
-            gasPricePeriodHistory = GasPricePeriodHistory(windowLabel = "")
-        )
-        assertEquals(
-            (LocalDate.now().year - 1).toString(),
-            InsightsScopeHeaderResolver.resolveObservationWindowLabel(blankFallback)
-        )
     }
 }

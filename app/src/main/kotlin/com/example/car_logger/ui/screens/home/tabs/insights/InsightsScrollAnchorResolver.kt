@@ -9,6 +9,12 @@ object InsightsListKeys {
     const val BOTTOM_SPACER = "bottom_spacer"
 }
 
+data class InsightsVisibleAnchorSnapshot(
+    val index: Int = 0,
+    val key: String? = null,
+    val scrollOffset: Int = 0
+)
+
 data class InsightsScrollAnchorTarget(
     val index: Int,
     val scrollOffset: Int
@@ -34,19 +40,22 @@ object InsightsScrollAnchorResolver {
         add(InsightsListKeys.BOTTOM_SPACER)
     }
 
+    fun resolveVisibleAnchorKey(
+        visibleItems: List<Pair<Int, String?>>,
+        firstVisibleIndex: Int
+    ): String? = visibleItems.firstOrNull { it.first == firstVisibleIndex }?.second
+
     fun resolveTarget(
         previousKeys: List<String>,
         nextKeys: List<String>,
-        firstVisibleIndex: Int,
-        firstVisibleKey: String?,
-        firstVisibleScrollOffset: Int
+        anchor: InsightsVisibleAnchorSnapshot
     ): InsightsScrollAnchorTarget? {
         if (nextKeys.isEmpty() || previousKeys == nextKeys) return null
-        val sanitizedOffset = firstVisibleScrollOffset.coerceAtLeast(0)
-        if (firstVisibleIndex <= 0 && sanitizedOffset == 0) {
+        val sanitizedOffset = anchor.scrollOffset.coerceAtLeast(0)
+        if (anchor.index <= 0 && sanitizedOffset == 0) {
             return InsightsScrollAnchorTarget(index = 0, scrollOffset = 0)
         }
-        val anchorKey = firstVisibleKey ?: previousKeys.getOrNull(firstVisibleIndex)
+        val anchorKey = anchor.key ?: previousKeys.getOrNull(anchor.index)
         val targetIndex = anchorKey?.let { nextKeys.indexOf(it) } ?: -1
         if (targetIndex >= 0) {
             return InsightsScrollAnchorTarget(index = targetIndex, scrollOffset = sanitizedOffset)

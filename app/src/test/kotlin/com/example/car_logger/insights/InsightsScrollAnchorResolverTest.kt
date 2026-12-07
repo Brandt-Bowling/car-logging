@@ -3,6 +3,7 @@ package com.example.car_logger.insights
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsListKeys
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScrollAnchorResolver
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScrollAnchorTarget
+import com.example.car_logger.ui.screens.home.tabs.insights.InsightsVisibleAnchorSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -64,6 +65,66 @@ class InsightsScrollAnchorResolverTest {
     }
 
     @Test
+    fun `resolveVisibleAnchorKey selects firstVisibleIndex item when beforeContentPadding includes previous item`() {
+        val visibleWithFleetInTopPadding = listOf(
+            0 to InsightsListKeys.FLEET,
+            1 to InsightsListKeys.ACTIVITY,
+            2 to InsightsListKeys.ELECTRICITY
+        )
+        assertEquals(
+            InsightsListKeys.ACTIVITY,
+            InsightsScrollAnchorResolver.resolveVisibleAnchorKey(
+                visibleItems = visibleWithFleetInTopPadding,
+                firstVisibleIndex = 1
+            )
+        )
+
+        val visibleWithActivityInTopPadding = listOf(
+            1 to InsightsListKeys.ACTIVITY,
+            2 to InsightsListKeys.ELECTRICITY,
+            3 to InsightsListKeys.GAS
+        )
+        val resolvedElectricityKey = InsightsScrollAnchorResolver.resolveVisibleAnchorKey(
+            visibleItems = visibleWithActivityInTopPadding,
+            firstVisibleIndex = 2
+        )
+        assertEquals(InsightsListKeys.ELECTRICITY, resolvedElectricityKey)
+
+        // End-to-end check: toggling Mileage Split off preserves Electricity without jumping up 1 card
+        val allVehiclesKeys = InsightsScrollAnchorResolver.buildItemKeys(
+            hasOdometerData = true,
+            showMileageSplitCard = true
+        )
+        val singleVehicleKeys = InsightsScrollAnchorResolver.buildItemKeys(
+            hasOdometerData = true,
+            showMileageSplitCard = false
+        )
+        val target = InsightsScrollAnchorResolver.resolveTarget(
+            previousKeys = allVehiclesKeys,
+            nextKeys = singleVehicleKeys,
+            anchor = InsightsVisibleAnchorSnapshot(
+                index = 2,
+                key = resolvedElectricityKey,
+                scrollOffset = 48
+            )
+        )
+        assertEquals(InsightsScrollAnchorTarget(index = 1, scrollOffset = 48), target)
+
+        assertNull(
+            InsightsScrollAnchorResolver.resolveVisibleAnchorKey(
+                visibleItems = emptyList(),
+                firstVisibleIndex = 1
+            )
+        )
+        assertNull(
+            InsightsScrollAnchorResolver.resolveVisibleAnchorKey(
+                visibleItems = listOf(0 to InsightsListKeys.FLEET),
+                firstVisibleIndex = 1
+            )
+        )
+    }
+
+    @Test
     fun `resolveTarget returns null when item keys are unchanged`() {
         val allVehiclesKeys = InsightsScrollAnchorResolver.buildItemKeys(
             hasOdometerData = true,
@@ -73,9 +134,11 @@ class InsightsScrollAnchorResolverTest {
         val target = InsightsScrollAnchorResolver.resolveTarget(
             previousKeys = allVehiclesKeys,
             nextKeys = allVehiclesKeys,
-            firstVisibleIndex = 2,
-            firstVisibleKey = InsightsListKeys.ELECTRICITY,
-            firstVisibleScrollOffset = 140
+            anchor = InsightsVisibleAnchorSnapshot(
+                index = 2,
+                key = InsightsListKeys.ELECTRICITY,
+                scrollOffset = 140
+            )
         )
 
         assertNull(target)
@@ -95,18 +158,22 @@ class InsightsScrollAnchorResolverTest {
         val addedTarget = InsightsScrollAnchorResolver.resolveTarget(
             previousKeys = singleVehicleKeys,
             nextKeys = allVehiclesKeys,
-            firstVisibleIndex = 0,
-            firstVisibleKey = InsightsListKeys.ACTIVITY,
-            firstVisibleScrollOffset = 0
+            anchor = InsightsVisibleAnchorSnapshot(
+                index = 0,
+                key = InsightsListKeys.ACTIVITY,
+                scrollOffset = 0
+            )
         )
         assertEquals(InsightsScrollAnchorTarget(index = 0, scrollOffset = 0), addedTarget)
 
         val removedTarget = InsightsScrollAnchorResolver.resolveTarget(
             previousKeys = allVehiclesKeys,
             nextKeys = singleVehicleKeys,
-            firstVisibleIndex = 0,
-            firstVisibleKey = InsightsListKeys.FLEET,
-            firstVisibleScrollOffset = 0
+            anchor = InsightsVisibleAnchorSnapshot(
+                index = 0,
+                key = InsightsListKeys.FLEET,
+                scrollOffset = 0
+            )
         )
         assertEquals(InsightsScrollAnchorTarget(index = 0, scrollOffset = 0), removedTarget)
     }
@@ -125,9 +192,11 @@ class InsightsScrollAnchorResolverTest {
         val target = InsightsScrollAnchorResolver.resolveTarget(
             previousKeys = allVehiclesKeys,
             nextKeys = singleVehicleKeys,
-            firstVisibleIndex = 0,
-            firstVisibleKey = InsightsListKeys.FLEET,
-            firstVisibleScrollOffset = 120
+            anchor = InsightsVisibleAnchorSnapshot(
+                index = 0,
+                key = InsightsListKeys.FLEET,
+                scrollOffset = 120
+            )
         )
 
         assertEquals(InsightsScrollAnchorTarget(index = 0, scrollOffset = 0), target)
@@ -147,9 +216,11 @@ class InsightsScrollAnchorResolverTest {
         val target = InsightsScrollAnchorResolver.resolveTarget(
             previousKeys = singleVehicleKeys,
             nextKeys = allVehiclesKeys,
-            firstVisibleIndex = 0,
-            firstVisibleKey = InsightsListKeys.ACTIVITY,
-            firstVisibleScrollOffset = 120
+            anchor = InsightsVisibleAnchorSnapshot(
+                index = 0,
+                key = InsightsListKeys.ACTIVITY,
+                scrollOffset = 120
+            )
         )
 
         assertEquals(InsightsScrollAnchorTarget(index = 1, scrollOffset = 120), target)
@@ -169,27 +240,33 @@ class InsightsScrollAnchorResolverTest {
         val activityTarget = InsightsScrollAnchorResolver.resolveTarget(
             previousKeys = allVehiclesKeys,
             nextKeys = singleVehicleKeys,
-            firstVisibleIndex = 1,
-            firstVisibleKey = InsightsListKeys.ACTIVITY,
-            firstVisibleScrollOffset = 95
+            anchor = InsightsVisibleAnchorSnapshot(
+                index = 1,
+                key = InsightsListKeys.ACTIVITY,
+                scrollOffset = 95
+            )
         )
         assertEquals(InsightsScrollAnchorTarget(index = 0, scrollOffset = 95), activityTarget)
 
         val electricityTarget = InsightsScrollAnchorResolver.resolveTarget(
             previousKeys = allVehiclesKeys,
             nextKeys = singleVehicleKeys,
-            firstVisibleIndex = 2,
-            firstVisibleKey = InsightsListKeys.ELECTRICITY,
-            firstVisibleScrollOffset = 240
+            anchor = InsightsVisibleAnchorSnapshot(
+                index = 2,
+                key = InsightsListKeys.ELECTRICITY,
+                scrollOffset = 240
+            )
         )
         assertEquals(InsightsScrollAnchorTarget(index = 1, scrollOffset = 240), electricityTarget)
 
         val gasTarget = InsightsScrollAnchorResolver.resolveTarget(
             previousKeys = allVehiclesKeys,
             nextKeys = singleVehicleKeys,
-            firstVisibleIndex = 3,
-            firstVisibleKey = InsightsListKeys.GAS,
-            firstVisibleScrollOffset = 64
+            anchor = InsightsVisibleAnchorSnapshot(
+                index = 3,
+                key = InsightsListKeys.GAS,
+                scrollOffset = 64
+            )
         )
         assertEquals(InsightsScrollAnchorTarget(index = 2, scrollOffset = 64), gasTarget)
     }
@@ -208,27 +285,33 @@ class InsightsScrollAnchorResolverTest {
         val activityTarget = InsightsScrollAnchorResolver.resolveTarget(
             previousKeys = singleVehicleKeys,
             nextKeys = allVehiclesKeys,
-            firstVisibleIndex = 0,
-            firstVisibleKey = InsightsListKeys.ACTIVITY,
-            firstVisibleScrollOffset = 95
+            anchor = InsightsVisibleAnchorSnapshot(
+                index = 0,
+                key = InsightsListKeys.ACTIVITY,
+                scrollOffset = 95
+            )
         )
         assertEquals(InsightsScrollAnchorTarget(index = 1, scrollOffset = 95), activityTarget)
 
         val electricityTarget = InsightsScrollAnchorResolver.resolveTarget(
             previousKeys = singleVehicleKeys,
             nextKeys = allVehiclesKeys,
-            firstVisibleIndex = 1,
-            firstVisibleKey = InsightsListKeys.ELECTRICITY,
-            firstVisibleScrollOffset = 240
+            anchor = InsightsVisibleAnchorSnapshot(
+                index = 1,
+                key = InsightsListKeys.ELECTRICITY,
+                scrollOffset = 240
+            )
         )
         assertEquals(InsightsScrollAnchorTarget(index = 2, scrollOffset = 240), electricityTarget)
 
         val gasTarget = InsightsScrollAnchorResolver.resolveTarget(
             previousKeys = singleVehicleKeys,
             nextKeys = allVehiclesKeys,
-            firstVisibleIndex = 2,
-            firstVisibleKey = InsightsListKeys.GAS,
-            firstVisibleScrollOffset = 64
+            anchor = InsightsVisibleAnchorSnapshot(
+                index = 2,
+                key = InsightsListKeys.GAS,
+                scrollOffset = 64
+            )
         )
         assertEquals(InsightsScrollAnchorTarget(index = 3, scrollOffset = 64), gasTarget)
     }
@@ -247,27 +330,33 @@ class InsightsScrollAnchorResolverTest {
         val removedTarget = InsightsScrollAnchorResolver.resolveTarget(
             previousKeys = allVehiclesKeys,
             nextKeys = singleVehicleKeys,
-            firstVisibleIndex = 2,
-            firstVisibleKey = null,
-            firstVisibleScrollOffset = 150
+            anchor = InsightsVisibleAnchorSnapshot(
+                index = 2,
+                key = null,
+                scrollOffset = 150
+            )
         )
         assertEquals(InsightsScrollAnchorTarget(index = 1, scrollOffset = 150), removedTarget)
 
         val addedTarget = InsightsScrollAnchorResolver.resolveTarget(
             previousKeys = singleVehicleKeys,
             nextKeys = allVehiclesKeys,
-            firstVisibleIndex = 1,
-            firstVisibleKey = null,
-            firstVisibleScrollOffset = 80
+            anchor = InsightsVisibleAnchorSnapshot(
+                index = 1,
+                key = null,
+                scrollOffset = 80
+            )
         )
         assertEquals(InsightsScrollAnchorTarget(index = 2, scrollOffset = 80), addedTarget)
 
         val outOfBoundsTarget = InsightsScrollAnchorResolver.resolveTarget(
             previousKeys = allVehiclesKeys,
             nextKeys = singleVehicleKeys,
-            firstVisibleIndex = 99,
-            firstVisibleKey = null,
-            firstVisibleScrollOffset = 150
+            anchor = InsightsVisibleAnchorSnapshot(
+                index = 99,
+                key = null,
+                scrollOffset = 150
+            )
         )
         assertEquals(InsightsScrollAnchorTarget(index = 0, scrollOffset = 0), outOfBoundsTarget)
     }

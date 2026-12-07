@@ -1,7 +1,9 @@
 package com.example.car_logger
 
+import com.example.car_logger.data.insights.GasPricePeriodHistory
 import com.example.car_logger.data.insights.InsightsCalculationEngine
 import com.example.car_logger.data.insights.InsightsTimeGranularity
+import com.example.car_logger.data.insights.InsightsUiState
 import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.model.Car
 import org.junit.Assert.assertEquals
@@ -593,5 +595,77 @@ class InsightsCalculationEngineTest {
 
         assertEquals("Tuesday already had its 11 PM snapshot, so 0 miles on Tuesday", 0, state.activityBars[1].car1Miles)
         assertEquals("Wednesday gets all 18 miles driven after Tuesday 11 PM", 18, state.activityBars[2].car1Miles)
+    }
+
+    @Test
+    fun resolveActiveCars_filtersArchivedAndFallsBackWhenAllArchived() {
+        assertEquals(emptyList<Car>(), InsightsCalculationEngine.resolveActiveCars(emptyList()))
+
+        val archivedCar = car2.copy(id = "arch_1", isArchived = true)
+        assertEquals(
+            listOf("car_1"),
+            InsightsCalculationEngine.resolveActiveCars(listOf(car1, archivedCar)).map { it.id }
+        )
+
+        val allArchived = listOf(
+            car1.copy(id = "arch_1", isArchived = true),
+            car2.copy(id = "arch_2", isArchived = true)
+        )
+        assertEquals(
+            listOf("arch_1", "arch_2"),
+            InsightsCalculationEngine.resolveActiveCars(allArchived).map { it.id }
+        )
+    }
+
+    @Test
+    fun resolveObservationWindowLabel_prefersOdometerTextThenGasHistoryThenFormattedFallback() {
+        val odometerPresent = InsightsUiState(
+            hasOdometerData = true,
+            granularity = InsightsTimeGranularity.WEEKLY,
+            observationWindowText = "Dec 29, 2025 – Jan 4, 2026",
+            gasPricePeriodHistory = GasPricePeriodHistory(windowLabel = "Ignored label")
+        )
+        assertEquals(
+            "Dec 29, 2025 – Jan 4, 2026",
+            InsightsCalculationEngine.resolveObservationWindowLabel(odometerPresent)
+        )
+
+        val chargingOnlyWithStatusCopy = InsightsUiState(
+            hasOdometerData = false,
+            granularity = InsightsTimeGranularity.WEEKLY,
+            periodOffset = -1,
+            observationWindowText = "No odometer readings logged yet",
+            gasPricePeriodHistory = GasPricePeriodHistory(windowLabel = "Oct 14 – Oct 20")
+        )
+        assertEquals(
+            "Oct 14 – Oct 20",
+            InsightsCalculationEngine.resolveObservationWindowLabel(chargingOnlyWithStatusCopy)
+        )
+
+        val singleOdometerSyncWithCharging = InsightsUiState(
+            hasOdometerData = false,
+            granularity = InsightsTimeGranularity.MONTHLY,
+            observationWindowText = "Initial sync logged on Oct 29 (more readings needed to compute driving activity)",
+            gasPricePeriodHistory = GasPricePeriodHistory(windowLabel = "October")
+        )
+        assertEquals(
+            "October",
+            InsightsCalculationEngine.resolveObservationWindowLabel(singleOdometerSyncWithCharging)
+        )
+
+        val blankFallback = InsightsUiState(
+            hasOdometerData = false,
+            granularity = InsightsTimeGranularity.YTD,
+            periodOffset = -1,
+            observationWindowText = "No odometer readings logged yet",
+            gasPricePeriodHistory = GasPricePeriodHistory(windowLabel = "")
+        )
+        assertEquals(
+            "2025",
+            InsightsCalculationEngine.resolveObservationWindowLabel(
+                state = blankFallback,
+                now = LocalDate.of(2026, 6, 15)
+            )
+        )
     }
 }

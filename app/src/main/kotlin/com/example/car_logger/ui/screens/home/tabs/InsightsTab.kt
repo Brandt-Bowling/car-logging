@@ -26,7 +26,6 @@ import com.example.car_logger.data.insights.InsightsUiState
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.ElectricityImportParser
-import com.example.car_logger.ui.components.GarageNavigationTab
 import com.example.car_logger.ui.screens.home.tabs.insights.ChargerUsageReviewSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonPickerCallbacks
 import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerSheet
@@ -39,8 +38,8 @@ import com.example.car_logger.ui.screens.home.tabs.insights.GasComparisonDisplay
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsActions
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsElectricityImportState
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsListKeys
-import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScopeHeaderResolver
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScrollAnchorResolver
+import com.example.car_logger.ui.screens.home.tabs.insights.InsightsVisibleAnchorSnapshot
 import com.example.car_logger.ui.screens.home.tabs.insights.LocalGasPriceSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.ManageElectricityDataSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.NoVehiclesInsightsEmptyState
@@ -50,15 +49,7 @@ import com.example.car_logger.ui.screens.home.tabs.insights.WaitingForMileageCar
 
 private class InsightsScrollAnchorTracker(
     var keys: List<String>,
-    var firstVisibleIndex: Int = 0,
-    var firstVisibleKey: String? = null,
-    var firstVisibleScrollOffset: Int = 0
-)
-
-private data class InsightsVisibleAnchorSnapshot(
-    val index: Int,
-    val key: String?,
-    val scrollOffset: Int
+    var anchor: InsightsVisibleAnchorSnapshot = InsightsVisibleAnchorSnapshot()
 )
 
 @Composable
@@ -67,6 +58,7 @@ fun InsightsTab(
     cars: List<Car>,
     actions: InsightsActions,
     modifier: Modifier = Modifier,
+    showMileageSplitCard: Boolean = state.hasOdometerData && state.selectedCarId == null,
     importState: InsightsElectricityImportState = InsightsElectricityImportState(),
     comparisonPickerState: ComparisonVehiclePickerUiState = ComparisonVehiclePickerUiState()
 ) {
@@ -81,23 +73,7 @@ fun InsightsTab(
     var openManageSessionsDirectly by remember { mutableStateOf(false) }
     var periodLogsVenue by remember { mutableStateOf<ChargingVenue?>(null) }
 
-    val activeCars = remember(cars) { InsightsScopeHeaderResolver.resolveActiveCars(cars) }
-    val headerState = remember(
-        cars,
-        state.hasOdometerData,
-        state.electricityCost.hasAnyData,
-        state.selectedCarId,
-        state.canGoNext
-    ) {
-        InsightsScopeHeaderResolver.resolve(
-            currentTab = GarageNavigationTab.INSIGHTS,
-            cars = cars,
-            hasOdometerData = state.hasOdometerData,
-            hasChargingData = state.electricityCost.hasAnyData,
-            selectedCarId = state.selectedCarId,
-            canGoNext = state.canGoNext
-        )
-    }
+    val activeCars = remember(cars) { InsightsCalculationEngine.resolveActiveCars(cars) }
     val lastUploadBatch = remember(state.chargingSessions) {
         ElectricityImportParser.resolveLastUploadBatch(state.chargingSessions)
     }
@@ -118,7 +94,7 @@ fun InsightsTab(
 
     InsightsTabLazyContent(
         state = state,
-        showMileageSplitCard = headerState.showMileageSplitCard,
+        showMileageSplitCard = showMileageSplitCard,
         importState = importState,
         actions = actions,
         onLaunchChargerPicker = launchChargerPicker,
@@ -190,16 +166,21 @@ private fun InsightsTabLazyContent(
 
     LaunchedEffect(listState) {
         snapshotFlow {
+            val firstIndex = listState.firstVisibleItemIndex
+            val firstKey = InsightsScrollAnchorResolver.resolveVisibleAnchorKey(
+                visibleItems = listState.layoutInfo.visibleItemsInfo.map { item ->
+                    item.index to (item.key as? String)
+                },
+                firstVisibleIndex = firstIndex
+            )
             InsightsVisibleAnchorSnapshot(
-                index = listState.firstVisibleItemIndex,
-                key = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.key as? String,
+                index = firstIndex,
+                key = firstKey,
                 scrollOffset = listState.firstVisibleItemScrollOffset
             )
         }.collect { snapshot ->
             if (anchorTracker.keys == currentKeysState.value) {
-                anchorTracker.firstVisibleIndex = snapshot.index
-                anchorTracker.firstVisibleKey = snapshot.key
-                anchorTracker.firstVisibleScrollOffset = snapshot.scrollOffset
+                anchorTracker.anchor = snapshot
             }
         }
     }
@@ -210,15 +191,15 @@ private fun InsightsTabLazyContent(
             val target = InsightsScrollAnchorResolver.resolveTarget(
                 previousKeys = previousKeys,
                 nextKeys = itemKeys,
-                firstVisibleIndex = anchorTracker.firstVisibleIndex,
-                firstVisibleKey = anchorTracker.firstVisibleKey,
-                firstVisibleScrollOffset = anchorTracker.firstVisibleScrollOffset
+                anchor = anchorTracker.anchor
             )
             if (target != null) {
                 listState.scrollToItem(target.index, target.scrollOffset)
-                anchorTracker.firstVisibleIndex = target.index
-                anchorTracker.firstVisibleKey = itemKeys.getOrNull(target.index)
-                anchorTracker.firstVisibleScrollOffset = target.scrollOffset
+                anchorTracker.anchor = InsightsVisibleAnchorSnapshot(
+                    index = target.index,
+                    key = itemKeys.getOrNull(target.index),
+                    scrollOffset = target.scrollOffset
+                )
             }
             anchorTracker.keys = itemKeys
         }
@@ -294,7 +275,6 @@ private fun DrivingActivitySection(state: InsightsUiState) {
         else -> state.car1DailyRate + state.car2DailyRate
     }
     DrivingActivityCard(
-        granularity = state.granularity,
         activityBars = state.activityBars,
         observationWindowText = state.observationWindowText,
         totalMiles = state.totalMiles,
