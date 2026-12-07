@@ -3,8 +3,10 @@ package com.example.car_logger.ui.screens.home
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -12,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -66,6 +69,9 @@ import com.example.car_logger.ui.screens.home.tabs.InsightsTab
 import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerUiState
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsActions
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsElectricityImportState
+import com.example.car_logger.ui.screens.home.tabs.insights.InsightsOuterShellScopeStrip
+import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScopeHeaderResolver
+import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScopeStripCallbacks
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
 import com.example.car_logger.ui.theme.ExpressiveThemeTokens
 import kotlinx.coroutines.CancellationException
@@ -111,6 +117,45 @@ fun HomeScreen(
     )
     val insightsActions = remember(viewModel) { buildInsightsActions(viewModel) }
     val garageActions = remember(viewModel) { buildGarageActions(viewModel) }
+    val activeCars = remember(cars) { InsightsScopeHeaderResolver.resolveActiveCars(cars) }
+    val headerState = remember(
+        currentTab,
+        cars,
+        insightsUiState.hasOdometerData,
+        insightsUiState.electricityCost.hasAnyData,
+        insightsUiState.selectedCarId,
+        insightsUiState.canGoNext
+    ) {
+        InsightsScopeHeaderResolver.resolve(
+            currentTab = currentTab,
+            cars = cars,
+            hasOdometerData = insightsUiState.hasOdometerData,
+            hasChargingData = insightsUiState.electricityCost.hasAnyData,
+            selectedCarId = insightsUiState.selectedCarId,
+            canGoNext = insightsUiState.canGoNext
+        )
+    }
+    val stripContentState = remember(
+        cars,
+        insightsUiState.hasOdometerData,
+        insightsUiState.electricityCost.hasAnyData,
+        insightsUiState.selectedCarId,
+        insightsUiState.canGoNext
+    ) {
+        InsightsScopeHeaderResolver.resolve(
+            currentTab = GarageNavigationTab.INSIGHTS,
+            cars = cars,
+            hasOdometerData = insightsUiState.hasOdometerData,
+            hasChargingData = insightsUiState.electricityCost.hasAnyData,
+            selectedCarId = insightsUiState.selectedCarId,
+            canGoNext = insightsUiState.canGoNext
+        )
+    }
+    val scopeStripCallbacks = remember(viewModel) {
+        InsightsScopeStripCallbacks(
+            onSelectVehicle = viewModel::setInsightsVehicleFilter
+        )
+    }
 
     var showRenameDialog by remember { mutableStateOf(false) }
     var showArchivedOnly by remember { mutableStateOf(false) }
@@ -140,14 +185,31 @@ fun HomeScreen(
     HomeScaffoldWithSpeedDial(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            HomeTopBar(
-                garageName = garageName,
-                currentTab = currentTab,
-                cars = cars,
-                showArchivedOnly = showArchivedOnly,
-                onRenameClick = { showRenameDialog = true },
-                onToggleShowArchived = { showArchivedOnly = !showArchivedOnly }
-            )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HomeTopBar(
+                    garageName = garageName,
+                    currentTab = currentTab,
+                    cars = cars,
+                    showArchivedOnly = showArchivedOnly,
+                    onRenameClick = { showRenameDialog = true },
+                    onToggleShowArchived = { showArchivedOnly = !showArchivedOnly }
+                )
+                AnimatedVisibility(
+                    visible = headerState.showVehicleFilterRow,
+                    enter = expandVertically(animationSpec = ExpressiveMotionTokens.SpatialSizeSpring) +
+                        fadeIn(animationSpec = ExpressiveMotionTokens.SpatialSpring),
+                    exit = shrinkVertically(animationSpec = ExpressiveMotionTokens.SnappySizeSpring) +
+                        fadeOut(animationSpec = ExpressiveMotionTokens.SnappySpring),
+                    label = "insights_outer_scope_strip"
+                ) {
+                    InsightsOuterShellScopeStrip(
+                        headerState = stripContentState,
+                        activeCars = activeCars,
+                        selectedCarId = insightsUiState.selectedCarId,
+                        callbacks = scopeStripCallbacks
+                    )
+                }
+            }
         },
         bottomBar = {
             GarageNavigationBar(

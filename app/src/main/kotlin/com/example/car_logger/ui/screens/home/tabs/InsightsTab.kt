@@ -34,7 +34,7 @@ import com.example.car_logger.ui.screens.home.tabs.insights.GasComparisonCard
 import com.example.car_logger.ui.screens.home.tabs.insights.GasComparisonDisplayFormatter
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsActions
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsElectricityImportState
-import com.example.car_logger.ui.screens.home.tabs.insights.InsightsVehicleFilterRow
+import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScopeHeaderResolver
 import com.example.car_logger.ui.screens.home.tabs.insights.LocalGasPriceSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.ManageElectricityDataSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.NoVehiclesInsightsEmptyState
@@ -62,7 +62,7 @@ fun InsightsTab(
     var openManageSessionsDirectly by remember { mutableStateOf(false) }
     var periodLogsVenue by remember { mutableStateOf<ChargingVenue?>(null) }
 
-    val activeCars = remember(cars) { cars.filter { !it.isArchived }.ifEmpty { cars } }
+    val activeCars = remember(cars) { InsightsScopeHeaderResolver.resolveActiveCars(cars) }
     val lastUploadBatch = remember(state.chargingSessions) {
         ElectricityImportParser.resolveLastUploadBatch(state.chargingSessions)
     }
@@ -83,7 +83,6 @@ fun InsightsTab(
 
     InsightsTabLazyContent(
         state = state,
-        activeCars = activeCars,
         importState = importState,
         actions = actions,
         onLaunchChargerPicker = launchChargerPicker,
@@ -133,7 +132,6 @@ fun InsightsTab(
 @Composable
 private fun InsightsTabLazyContent(
     state: InsightsUiState,
-    activeCars: List<Car>,
     importState: InsightsElectricityImportState,
     actions: InsightsActions,
     onLaunchChargerPicker: () -> Unit,
@@ -148,16 +146,6 @@ private fun InsightsTabLazyContent(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        if (activeCars.size > 1) {
-            item {
-                InsightsVehicleFilterRow(
-                    activeCars = activeCars,
-                    selectedCarId = state.selectedCarId,
-                    onSelectVehicle = actions.onSelectVehicle
-                )
-            }
-        }
-
         if (state.hasOdometerData) {
             item { FleetShareSection(state = state, onSelectVehicle = actions.onSelectVehicle) }
             item { DrivingActivitySection(state = state, actions = actions) }

@@ -2,6 +2,7 @@ package com.example.car_logger.ui.screens.home.tabs.insights
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -16,8 +17,10 @@ import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.insights.InsightsUiState
 import com.example.car_logger.data.insights.VehicleGasComparisonItem
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.ui.components.GarageNavigationTab
 import com.example.car_logger.ui.screens.home.tabs.InsightsTab
 import com.example.car_logger.ui.theme.CarLoggerTheme
+import com.example.car_logger.ui.theme.ExpressiveThemeTokens
 
 private val sampleCars = listOf(
     Car(
@@ -541,3 +544,143 @@ private fun GasComparisonSingleIcePreview() {
         }
     }
 }
+
+private val multiSampleCars = sampleCars + listOf(
+    Car(
+        id = "car_3",
+        year = 2024,
+        make = "Hyundai",
+        model = "Ioniq 5",
+        trim = "Limited AWD",
+        odometer = 9400,
+        isEv = true,
+        isArchived = false
+    ),
+    Car(
+        id = "car_4",
+        year = 2021,
+        make = "Honda",
+        model = "Civic",
+        trim = "Touring",
+        odometer = 41200,
+        isEv = false,
+        isArchived = false
+    )
+)
+
+@Preview(name = "Scope Strip - 2 Vehicles Light", showBackground = true)
+@Composable
+private fun InsightsOuterShellScopeStripTwoVehiclesLightPreview() {
+    val headerState = InsightsScopeHeaderResolver.resolve(
+        currentTab = GarageNavigationTab.INSIGHTS,
+        cars = sampleCars,
+        hasOdometerData = true,
+        hasChargingData = true,
+        selectedCarId = null,
+        canGoNext = false
+    )
+    CarLoggerTheme {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = ExpressiveThemeTokens.shellColor
+        ) {
+            InsightsOuterShellScopeStrip(
+                headerState = headerState,
+                activeCars = sampleCars,
+                selectedCarId = null,
+                callbacks = InsightsScopeStripCallbacks(),
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+    }
+}
+
+@Preview(name = "Scope Strip - 3+ Vehicles Chips Light", showBackground = true)
+@Composable
+private fun InsightsOuterShellScopeStripMultiVehicleChipsLightPreview() {
+    val headerState = InsightsScopeHeaderResolver.resolve(
+        currentTab = GarageNavigationTab.INSIGHTS,
+        cars = multiSampleCars,
+        hasOdometerData = true,
+        hasChargingData = true,
+        selectedCarId = "car_3",
+        canGoNext = false
+    )
+    CarLoggerTheme {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = ExpressiveThemeTokens.shellColor
+        ) {
+            InsightsOuterShellScopeStrip(
+                headerState = headerState,
+                activeCars = multiSampleCars,
+                selectedCarId = "car_3",
+                callbacks = InsightsScopeStripCallbacks(),
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+    }
+}
+
+@Preview(
+    name = "Scope Strip - 2 Vehicles Dark",
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    showBackground = true
+)
+@Composable
+private fun InsightsOuterShellScopeStripTwoVehiclesDarkPreview() {
+    val headerState = InsightsScopeHeaderResolver.resolve(
+        currentTab = GarageNavigationTab.INSIGHTS,
+        cars = sampleCars,
+        hasOdometerData = true,
+        hasChargingData = true,
+        selectedCarId = "car_1",
+        canGoNext = false
+    )
+    CarLoggerTheme(darkTheme = true) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = ExpressiveThemeTokens.shellColor
+        ) {
+            InsightsOuterShellScopeStrip(
+                headerState = headerState,
+                activeCars = sampleCars,
+                selectedCarId = "car_1",
+                callbacks = InsightsScopeStripCallbacks(),
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+    }
+}
+
+@Preview(
+    name = "Scope Strip - 3+ Vehicles Chips Dark",
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    showBackground = true
+)
+@Composable
+private fun InsightsOuterShellScopeStripMultiVehicleChipsDarkPreview() {
+    val headerState = InsightsScopeHeaderResolver.resolve(
+        currentTab = GarageNavigationTab.INSIGHTS,
+        cars = multiSampleCars,
+        hasOdometerData = true,
+        hasChargingData = true,
+        selectedCarId = null,
+        canGoNext = false
+    )
+    CarLoggerTheme(darkTheme = true) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = ExpressiveThemeTokens.shellColor
+        ) {
+            InsightsOuterShellScopeStrip(
+                headerState = headerState,
+                activeCars = multiSampleCars,
+                selectedCarId = null,
+                callbacks = InsightsScopeStripCallbacks(),
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+    }
+}
+
