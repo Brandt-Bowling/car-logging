@@ -190,7 +190,7 @@ class ChargerUsageReviewState(
                         chargerName = chargerNameText.trim().ifBlank {
                             when (venue) {
                                 ElectricityImportParser.VENUE_HOME -> "Home charger"
-                                ElectricityImportParser.VENUE_WORK -> "Work J1772"
+                                ElectricityImportParser.VENUE_WORK -> "Workplace charger"
                                 else -> "Public charger"
                             }
                         },

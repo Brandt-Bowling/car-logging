@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.car_logger.data.insights.GasComparisonData
 import com.example.car_logger.data.insights.VehicleGasComparisonItem
+import com.example.car_logger.ui.components.LabelWithInfoTooltip
 import com.example.car_logger.ui.theme.AmberUrgent
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
 import com.example.car_logger.ui.theme.ExpressiveThemeTokens
@@ -76,19 +77,13 @@ fun GasComparisonCard(
             modifier = Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column {
-                Text(
-                    text = "Gas comparison",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Estimated cost in a gas car",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            LabelWithInfoTooltip(
+                label = "Gas comparison",
+                tooltipDescription = "Estimates what your miles would have cost in a gas car using your local gas price and comparison vehicle MPG, then compares it with your charging spend.",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Bold
+            )
 
             GasComparisonHeroBanner(
                 gasComparison = gasComparison,

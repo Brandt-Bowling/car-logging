@@ -89,7 +89,7 @@ internal class TeslaWorkChargingSyncer(
                 carId = targetCar?.id,
                 zoneId = zoneId
             )
-            val chargerLabel = if (decision.verifiedByGps) "Work J1772 (GPS verified)" else "Work J1772 (Tesla Auto)"
+            val chargerLabel = if (decision.verifiedByGps) "Workplace charger (GPS verified)" else "Workplace charger (Tesla Auto)"
             dao.insertSession(
                 ChargingSessionEntity(
                     id = decision.sessionId,
@@ -119,9 +119,9 @@ internal class TeslaWorkChargingSyncer(
                 zoneId = zoneId
             )
             val chargerLabel = if (decision.verifiedByGps) {
-                "Work J1772 (GPS verified)"
+                "Workplace charger (GPS verified)"
             } else {
-                decision.existingSession.chargerName ?: "Work J1772 (Tesla Auto)"
+                decision.existingSession.chargerName ?: "Workplace charger (Tesla Auto)"
             }
             dao.insertSession(
                 decision.existingSession.copy(

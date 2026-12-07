@@ -58,6 +58,7 @@ import com.example.car_logger.data.insights.ChargingVenue
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.ui.components.LabelWithInfoTooltip
 import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
 import com.example.car_logger.ui.theme.expressiveBounceClick
@@ -159,19 +160,18 @@ fun ManageElectricityDataSheet(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = if (useCustomRate) "Custom rate" else "Home electric rate",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = when {
-                            useCustomRate -> "Overrides rates from saved bills. Adding a new bill switches back automatically."
-                            utilityBills.isNotEmpty() -> "Fallback when no bill matches a date. Applying a rate overrides saved bills."
-                            else -> "Used for home charging until you add a bill."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    val rateCardTitle = if (useCustomRate) "Custom rate" else "Home electric rate"
+                    val rateCardTooltip = when {
+                        useCustomRate -> "Overrides rates from saved electric bills. Adding a new bill switches back to bill rates automatically."
+                        utilityBills.isNotEmpty() -> "Used as a fallback when no saved bill covers a session date. Applying a custom rate overrides saved bills."
+                        else -> "Used to calculate home charging costs until you add an electric bill."
+                    }
+                    LabelWithInfoTooltip(
+                        label = rateCardTitle,
+                        tooltipDescription = rateCardTooltip,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.SemiBold
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),

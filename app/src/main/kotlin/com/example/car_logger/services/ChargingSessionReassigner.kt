@@ -64,7 +64,7 @@ object ChargingSessionReassigner {
             else -> session.directCost?.takeIf { it > 0.0 }
         }
 
-        // Tesla Work Auto labels ("Work J1772 …") are wrong once the session leaves Work.
+        // Tesla Work Auto labels ("Workplace charger …") are wrong once the session leaves Work.
         val chargerName = if (
             session.uploadBatchId == ElectricityImportParser.AUTO_WORK_CHARGING_BATCH_ID &&
             toVenue != ElectricityImportParser.VENUE_WORK

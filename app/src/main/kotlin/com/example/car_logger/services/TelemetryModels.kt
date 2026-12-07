@@ -88,7 +88,7 @@ sealed class WorkChargingSyncResult {
     ) : WorkChargingSyncResult()
 
     data class UpToDate(val message: String) : WorkChargingSyncResult()
-    data class SkippedAsleep(val message: String = "Tesla asleep (zero-wake check skipped)") : WorkChargingSyncResult()
+    data class SkippedAsleep(val message: String = "Tesla asleep (skipped to save battery)") : WorkChargingSyncResult()
     data object NotConfigured : WorkChargingSyncResult()
     data class Error(val message: String) : WorkChargingSyncResult()
 }

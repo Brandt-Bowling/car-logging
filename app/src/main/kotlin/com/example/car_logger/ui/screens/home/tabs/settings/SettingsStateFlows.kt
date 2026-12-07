@@ -42,6 +42,7 @@ private data class GeneralBackupPrimarySnapshot(
     val driveEmail: String,
     val isDriveReauthRequired: Boolean,
     val driveStatusMessage: String,
+    val driveSubtitle: String,
     val geminiKey: String
 )
 
@@ -235,6 +236,7 @@ private fun buildGeneralBackupFlow(
             driveEmail = email,
             isDriveReauthRequired = reauthState != null,
             driveStatusMessage = reauthState?.message.orEmpty(),
+            driveSubtitle = formatGoogleDriveSettingsSubtitle(driveAuthState, user),
             geminiKey = geminiKey.orEmpty()
         )
     },
@@ -256,6 +258,7 @@ private fun buildGeneralBackupFlow(
         driveEmail = primary.driveEmail,
         isDriveReauthRequired = primary.isDriveReauthRequired,
         driveStatusMessage = primary.driveStatusMessage,
+        driveSubtitle = primary.driveSubtitle,
         geminiKey = primary.geminiKey,
         autoDevKey = providers.autoDevKey,
         smartcarConnected = providers.smartcarConnected,

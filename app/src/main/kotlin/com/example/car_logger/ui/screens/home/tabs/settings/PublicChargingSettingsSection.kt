@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.car_logger.data.local.PreferencesManager
+import com.example.car_logger.ui.components.LabelWithInfoTooltip
 import com.example.car_logger.ui.screens.home.tabs.DeveloperDashboardUrls
 
 @Composable
@@ -157,14 +158,13 @@ private fun TeslaSuperchargerBlock(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Auto-sync Superchargers", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Zero-wake pull with daily charging sync",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            LabelWithInfoTooltip(
+                label = "Auto-sync Superchargers",
+                tooltipDescription = "Pulls paid Supercharger sessions during your daily charging sync without waking your car.",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold
+            )
             Switch(
                 checked = state.superchargerSyncEnabled,
                 modifier = Modifier.semantics { contentDescription = "Auto-sync Superchargers" },
@@ -255,16 +255,19 @@ private fun SmartcarDcChargingBlock(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Auto-sync Smartcar DC", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Text(
-                    text = if (state.smartcarDcCapability == PreferencesManager.SMARTCAR_CAPABILITY_UNSUPPORTED) {
-                        "Skipped in background — vehicle does not expose charge history"
-                    } else {
-                        "Runs with daily sync when supported by vehicle"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                LabelWithInfoTooltip(
+                    label = "Auto-sync Smartcar DC",
+                    tooltipDescription = "Checks for DC fast-charging sessions during daily sync if your vehicle exposes charge history. Otherwise, log sessions manually or by scanning receipts.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
                 )
+                if (state.smartcarDcCapability == PreferencesManager.SMARTCAR_CAPABILITY_UNSUPPORTED) {
+                    Text(
+                        text = "Unavailable on this vehicle",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             Switch(
                 checked = state.smartcarDcSyncEnabled,

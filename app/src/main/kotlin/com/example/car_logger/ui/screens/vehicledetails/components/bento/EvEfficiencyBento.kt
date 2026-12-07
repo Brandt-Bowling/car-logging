@@ -295,7 +295,7 @@ private fun WorkChargingSummaryCard(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "${String.format(Locale.US, "%.1f", metrics.workKwh)} kWh workplace J1772",
+                    text = "${String.format(Locale.US, "%.1f", metrics.workKwh)} kWh at work",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

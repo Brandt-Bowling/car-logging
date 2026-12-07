@@ -154,7 +154,7 @@ internal fun formatWorkChargingSubtitle(
 
     return if (syncEnabled) {
         val freq = if (weekdaysOnly) "weekdays" else "daily"
-        "Checks hourly $freq, $formattedWindowRange (zero-wake)"
+        "Checks hourly $freq, $formattedWindowRange"
     } else {
         "Auto-capture off"
     }
@@ -193,7 +193,7 @@ internal fun formatSuperchargerSubtitle(
     }
 
     return if (syncEnabled) {
-        "Ready • Zero-wake sync with daily charging sync"
+        "Ready • Daily sync"
     } else {
         "Auto-sync off"
     }
@@ -214,7 +214,7 @@ internal fun formatSmartcarDcSubtitle(
         PreferencesManager.SMARTCAR_CAPABILITY_MISSING_PERMISSION ->
             "Enable charging permissions in Smartcar dashboard"
         PreferencesManager.SMARTCAR_CAPABILITY_UNSUPPORTED ->
-            "History unavailable on this vehicle • use receipt scan or Tesla Supercharger sync"
+            "Unavailable on this vehicle"
         PreferencesManager.SMARTCAR_CAPABILITY_LIVE_ONLY -> {
             val detail = lastSyncStatus?.trim()?.takeIf { it.isNotEmpty() }
             if (syncTimeText != null && detail != null) {
@@ -236,7 +236,7 @@ internal fun formatSmartcarDcSubtitle(
             if (syncTimeText != null && !lastSyncStatus.isNullOrBlank()) {
                 "Checked $syncTimeText • ${lastSyncStatus.trim()}"
             } else {
-                "Tap Check / Sync to probe vehicle DC charging support"
+                "Not checked yet"
             }
         }
     }
@@ -256,6 +256,6 @@ internal fun formatGoogleDriveSettingsSubtitle(
         }
     }
     DriveAuthState.Disconnected -> {
-        currentUser?.email ?: "Back up and import service receipts"
+        currentUser?.email ?: "Not connected"
     }
 }

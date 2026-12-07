@@ -27,7 +27,7 @@ The per-kilowatt-hour cost of home electricity ($/kWh) derived from a **Utility 
 _Avoid_: Blended rate, tariff rate, unit price
 
 **Charging Session**:
-A discrete EV charging event with a date/timestamp, energy dispensed (kWh), a charging venue (**Home Charging** or **Public Charging**), and an optional vehicle assignment.
+A discrete EV charging event with a date/timestamp, energy dispensed (kWh), a charging venue (**Home Charging**, **Work Charging**, or **Public Charging**), and an optional vehicle assignment.
 _Avoid_: Plug-in event, charge log, fill-up
 
 **Charger Usage Summary**:
@@ -37,6 +37,10 @@ _Avoid_: Bulk usage, monthly charger total
 **Home Charging**:
 Electricity dispensed at a residential charger whose cost is calculated by multiplying session kWh by the applicable **Utility Bill** **Effective Rate** (or the fallback rate when no bill covers the date).
 _Avoid_: Level 2 charging, domestic charging
+
+**Work Charging**:
+Free electricity (`$0.00/kWh`) dispensed at a workplace charger, tracked for total EV energy/efficiency and estimated avoided home charging cost rather than out-of-pocket spend.
+_Avoid_: Office charging, J1772 charging, employer charging
 
 **Public Charging**:
 Electricity dispensed at a commercial or DC fast charger (e.g., Supercharger, Electrify America) billed directly per session rather than through a residential **Utility Bill**.

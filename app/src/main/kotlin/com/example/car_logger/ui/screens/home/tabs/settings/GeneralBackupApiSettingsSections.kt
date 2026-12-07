@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.car_logger.BuildConfig
+import com.example.car_logger.ui.components.InfoTooltipIcon
 
 @Composable
 internal fun GeneralSettingsSection(
@@ -60,14 +61,13 @@ internal fun GeneralSettingsSection(
 @Composable
 internal fun BackupSettingsSection(
     isDriveConnected: Boolean,
-    driveEmail: String,
+    driveSubtitle: String,
     onSignInClick: () -> Unit,
     onDisconnectClick: () -> Unit,
+    modifier: Modifier = Modifier,
     isDriveReauthRequired: Boolean = false,
-    driveStatusMessage: String = "",
     onExportBackupClick: () -> Unit = {},
-    onImportBackupClick: () -> Unit = {},
-    modifier: Modifier = Modifier
+    onImportBackupClick: () -> Unit = {}
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -75,12 +75,6 @@ internal fun BackupSettingsSection(
     ) {
         SettingsSectionHeader(title = "Backup")
         SettingsGroupCard {
-            val subtitle = when {
-                isDriveConnected -> driveEmail
-                isDriveReauthRequired && driveEmail.isNotBlank() -> "$driveEmail • Reconnect required"
-                isDriveReauthRequired && driveStatusMessage.isNotBlank() -> driveStatusMessage
-                else -> "Back up and import service receipts"
-            }
             SettingsRowItem(
                 icon = if (isDriveConnected) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
                 iconContainerColor = when {
@@ -94,7 +88,13 @@ internal fun BackupSettingsSection(
                     else -> MaterialTheme.colorScheme.outline
                 },
                 title = "Google Drive sync",
-                subtitle = subtitle,
+                subtitle = driveSubtitle,
+                titleTrailing = {
+                    InfoTooltipIcon(
+                        title = "Google Drive sync",
+                        description = "Backs up and imports service receipts using a folder in your Google Drive."
+                    )
+                },
                 trailing = {
                     when {
                         isDriveConnected -> {
@@ -118,7 +118,7 @@ internal fun BackupSettingsSection(
                 iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                 iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
                 title = "Export backup",
-                subtitle = "Save vehicles, logs & charging data to JSON",
+                subtitle = "JSON file",
                 onClick = onExportBackupClick
             )
             SettingsItemDivider()
@@ -127,7 +127,6 @@ internal fun BackupSettingsSection(
                 iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                 iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
                 title = "Import backup",
-                subtitle = "Restore garage data from a JSON backup",
                 onClick = onImportBackupClick
             )
         }
@@ -225,7 +224,6 @@ internal fun BetaToolsSettingsSection(
                 iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                 iconTint = MaterialTheme.colorScheme.primary,
                 title = "Load mock garage",
-                subtitle = "Populate sample EVs, logs, bills & charging",
                 onClick = onLoadMockDataClick
             )
             SettingsItemDivider()
@@ -234,7 +232,6 @@ internal fun BetaToolsSettingsSection(
                 iconContainerColor = MaterialTheme.colorScheme.errorContainer,
                 iconTint = MaterialTheme.colorScheme.onErrorContainer,
                 title = "Reset database",
-                subtitle = "Clear all data in this beta app",
                 onClick = onResetDatabaseClick
             )
         }

@@ -15,6 +15,7 @@ data class GeneralBackupSettingsState(
     val driveEmail: String = "",
     val isDriveReauthRequired: Boolean = false,
     val driveStatusMessage: String = "",
+    val driveSubtitle: String = "Not connected",
     val geminiKey: String = "",
     val autoDevKey: String = "",
     val smartcarConnected: Boolean = false,

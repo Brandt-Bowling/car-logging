@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.car_logger.ui.components.LabelWithInfoTooltip
 import com.example.car_logger.ui.theme.ExpressiveThemeTokens
 import java.util.Locale
 
@@ -172,18 +173,13 @@ private fun WorkWindowControlsBlock(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Auto-capture during work",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "Hourly zero-wake checks — catches variable departure times before home charging",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            LabelWithInfoTooltip(
+                label = "Auto-capture during work",
+                tooltipDescription = "Checks hourly during your work window without waking your car, so free workplace charges are saved before you plug in at home.",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold
+            )
             Switch(
                 checked = state.workChargingSyncEnabled,
                 modifier = Modifier.semantics { contentDescription = "Auto-capture during work" },
@@ -265,8 +261,9 @@ private fun WorkGpsLocationRow(
                 modifier = Modifier.size(20.dp)
             )
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Work location (GPS)",
+                LabelWithInfoTooltip(
+                    label = "Work location (GPS)",
+                    tooltipDescription = "Optional. Matches sessions strictly at your workplace coordinates instead of relying on your Home Wall Connector filter.",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -274,7 +271,7 @@ private fun WorkGpsLocationRow(
                     text = if (hasWorkGps) {
                         "Saved (${String.format(Locale.US, "%.4f, %.4f", state.workLocationLat, state.workLocationLng)} · ${state.workLocationRadiusMeters}m)"
                     } else {
-                        "Optional • using Home Wall Connector filter"
+                        "Not set"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
