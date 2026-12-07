@@ -27,7 +27,8 @@ data class MaintenanceRecordEntity(
     val description: String? = null,
     val receiptUrl: String? = null,
     val cost: Double? = null,
-    val driveFileId: String? = null
+    val driveFileId: String? = null,
+    val localReceiptPath: String? = null
 ) {
     fun toModel(): MaintenanceRecord = MaintenanceRecord(
         id = id,
@@ -38,13 +39,15 @@ data class MaintenanceRecordEntity(
         description = description?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
         receiptUrl = receiptUrl?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
         cost = cost,
-        driveFileId = driveFileId?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() }
+        driveFileId = driveFileId?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
+        localReceiptPath = localReceiptPath?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() }
     )
 
     fun cleanNullStrings(): MaintenanceRecordEntity = copy(
         description = description?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
         receiptUrl = receiptUrl?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
-        driveFileId = driveFileId?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() }
+        driveFileId = driveFileId?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() },
+        localReceiptPath = localReceiptPath?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() }
     )
 
     companion object {
@@ -57,7 +60,8 @@ data class MaintenanceRecordEntity(
             description = record.description,
             receiptUrl = record.receiptUrl,
             cost = record.cost,
-            driveFileId = record.driveFileId
+            driveFileId = record.driveFileId,
+            localReceiptPath = record.localReceiptPath
         )
     }
 }

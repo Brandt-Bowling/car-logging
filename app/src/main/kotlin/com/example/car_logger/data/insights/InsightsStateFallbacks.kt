@@ -78,8 +78,21 @@ internal object InsightsStateFallbacks {
             input.toElectricityContext(car1 = car1, car2 = car2)
         )
         val earliestSessionMs = input.chargingSessions.minOfOrNull { it.startDateMs }
-        val hasElectricityHistory =
-            input.chargingSessions.isNotEmpty() || input.rateConfig.utilityBills.isNotEmpty()
+        val earliestFillUpMs = input.fuelFillUps.minOfOrNull { it.timestampMs }
+        val earliestHistoryMs = listOfNotNull(earliestSessionMs, earliestFillUpMs).minOrNull()
+        val hasPeriodHistory =
+            input.chargingSessions.isNotEmpty() ||
+                input.rateConfig.utilityBills.isNotEmpty() ||
+                input.fuelFillUps.isNotEmpty()
+        val windowStartMs = input.intervals.firstOrNull()?.startMs
+        val windowEndMs = input.intervals.lastOrNull()?.endMs
+        val fuelInsights = FuelMetricsCalculator.computeFuelInsights(
+            cars = input.activeCars,
+            selectedCarId = input.selectedCarId,
+            fillUps = input.fuelFillUps,
+            windowStartMs = windowStartMs,
+            windowEndMs = windowEndMs
+        )
         val today = Instant.ofEpochMilli(input.nowMs).atZone(input.rateConfig.zoneId).toLocalDate()
         val windowLabel = InsightsDateIntervals.formatObservationWindowText(
             granularity = input.granularity,
@@ -108,10 +121,10 @@ internal object InsightsStateFallbacks {
             baselineMpg = input.baselineMpg,
             hasOdometerData = false,
             observationWindowText = observationWindowText,
-            canGoPrevious = earliestSessionMs != null &&
+            canGoPrevious = earliestHistoryMs != null &&
                 input.intervals.isNotEmpty() &&
-                earliestSessionMs < input.intervals.first().startMs,
-            canGoNext = hasElectricityHistory && input.periodOffset < 0,
+                earliestHistoryMs < input.intervals.first().startMs,
+            canGoNext = hasPeriodHistory && input.periodOffset < 0,
             periodOffset = input.periodOffset,
             electricityCost = elecResult,
             defaultElectricityRate = input.rateConfig.defaultElectricityRate,
@@ -125,7 +138,9 @@ internal object InsightsStateFallbacks {
             gasPriceIsStale = gasMeta.isStale,
             gasPriceAsOfDateIso = gasMeta.asOfDateIso,
             recentGasPriceSnapshots = gasMeta.recentSnapshots,
-            gasPricePeriodHistory = gasMeta.periodHistory
+            gasPricePeriodHistory = gasMeta.periodHistory,
+            fuelInsights = fuelInsights,
+            fuelFillUps = input.fuelFillUps
         )
     }
 }

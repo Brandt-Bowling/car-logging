@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.data.model.MaintenanceRecord
 import com.example.car_logger.services.OdometerSyncService
 import kotlinx.coroutines.launch
@@ -33,7 +34,10 @@ fun VehicleDetailsScreen(
     onOpenAddRecordDialog: (String) -> Unit,
     onOpenRecordDialog: (MaintenanceRecord) -> Unit,
     onOpenAttachmentViewer: (MaintenanceRecord) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenLogFuelDialog: (String) -> Unit = {},
+    onOpenFuelFillUpSheet: (FuelFillUp) -> Unit = {},
+    onOpenFuelAttachmentViewer: (FuelFillUp) -> Unit = {}
 ) {
     val car by viewModel.car.collectAsStateWithLifecycle()
     val carItem = car ?: run {
@@ -92,7 +96,9 @@ fun VehicleDetailsScreen(
         isDriveSignedIn = viewModel.isDriveSignedIn.collectAsStateWithLifecycle().value,
         driveAccountEmail = viewModel.driveAccountEmail.collectAsStateWithLifecycle().value,
         isDriveReauthRequired = viewModel.isDriveReauthRequired.collectAsStateWithLifecycle().value,
-        isSyncingDrive = viewModel.isSyncingDrive.collectAsStateWithLifecycle().value
+        isSyncingDrive = viewModel.isSyncingDrive.collectAsStateWithLifecycle().value,
+        fuelFillUps = viewModel.fuelFillUps.collectAsStateWithLifecycle().value,
+        fuelMetrics = viewModel.fuelMetrics.collectAsStateWithLifecycle().value
     )
     val bodyCallbacks = VehicleDetailsBodyCallbacks(
         onSelectBentoGranularity = viewModel::setBentoGranularity,
@@ -111,7 +117,11 @@ fun VehicleDetailsScreen(
         onSyncDriveFolder = { viewModel.syncDriveFolder() },
         onReconnectDrive = viewModel::requestDriveReconnect,
         onUpdateOdometer = viewModel::updateOdometer,
-        onUpdateDocument = { r, i, m -> viewModel.updateGloveboxDocument(r, i, m) }
+        onUpdateDocument = { r, i, m -> viewModel.updateGloveboxDocument(r, i, m) },
+        onLogFuelClick = { onOpenLogFuelDialog(carItem.id) },
+        onFuelFillUpClick = onOpenFuelFillUpSheet,
+        onFuelAttachmentClick = onOpenFuelAttachmentViewer,
+        onDeleteFuelFillUp = viewModel::deleteFuelFillUp
     )
 
     VehicleDetailsDialogsHost(

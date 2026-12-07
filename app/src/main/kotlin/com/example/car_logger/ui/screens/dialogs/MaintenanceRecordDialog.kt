@@ -12,7 +12,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -20,6 +23,7 @@ import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -42,22 +46,37 @@ import java.util.UUID
 fun MaintenanceRecordDialog(
     cars: List<Car>,
     initialCarId: String?,
-    record: MaintenanceRecord? = null,
     onDismissRequest: () -> Unit,
     onSave: (MaintenanceRecord) -> Unit,
+    modifier: Modifier = Modifier,
+    record: MaintenanceRecord? = null,
+    initialDraft: MaintenanceRecord? = null,
     onDelete: ((String) -> Unit)? = null
 ) {
     val isEditing = record != null
+    val seed = record ?: initialDraft
+    val selectableCars = remember(cars, record?.carId) {
+        cars.filter { !it.isArchived || it.id == record?.carId }.ifEmpty { cars }
+    }
 
-    var selectedCarId by remember { mutableStateOf(record?.carId ?: initialCarId ?: cars.firstOrNull()?.id ?: "") }
-    var title by remember { mutableStateOf(record?.title ?: "") }
-    var date by remember { mutableStateOf(record?.date?.take(10) ?: LocalDate.now().toString()) }
+    var selectedCarId by remember {
+        mutableStateOf(
+            seed?.carId?.takeIf { id -> selectableCars.any { it.id == id } }
+                ?: initialCarId?.takeIf { id -> selectableCars.any { it.id == id } }
+                ?: selectableCars.firstOrNull()?.id
+                ?: ""
+        )
+    }
+    var title by remember { mutableStateOf(seed?.title ?: "") }
+    var date by remember { mutableStateOf(seed?.date?.take(10) ?: LocalDate.now().toString()) }
     var odometer by remember {
-        val defaultOdo = record?.odometer?.toString() ?: cars.find { it.id == selectedCarId }?.odometer?.toString() ?: ""
+        val defaultOdo = seed?.odometer?.takeIf { it > 0 }?.toString()
+            ?: selectableCars.find { it.id == selectedCarId }?.odometer?.toString()
+            ?: ""
         mutableStateOf(defaultOdo)
     }
-    var cost by remember { mutableStateOf(record?.cost?.toString() ?: "") }
-    var description by remember { mutableStateOf(record?.description ?: "") }
+    var cost by remember { mutableStateOf(seed?.cost?.toString() ?: "") }
+    var description by remember { mutableStateOf(seed?.description ?: "") }
 
     val suggestions = listOf(
         "Oil & filter change",
@@ -70,7 +89,8 @@ fun MaintenanceRecordDialog(
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        title = { Text(if (isEditing) "Edit record" else "Add record") },
+        modifier = modifier,
+        title = { Text(if (isEditing) "Edit service record" else "Add service record") },
         text = {
             Column(
                 modifier = Modifier
@@ -78,10 +98,10 @@ fun MaintenanceRecordDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Vehicle selection dropdown (if multiple vehicles)
-                if (cars.size > 1) {
+                // Vehicle selection dropdown (if multiple active vehicles)
+                if (selectableCars.size > 1) {
                     var carDropdownExpanded by remember { mutableStateOf(false) }
-                    val selectedCar = cars.find { it.id == selectedCarId }
+                    val selectedCar = selectableCars.find { it.id == selectedCarId }
 
                     ExposedDropdownMenuBox(
                         expanded = carDropdownExpanded,
@@ -101,7 +121,7 @@ fun MaintenanceRecordDialog(
                             expanded = carDropdownExpanded,
                             onDismissRequest = { carDropdownExpanded = false }
                         ) {
-                            cars.forEach { car ->
+                            selectableCars.forEach { car ->
                                 DropdownMenuItem(
                                     text = { Text(car.displayName) },
                                     onClick = {
@@ -176,6 +196,20 @@ fun MaintenanceRecordDialog(
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                if (!seed?.localReceiptPath.isNullOrBlank()) {
+                    AssistChip(
+                        onClick = {},
+                        enabled = false,
+                        label = { Text("Receipt attached locally") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.AttachFile,
+                                contentDescription = null
+                            )
+                        }
+                    )
+                }
             }
         },
         confirmButton = {
@@ -183,15 +217,16 @@ fun MaintenanceRecordDialog(
                 onClick = {
                     if (title.isNotBlank() && selectedCarId.isNotBlank()) {
                         val newRecord = MaintenanceRecord(
-                            id = record?.id ?: UUID.randomUUID().toString(),
+                            id = record?.id ?: seed?.id ?: UUID.randomUUID().toString(),
                             carId = selectedCarId,
                             title = title.trim(),
                             date = date.trim(),
                             odometer = odometer.toIntOrNull() ?: 0,
                             cost = cost.toDoubleOrNull(),
                             description = description.trim().ifEmpty { null },
-                            receiptUrl = record?.receiptUrl,
-                            driveFileId = record?.driveFileId
+                            receiptUrl = seed?.receiptUrl,
+                            driveFileId = seed?.driveFileId,
+                            localReceiptPath = seed?.localReceiptPath
                         )
                         onSave(newRecord)
                     }

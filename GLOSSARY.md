@@ -4,6 +4,16 @@ A personal vehicle management and telemetry insights context for tracking mainte
 
 ## Language
 
+### Maintenance & Fueling
+
+**Service Record**:
+A logged vehicle maintenance, repair, or inspection event recording the date, odometer reading, optional cost, notes, and optional receipt attachment.
+_Avoid_: Record, maintenance log
+
+**Fuel Fill-Up**:
+A discrete refueling event for a gasoline-powered vehicle recording fuel volume dispensed, cost, odometer reading, and whether the tank was filled completely for tank-to-tank fuel economy tracking.
+_Avoid_: Gas log, refuel, pump entry
+
 ### EV Charging & Utility Analysis
 
 **Utility Bill**:

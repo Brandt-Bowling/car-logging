@@ -1,7 +1,5 @@
 package com.example.car_logger.ui.screens.home.tabs
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -26,13 +24,13 @@ import com.example.car_logger.data.insights.InsightsUiState
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.ElectricityImportParser
-import com.example.car_logger.ui.screens.home.tabs.insights.ChargerUsageReviewSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonPickerCallbacks
 import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerUiState
 import com.example.car_logger.ui.screens.home.tabs.insights.DrivingActivityCard
 import com.example.car_logger.ui.screens.home.tabs.insights.EvElectricityCostCard
 import com.example.car_logger.ui.screens.home.tabs.insights.FleetShareCard
+import com.example.car_logger.ui.screens.home.tabs.insights.FuelEconomyInsightsCard
 import com.example.car_logger.ui.screens.home.tabs.insights.GasComparisonCard
 import com.example.car_logger.ui.screens.home.tabs.insights.GasComparisonDisplayFormatter
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsActions
@@ -44,7 +42,6 @@ import com.example.car_logger.ui.screens.home.tabs.insights.LocalGasPriceSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.ManageElectricityDataSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.NoVehiclesInsightsEmptyState
 import com.example.car_logger.ui.screens.home.tabs.insights.PeriodChargingLogsSheet
-import com.example.car_logger.ui.screens.home.tabs.insights.UtilityBillReviewSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.WaitingForMileageCard
 
 private class InsightsScrollAnchorTracker(
@@ -78,26 +75,12 @@ fun InsightsTab(
         ElectricityImportParser.resolveLastUploadBatch(state.chargingSessions)
     }
 
-    val billFilePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) actions.onUploadUtilityBillUri(uri)
-    }
-    val chargerFilePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) actions.onUploadChargerUsageUri(uri)
-    }
-
-    val launchBillPicker = { billFilePickerLauncher.launch(arrayOf("application/pdf", "image/*")) }
-    val launchChargerPicker = {
-        chargerFilePickerLauncher.launch(
-            arrayOf("text/csv", "text/comma-separated-values", "application/csv", "text/plain", "application/pdf", "image/*")
-        )
-    }
-
     InsightsTabLazyContent(
         state = state,
         showMileageSplitCard = showMileageSplitCard,
         importState = importState,
         actions = actions,
-        onLaunchChargerPicker = launchChargerPicker,
+        onLaunchChargerPicker = actions.onLaunchChargerPicker,
         onOpenEditGasSheet = { showEditSheet = true },
         onOpenComparisonVehiclePicker = { carId ->
             actions.onOpenComparisonPicker()
@@ -111,7 +94,6 @@ fun InsightsTab(
     InsightsTabSheetsHost(
         state = state,
         activeCars = activeCars,
-        importState = importState,
         comparisonPickerState = comparisonPickerState,
         actions = actions,
         sheetsState = InsightsSheetsState(
@@ -134,9 +116,7 @@ fun InsightsTab(
                 openManageSessionsDirectly = true
                 showManageElectricitySheet = true
             },
-            onDismissPeriodLogs = { periodLogsVenue = null },
-            onLaunchBillPicker = launchBillPicker,
-            onLaunchChargerPicker = launchChargerPicker
+            onDismissPeriodLogs = { periodLogsVenue = null }
         )
     )
 }
@@ -155,10 +135,12 @@ private fun InsightsTabLazyContent(
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
-    val itemKeys = remember(state.hasOdometerData, showMileageSplitCard) {
+    val showFuelEconomyCard = state.fuelInsights.hasGasVehicles || state.fuelInsights.hasAnyData
+    val itemKeys = remember(state.hasOdometerData, showMileageSplitCard, showFuelEconomyCard) {
         InsightsScrollAnchorResolver.buildItemKeys(
             hasOdometerData = state.hasOdometerData,
-            showMileageSplitCard = showMileageSplitCard
+            showMileageSplitCard = showMileageSplitCard,
+            showFuelEconomyCard = showFuelEconomyCard
         )
     }
     val anchorTracker = remember { InsightsScrollAnchorTracker(keys = itemKeys) }
@@ -233,7 +215,23 @@ private fun InsightsTabLazyContent(
                     onOpenComparisonVehiclePicker = onOpenComparisonVehiclePicker
                 )
             }
+            if (showFuelEconomyCard) {
+                item(key = InsightsListKeys.FUEL_ECONOMY) {
+                    FuelEconomyInsightsCard(
+                        data = state.fuelInsights,
+                        onOpenLogFuel = actions.onOpenLogFuel
+                    )
+                }
+            }
         } else {
+            if (showFuelEconomyCard) {
+                item(key = InsightsListKeys.FUEL_ECONOMY) {
+                    FuelEconomyInsightsCard(
+                        data = state.fuelInsights,
+                        onOpenLogFuel = actions.onOpenLogFuel
+                    )
+                }
+            }
             item(key = InsightsListKeys.ELECTRICITY) {
                 ElectricityCostSection(
                     state = state,
@@ -365,16 +363,13 @@ private data class InsightsSheetsCallbacks(
     val onDismissComparisonVehiclePicker: () -> Unit,
     val onDismissManageSheet: () -> Unit,
     val onOpenManageAllSessions: () -> Unit,
-    val onDismissPeriodLogs: () -> Unit,
-    val onLaunchBillPicker: () -> Unit,
-    val onLaunchChargerPicker: () -> Unit
+    val onDismissPeriodLogs: () -> Unit
 )
 
 @Composable
 private fun InsightsTabSheetsHost(
     state: InsightsUiState,
     activeCars: List<Car>,
-    importState: InsightsElectricityImportState,
     comparisonPickerState: ComparisonVehiclePickerUiState,
     actions: InsightsActions,
     sheetsState: InsightsSheetsState,
@@ -426,35 +421,6 @@ private fun InsightsTabSheetsHost(
                 callbacks = pickerCallbacks
             )
         }
-    }
-
-    if (importState.showUtilityBillSheet) {
-        UtilityBillReviewSheet(
-            initialDraft = importState.pendingUtilityBillDraft,
-            existingBills = state.utilityBills,
-            onUploadDifferentFile = sheetsCallbacks.onLaunchBillPicker,
-            onDismiss = actions.onDismissUtilityBillSheet,
-            onSave = actions.onSaveUtilityBill
-        )
-    }
-
-    if (importState.showChargerUsageSheet) {
-        val fingerprints = remember(state.chargingSessions) {
-            state.chargingSessions.map { it.fingerprint }.toSet()
-        }
-        ChargerUsageReviewSheet(
-            initialImport = importState.pendingChargerImport,
-            cars = activeCars,
-            existingFingerprints = fingerprints,
-            onUploadFile = sheetsCallbacks.onLaunchChargerPicker,
-            onDismiss = actions.onDismissChargerUsageSheet,
-            onSaveSessions = actions.onSaveChargingSessions,
-            initialSelectedCarId = state.selectedCarId,
-            initialVenue = importState.selectedVenue,
-            lastUploadBatch = sheetsState.lastUploadBatch,
-            onUndoLastUpload = actions.onUndoLastChargingUpload,
-            onUndoAndRetagLastUpload = actions.onUndoAndRetagChargingUpload
-        )
     }
 
     if (sheetsState.showManageElectricitySheet) {

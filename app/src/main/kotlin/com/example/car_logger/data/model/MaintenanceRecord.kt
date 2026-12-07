@@ -12,5 +12,11 @@ data class MaintenanceRecord(
     val description: String? = null,
     val receiptUrl: String? = null,
     val cost: Double? = null,
-    val driveFileId: String? = null
-)
+    val driveFileId: String? = null,
+    val localReceiptPath: String? = null
+) {
+    val hasReceiptAttachment: Boolean
+        get() = !localReceiptPath.isNullOrBlank() ||
+            !receiptUrl.isNullOrBlank() ||
+            !driveFileId.isNullOrBlank()
+}

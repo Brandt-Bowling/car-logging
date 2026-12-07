@@ -9,6 +9,7 @@ import com.example.car_logger.data.local.AppDatabase
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.ChargingSessionDao
+import com.example.car_logger.data.local.dao.FuelFillUpDao
 import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.dao.GloveboxDao
 import com.example.car_logger.data.local.dao.MaintenanceRecordDao
@@ -17,6 +18,7 @@ import com.example.car_logger.data.local.dao.TireDao
 import com.example.car_logger.data.local.dao.UtilityBillDao
 import com.example.car_logger.data.local.entity.CarEntity
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
+import com.example.car_logger.data.local.entity.FuelFillUpEntity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.GloveboxEntity
 import com.example.car_logger.data.local.entity.MaintenanceRecordEntity
@@ -45,7 +47,8 @@ data class GarageBackupPayload(
     val odometerLogs: List<OdometerLogBackup> = emptyList(),
     val utilityBills: List<UtilityBillBackup> = emptyList(),
     val chargingSessions: List<ChargingSessionBackup> = emptyList(),
-    val gasPriceSnapshots: List<GasPriceSnapshotBackup> = emptyList()
+    val gasPriceSnapshots: List<GasPriceSnapshotBackup> = emptyList(),
+    val fuelFillUps: List<FuelFillUpBackup> = emptyList()
 )
 
 @Serializable
@@ -152,7 +155,8 @@ data class MaintenanceRecordBackup(
     val description: String? = null,
     val receiptUrl: String? = null,
     val cost: Double? = null,
-    val driveFileId: String? = null
+    val driveFileId: String? = null,
+    val localReceiptPath: String? = null
 ) {
     fun toEntity(): MaintenanceRecordEntity = MaintenanceRecordEntity(
         id = id,
@@ -163,7 +167,8 @@ data class MaintenanceRecordBackup(
         description = description,
         receiptUrl = receiptUrl,
         cost = cost,
-        driveFileId = driveFileId
+        driveFileId = driveFileId,
+        localReceiptPath = localReceiptPath
     ).cleanNullStrings()
 
     companion object {
@@ -176,7 +181,8 @@ data class MaintenanceRecordBackup(
             description = entity.description,
             receiptUrl = entity.receiptUrl,
             cost = entity.cost,
-            driveFileId = entity.driveFileId
+            driveFileId = entity.driveFileId,
+            localReceiptPath = entity.localReceiptPath
         )
     }
 }
@@ -394,6 +400,54 @@ data class GasPriceSnapshotBackup(
     }
 }
 
+@Serializable
+data class FuelFillUpBackup(
+    val id: String,
+    val carId: String,
+    val date: String,
+    val timestampMs: Long,
+    val gallons: Double,
+    val totalCost: Double,
+    val pricePerGallon: Double,
+    val odometer: Int? = null,
+    val isFullTank: Boolean = true,
+    val stationName: String? = null,
+    val notes: String? = null,
+    val localReceiptPath: String? = null
+) {
+    fun toEntity(): FuelFillUpEntity = FuelFillUpEntity(
+        id = id,
+        carId = carId,
+        date = date,
+        timestampMs = timestampMs,
+        gallons = gallons,
+        totalCost = totalCost,
+        pricePerGallon = pricePerGallon,
+        odometer = odometer,
+        isFullTank = isFullTank,
+        stationName = stationName,
+        notes = notes,
+        localReceiptPath = localReceiptPath
+    ).cleanNullStrings()
+
+    companion object {
+        fun fromEntity(entity: FuelFillUpEntity): FuelFillUpBackup = FuelFillUpBackup(
+            id = entity.id,
+            carId = entity.carId,
+            date = entity.date,
+            timestampMs = entity.timestampMs,
+            gallons = entity.gallons,
+            totalCost = entity.totalCost,
+            pricePerGallon = entity.pricePerGallon,
+            odometer = entity.odometer,
+            isFullTank = entity.isFullTank,
+            stationName = entity.stationName,
+            notes = entity.notes,
+            localReceiptPath = entity.localReceiptPath
+        )
+    }
+}
+
 data class BackupSummary(
     val carCount: Int,
     val maintenanceRecordCount: Int,
@@ -402,7 +456,8 @@ data class BackupSummary(
     val odometerLogCount: Int,
     val utilityBillCount: Int,
     val chargingSessionCount: Int,
-    val gasPriceSnapshotCount: Int = 0
+    val gasPriceSnapshotCount: Int = 0,
+    val fuelFillUpCount: Int = 0
 ) {
     fun formatSummary(): String {
         val parts = mutableListOf(
@@ -411,6 +466,9 @@ data class BackupSummary(
         )
         if (chargingSessionCount > 0) {
             parts.add("$chargingSessionCount charging ${if (chargingSessionCount == 1) "session" else "sessions"}")
+        }
+        if (fuelFillUpCount > 0) {
+            parts.add("$fuelFillUpCount fuel ${if (fuelFillUpCount == 1) "fill-up" else "fill-ups"}")
         }
         return parts.joinToString(", ")
     }
@@ -424,7 +482,8 @@ data class BackupSummary(
             odometerLogCount = payload.odometerLogs.size,
             utilityBillCount = payload.utilityBills.size,
             chargingSessionCount = payload.chargingSessions.size,
-            gasPriceSnapshotCount = payload.gasPriceSnapshots.size
+            gasPriceSnapshotCount = payload.gasPriceSnapshots.size,
+            fuelFillUpCount = payload.fuelFillUps.size
         )
     }
 }
@@ -490,7 +549,8 @@ object GarageBackupManager {
             tires = payload.tires.filter { it.carId in validCarIds },
             gloveboxes = payload.gloveboxes.filter { it.carId in validCarIds },
             chargingSessions = payload.chargingSessions.distinctBy { it.fingerprint },
-            gasPriceSnapshots = sanitizedSnapshots
+            gasPriceSnapshots = sanitizedSnapshots,
+            fuelFillUps = payload.fuelFillUps.filter { it.carId in validCarIds }
         )
     }
 
@@ -503,7 +563,8 @@ object GarageBackupManager {
         val utilityBillDao: UtilityBillDao,
         val chargingSessionDao: ChargingSessionDao,
         val gasPriceSnapshotDao: GasPriceSnapshotDao,
-        val runInTransaction: suspend (suspend () -> Unit) -> Unit
+        val runInTransaction: suspend (suspend () -> Unit) -> Unit,
+        val fuelFillUpDao: FuelFillUpDao? = null
     ) {
         constructor(database: AppDatabase) : this(
             carDao = database.carDao(),
@@ -514,7 +575,8 @@ object GarageBackupManager {
             utilityBillDao = database.utilityBillDao(),
             chargingSessionDao = database.chargingSessionDao(),
             gasPriceSnapshotDao = database.gasPriceSnapshotDao(),
-            runInTransaction = { block -> database.withTransaction { block() } }
+            runInTransaction = { block -> database.withTransaction { block() } },
+            fuelFillUpDao = database.fuelFillUpDao()
         )
     }
 
@@ -541,6 +603,9 @@ object GarageBackupManager {
             .map { ChargingSessionBackup.fromEntity(it) }
         val gasPriceSnapshots = daos.gasPriceSnapshotDao.getAllSnapshotsList()
             .map { GasPriceSnapshotBackup.fromEntity(it) }
+        val fuelFillUps = daos.fuelFillUpDao?.getAllFillUpsList()
+            ?.map { FuelFillUpBackup.fromEntity(it) }
+            .orEmpty()
 
         val wallConnectorMapping = preferencesManager.getWallConnectorCarMapping()
         val preferences = BackupPreferences(
@@ -567,7 +632,8 @@ object GarageBackupManager {
             odometerLogs = odometerLogs,
             utilityBills = utilityBills,
             chargingSessions = chargingSessions,
-            gasPriceSnapshots = gasPriceSnapshots
+            gasPriceSnapshots = gasPriceSnapshots,
+            fuelFillUps = fuelFillUps
         )
     }
 
@@ -614,6 +680,9 @@ object GarageBackupManager {
             if (sanitized.gasPriceSnapshots.isNotEmpty()) {
                 daos.gasPriceSnapshotDao
                     .upsertSnapshots(sanitized.gasPriceSnapshots.map { it.toEntity() })
+            }
+            if (sanitized.fuelFillUps.isNotEmpty()) {
+                daos.fuelFillUpDao?.insertFillUps(sanitized.fuelFillUps.map { it.toEntity() })
             }
         }
 
@@ -696,6 +765,7 @@ object GarageBackupManager {
         daos.utilityBillDao.deleteAllBills()
         daos.chargingSessionDao.deleteAllSessions()
         daos.gasPriceSnapshotDao.deleteAllSnapshots()
+        daos.fuelFillUpDao?.deleteAllFillUps()
         daos.carDao.deleteAllCars()
     }
 }

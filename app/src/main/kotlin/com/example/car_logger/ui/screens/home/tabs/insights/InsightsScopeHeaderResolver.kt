@@ -31,7 +31,8 @@ object InsightsScopeHeaderResolver {
         hasOdometerData: Boolean,
         hasChargingData: Boolean,
         selectedCarId: String?,
-        canGoNext: Boolean
+        canGoNext: Boolean,
+        hasFuelData: Boolean = false
     ): InsightsScopeHeaderState {
         val activeCars = InsightsCalculationEngine.resolveActiveCars(cars)
         val isInsightsWithCars = currentTab == GarageNavigationTab.INSIGHTS && cars.isNotEmpty()
@@ -40,7 +41,8 @@ object InsightsScopeHeaderResolver {
             activeCars.size == 2 -> InsightsVehicleFilterMode.CONNECTED_BUTTON_GROUP
             else -> InsightsVehicleFilterMode.SCROLLABLE_CHIPS
         }
-        val showObservationWindowRow = isInsightsWithCars && (hasOdometerData || hasChargingData)
+        val showObservationWindowRow =
+            isInsightsWithCars && (hasOdometerData || hasChargingData || hasFuelData)
         val showOuterStrip =
             isInsightsWithCars && (vehicleFilterMode != InsightsVehicleFilterMode.HIDDEN || showObservationWindowRow)
         val showResetAffordance = showObservationWindowRow && canGoNext

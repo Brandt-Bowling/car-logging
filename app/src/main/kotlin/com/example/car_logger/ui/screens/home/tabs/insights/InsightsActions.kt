@@ -82,6 +82,7 @@ data class InsightsActions(
     val onSelectVenue: (ChargingVenue) -> Unit = {},
     val onUploadUtilityBillUri: (Uri) -> Unit = {},
     val onUploadChargerUsageUri: (Uri) -> Unit = {},
+    val onLaunchChargerPicker: () -> Unit = {},
     val onOpenManualUtilityBillSheet: () -> Unit = {},
     val onDismissUtilityBillSheet: () -> Unit = {},
     val onSaveUtilityBill: (String, Long, Long, Double, Double, Double, Double?, String?) -> Unit = { _, _, _, _, _, _, _, _ -> },
@@ -98,5 +99,6 @@ data class InsightsActions(
     val onUseSavedBillRate: () -> Unit = {},
     val onSyncWallConnectors: () -> Unit = {},
     val onSyncWorkCharging: () -> Unit = {},
-    val onSyncPublicCharging: () -> Unit = {}
+    val onSyncPublicCharging: () -> Unit = {},
+    val onOpenLogFuel: () -> Unit = {}
 )

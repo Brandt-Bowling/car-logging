@@ -5,6 +5,7 @@ import com.example.car_logger.di.AppContainer
 import com.example.car_logger.services.ai.ElectricityAiParserService
 import com.example.car_logger.services.ai.GeminiHttpClient
 import com.example.car_logger.services.ai.ReceiptParserService
+import com.example.car_logger.services.ai.SmartDocumentScanService
 import com.example.car_logger.services.ai.VehicleImageGeneratorService
 import kotlinx.serialization.Serializable
 import okhttp3.OkHttpClient
@@ -32,6 +33,7 @@ class GeminiAiService(
     private val receiptParserService = ReceiptParserService(preferencesManager, httpClient)
     private val vehicleImageGeneratorService = VehicleImageGeneratorService(preferencesManager, httpClient)
     private val electricityAiParserService = ElectricityAiParserService(preferencesManager, httpClient)
+    private val smartDocumentScanService = SmartDocumentScanService(preferencesManager, httpClient)
 
     companion object {
         fun parseImageGenerationError(statusCode: Int, rawBody: String): String =
@@ -96,4 +98,12 @@ class GeminiAiService(
         fileBytes: ByteArray?
     ): ParsedChargerImportResult =
         electricityAiParserService.parseChargerUsage(fileName, mimeType, fileBytes)
+
+    suspend fun classifyAndExtractDocument(
+        fileName: String,
+        mimeType: String,
+        fileBytes: ByteArray?,
+        activeVehicles: List<ScanVehicleHint>
+    ): SmartDocumentScanResult =
+        smartDocumentScanService.classifyAndExtractDocument(fileName, mimeType, fileBytes, activeVehicles)
 }

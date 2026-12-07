@@ -346,4 +346,36 @@ class InsightsScopeHeaderResolverTest {
         assertTrue(shownRowPastWindow.showObservationWindowRow)
         assertTrue(shownRowPastWindow.showResetAffordance)
     }
+
+    @Test
+    fun `observation window row shows for fuel-only garage in current and past windows`() {
+        val singleGasCar = listOf(car("gas-1", "Civic").copy(isEv = false))
+
+        val currentFuelOnly = InsightsScopeHeaderResolver.resolve(
+            currentTab = GarageNavigationTab.INSIGHTS,
+            cars = singleGasCar,
+            hasOdometerData = false,
+            hasChargingData = false,
+            selectedCarId = null,
+            canGoNext = false,
+            hasFuelData = true
+        )
+        assertTrue(currentFuelOnly.showOuterStrip)
+        assertFalse(currentFuelOnly.showVehicleFilterRow)
+        assertTrue(currentFuelOnly.showObservationWindowRow)
+        assertFalse(currentFuelOnly.showResetAffordance)
+
+        val pastFuelOnly = InsightsScopeHeaderResolver.resolve(
+            currentTab = GarageNavigationTab.INSIGHTS,
+            cars = singleGasCar,
+            hasOdometerData = false,
+            hasChargingData = false,
+            selectedCarId = null,
+            canGoNext = true,
+            hasFuelData = true
+        )
+        assertTrue(pastFuelOnly.showOuterStrip)
+        assertTrue(pastFuelOnly.showObservationWindowRow)
+        assertTrue(pastFuelOnly.showResetAffordance)
+    }
 }

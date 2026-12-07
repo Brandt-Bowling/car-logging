@@ -360,4 +360,77 @@ class InsightsScrollAnchorResolverTest {
         )
         assertEquals(InsightsScrollAnchorTarget(index = 0, scrollOffset = 0), outOfBoundsTarget)
     }
+
+    @Test
+    fun `buildItemKeys and resolveTarget preserve FUEL_ECONOMY anchor across Mileage Split toggle`() {
+        val allWithFuel = InsightsScrollAnchorResolver.buildItemKeys(
+            hasOdometerData = true,
+            showMileageSplitCard = true,
+            showFuelEconomyCard = true
+        )
+        assertEquals(
+            listOf(
+                InsightsListKeys.FLEET,
+                InsightsListKeys.ACTIVITY,
+                InsightsListKeys.ELECTRICITY,
+                InsightsListKeys.GAS,
+                InsightsListKeys.FUEL_ECONOMY,
+                InsightsListKeys.BOTTOM_SPACER
+            ),
+            allWithFuel
+        )
+
+        val singleWithFuel = InsightsScrollAnchorResolver.buildItemKeys(
+            hasOdometerData = true,
+            showMileageSplitCard = false,
+            showFuelEconomyCard = true
+        )
+        assertEquals(
+            listOf(
+                InsightsListKeys.ACTIVITY,
+                InsightsListKeys.ELECTRICITY,
+                InsightsListKeys.GAS,
+                InsightsListKeys.FUEL_ECONOMY,
+                InsightsListKeys.BOTTOM_SPACER
+            ),
+            singleWithFuel
+        )
+
+        val noOdoWithFuel = InsightsScrollAnchorResolver.buildItemKeys(
+            hasOdometerData = false,
+            showMileageSplitCard = false,
+            showFuelEconomyCard = true
+        )
+        assertEquals(
+            listOf(
+                InsightsListKeys.FUEL_ECONOMY,
+                InsightsListKeys.ELECTRICITY,
+                InsightsListKeys.WAITING,
+                InsightsListKeys.BOTTOM_SPACER
+            ),
+            noOdoWithFuel
+        )
+
+        val removedTarget = InsightsScrollAnchorResolver.resolveTarget(
+            previousKeys = allWithFuel,
+            nextKeys = singleWithFuel,
+            anchor = InsightsVisibleAnchorSnapshot(
+                index = 4,
+                key = InsightsListKeys.FUEL_ECONOMY,
+                scrollOffset = 72
+            )
+        )
+        assertEquals(InsightsScrollAnchorTarget(index = 3, scrollOffset = 72), removedTarget)
+
+        val addedTarget = InsightsScrollAnchorResolver.resolveTarget(
+            previousKeys = singleWithFuel,
+            nextKeys = allWithFuel,
+            anchor = InsightsVisibleAnchorSnapshot(
+                index = 3,
+                key = InsightsListKeys.FUEL_ECONOMY,
+                scrollOffset = 72
+            )
+        )
+        assertEquals(InsightsScrollAnchorTarget(index = 4, scrollOffset = 72), addedTarget)
+    }
 }

@@ -5,6 +5,7 @@ object InsightsListKeys {
     const val ACTIVITY = "activity"
     const val ELECTRICITY = "electricity"
     const val GAS = "gas"
+    const val FUEL_ECONOMY = "fuel_economy"
     const val WAITING = "waiting"
     const val BOTTOM_SPACER = "bottom_spacer"
 }
@@ -24,7 +25,8 @@ object InsightsScrollAnchorResolver {
 
     fun buildItemKeys(
         hasOdometerData: Boolean,
-        showMileageSplitCard: Boolean
+        showMileageSplitCard: Boolean,
+        showFuelEconomyCard: Boolean = false
     ): List<String> = buildList {
         if (hasOdometerData) {
             if (showMileageSplitCard) {
@@ -33,7 +35,13 @@ object InsightsScrollAnchorResolver {
             add(InsightsListKeys.ACTIVITY)
             add(InsightsListKeys.ELECTRICITY)
             add(InsightsListKeys.GAS)
+            if (showFuelEconomyCard) {
+                add(InsightsListKeys.FUEL_ECONOMY)
+            }
         } else {
+            if (showFuelEconomyCard) {
+                add(InsightsListKeys.FUEL_ECONOMY)
+            }
             add(InsightsListKeys.ELECTRICITY)
             add(InsightsListKeys.WAITING)
         }
