@@ -5,8 +5,51 @@ import androidx.compose.runtime.Immutable
 import com.example.car_logger.data.insights.ChargingVenue
 import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
+import com.example.car_logger.data.vehicle.ComparisonVehicleSelection
+import com.example.car_logger.data.vehicle.EpaCatalogVehicle
+import com.example.car_logger.services.FuelEconomyMenuOption
+import com.example.car_logger.services.FuelEconomyVehicleDetail
 import com.example.car_logger.services.ParsedChargerImportResult
 import com.example.car_logger.services.ParsedUtilityBillDraft
+
+@Immutable
+data class ComparisonVehiclePickerUiState(
+    val searchQuery: String = "",
+    val searchResults: List<EpaCatalogVehicle> = emptyList(),
+    val availableYears: List<Int> = emptyList(),
+    val selectedYear: Int? = null,
+    val availableMakes: List<String> = emptyList(),
+    val selectedMake: String? = null,
+    val availableModels: List<String> = emptyList(),
+    val selectedModel: String? = null,
+    val availableOptions: List<FuelEconomyMenuOption> = emptyList(),
+    val selectedOption: FuelEconomyMenuOption? = null,
+    val resolvedVehicle: FuelEconomyVehicleDetail? = null,
+    val isLoadingYears: Boolean = false,
+    val isLoadingMakes: Boolean = false,
+    val isLoadingModels: Boolean = false,
+    val isLoadingOptions: Boolean = false,
+    val isLoadingVehicleDetail: Boolean = false,
+    val liveErrorMessage: String? = null
+) {
+    val isLiveLoading: Boolean
+        get() = isLoadingYears || isLoadingMakes || isLoadingModels || isLoadingOptions || isLoadingVehicleDetail
+}
+
+@Immutable
+data class ComparisonPickerCallbacks(
+    val onSearchQueryChange: (String) -> Unit = {},
+    val onOpenLiveLookup: () -> Unit = {},
+    val onSelectLiveYear: (Int) -> Unit = {},
+    val onSelectLiveMake: (String) -> Unit = {},
+    val onSelectLiveModel: (String) -> Unit = {},
+    val onSelectLiveOption: (FuelEconomyMenuOption) -> Unit = {},
+    val onRetryLiveLookup: () -> Unit = {},
+    val onDismiss: () -> Unit = {},
+    val onSaveSelection: (ComparisonVehicleSelection) -> Unit = {},
+    val onResetToFallback: () -> Unit = {},
+    val onUpdateFallbackBaselineMpg: (Float) -> Unit = {}
+)
 
 @Immutable
 data class InsightsElectricityImportState(
@@ -26,7 +69,20 @@ data class InsightsActions(
     val onNextPeriod: () -> Unit = {},
     val onResetPeriod: () -> Unit = {},
     val onUpdateGasPrice: (Float) -> Unit = {},
+    val onSetGasPriceStateCode: (String) -> Unit = {},
+    val onSetUseCustomGasPrice: (Boolean) -> Unit = {},
+    val onSyncGasPriceNow: () -> Unit = {},
     val onUpdateBaselineMpg: (Float) -> Unit = {},
+    val onUpdateVehicleComparisonVehicle: (carId: String, selection: ComparisonVehicleSelection) -> Unit = { _, _ -> },
+    val onClearVehicleComparisonVehicle: (carId: String) -> Unit = {},
+    val onOpenComparisonPicker: () -> Unit = {},
+    val onSearchComparisonCatalog: (String) -> Unit = {},
+    val onOpenLiveComparisonLookup: () -> Unit = {},
+    val onSelectLiveComparisonYear: (Int) -> Unit = {},
+    val onSelectLiveComparisonMake: (String) -> Unit = {},
+    val onSelectLiveComparisonModel: (String) -> Unit = {},
+    val onSelectLiveComparisonOption: (FuelEconomyMenuOption) -> Unit = {},
+    val onRetryLiveComparisonLookup: () -> Unit = {},
     val onSelectVenue: (ChargingVenue) -> Unit = {},
     val onUploadUtilityBillUri: (Uri) -> Unit = {},
     val onUploadChargerUsageUri: (Uri) -> Unit = {},

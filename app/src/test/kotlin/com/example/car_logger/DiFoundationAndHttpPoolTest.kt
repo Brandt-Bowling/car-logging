@@ -9,11 +9,14 @@ import com.example.car_logger.data.local.AndroidUriContentReader
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.UriContentReader
 import com.example.car_logger.data.local.dao.CarDao
+import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.entity.CarEntity
+import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.di.AppContainer
 import com.example.car_logger.services.AndroidSyncSchedulerController
 import com.example.car_logger.services.AutoDevService
 import com.example.car_logger.services.ChargerSyncScheduler
+import com.example.car_logger.services.GasPriceSyncService
 import com.example.car_logger.services.GeminiAiService
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.SyncSchedulerController
@@ -147,7 +150,9 @@ class DiFoundationAndHttpPoolTest {
             onScheduleWorkChargingSync = { ctx, sh, sm, eh, em ->
                 calls += ctx to "scheduleWork($sh:$sm-$eh:$em)"
             },
-            onCancelWorkChargingSync = { ctx -> calls += ctx to "cancelWork" }
+            onCancelWorkChargingSync = { ctx -> calls += ctx to "cancelWork" },
+            onScheduleDailyGasPriceSync = { ctx -> calls += ctx to "scheduleGasPrice" },
+            onCancelDailyGasPriceSync = { ctx -> calls += ctx to "cancelGasPrice" }
         )
 
         controller.scheduleDailyOdometerPoll()
@@ -156,8 +161,10 @@ class DiFoundationAndHttpPoolTest {
         controller.cancelChargerSync()
         controller.scheduleWorkChargingSync(startHour = 9, startMinute = 15, endHour = 16, endMinute = 45)
         controller.cancelWorkChargingSync()
+        controller.scheduleDailyGasPriceSync()
+        controller.cancelDailyGasPriceSync()
 
-        assertEquals(6, calls.size)
+        assertEquals(8, calls.size)
         calls.forEach { (ctx, _) -> assertSame(fakeContext, ctx) }
         assertEquals(
             listOf(
@@ -166,7 +173,9 @@ class DiFoundationAndHttpPoolTest {
                 "scheduleCharger(6:30)",
                 "cancelCharger",
                 "scheduleWork(9:15-16:45)",
-                "cancelWork"
+                "cancelWork",
+                "scheduleGasPrice",
+                "cancelGasPrice"
             ),
             calls.map { it.second }
         )
@@ -187,6 +196,8 @@ class DiFoundationAndHttpPoolTest {
         assertSame(container.httpClient, container.httpClient)
         assertSame(container.uriContentReader, container.uriContentReader)
         assertSame(container.syncSchedulerController, container.syncSchedulerController)
+        assertSame(container.fuelEconomyApiClient, container.fuelEconomyApiClient)
+        assertSame(container.comparisonVehicleCatalog, container.comparisonVehicleCatalog)
     }
 
     @Test
@@ -234,7 +245,15 @@ class DiFoundationAndHttpPoolTest {
             val autoDev = AutoDevService(preferencesManager = prefs)
             val odometerSync = OdometerSyncService(preferencesManager = prefs, carDao = carDao)
             val gemini = GeminiAiService()
+            val gasPriceSync = GasPriceSyncService(
+                preferencesManager = prefs,
+                gasPriceSnapshotDao = NoOpGasPriceSnapshotDao
+            )
             val base = AppContainer.defaultHttpClient
+
+            assertSame(base, gasPriceSync.httpClient)
+            assertSame(base.connectionPool, gasPriceSync.httpClient.connectionPool)
+            assertSame(base.dispatcher, gasPriceSync.httpClient.dispatcher)
 
             assertSame(base.connectionPool, autoDev.client.connectionPool)
             assertSame(base.dispatcher, autoDev.client.dispatcher)
@@ -297,6 +316,24 @@ class DiFoundationAndHttpPoolTest {
         override fun cancelWorkChargingSync() {
             events += "cancelWork"
         }
+
+        override fun scheduleDailyGasPriceSync() {
+            events += "scheduleGasPrice"
+        }
+
+        override fun cancelDailyGasPriceSync() {
+            events += "cancelGasPrice"
+        }
+    }
+
+    private object NoOpGasPriceSnapshotDao : GasPriceSnapshotDao {
+        override fun getAllSnapshots(): Flow<List<GasPriceSnapshotEntity>> = flowOf(emptyList())
+        override suspend fun getAllSnapshotsList(): List<GasPriceSnapshotEntity> = emptyList()
+        override fun getRecentSnapshots(limit: Int): Flow<List<GasPriceSnapshotEntity>> = flowOf(emptyList())
+        override suspend fun getLatestSnapshot(): GasPriceSnapshotEntity? = null
+        override suspend fun upsertSnapshot(snapshot: GasPriceSnapshotEntity) = Unit
+        override suspend fun upsertSnapshots(snapshots: List<GasPriceSnapshotEntity>) = Unit
+        override suspend fun deleteAllSnapshots() = Unit
     }
 
     private class NoOpCarDao : CarDao {
@@ -318,6 +355,13 @@ class DiFoundationAndHttpPoolTest {
         ) = Unit
         override suspend fun updateTelemetryStatus(carId: String, provider: String, status: String) = Unit
         override suspend fun updateDriveFolder(carId: String, folderId: String?, folderName: String?) = Unit
+        override suspend fun updateComparisonVehicle(
+            carId: String,
+            name: String?,
+            mpg: Float?,
+            year: Int?,
+            source: String?
+        ) = Unit
         override suspend fun deleteCar(car: CarEntity) = Unit
         override suspend fun deleteCarById(carId: String) = Unit
         override suspend fun deleteAllCars() = Unit

@@ -7,14 +7,27 @@ import com.example.car_logger.data.backup.CarBackup
 import com.example.car_logger.data.backup.ChargingSessionBackup
 import com.example.car_logger.data.backup.GarageBackupManager
 import com.example.car_logger.data.backup.GarageBackupPayload
+import com.example.car_logger.data.backup.GasPriceSnapshotBackup
 import com.example.car_logger.data.backup.GloveboxBackup
 import com.example.car_logger.data.backup.MaintenanceRecordBackup
 import com.example.car_logger.data.backup.OdometerLogBackup
 import com.example.car_logger.data.backup.TireBackup
 import com.example.car_logger.data.backup.UtilityBillBackup
 import com.example.car_logger.data.local.PreferencesManager
+import com.example.car_logger.data.local.dao.GloveboxDao
+import com.example.car_logger.data.local.dao.MaintenanceRecordDao
+import com.example.car_logger.data.local.dao.TireDao
+import com.example.car_logger.data.local.dao.UtilityBillDao
+import com.example.car_logger.data.local.entity.CarEntity
+import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
+import com.example.car_logger.data.local.entity.GloveboxEntity
+import com.example.car_logger.data.local.entity.MaintenanceRecordEntity
+import com.example.car_logger.data.local.entity.TireEntity
+import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.mock.MockDataSeeder
+import com.example.car_logger.data.security.AesGcmSecretCipher
 import com.example.car_logger.services.ElectricityImportParser
+import com.example.car_logger.telemetry.TelemetryTestFixtures
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -23,9 +36,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -337,5 +353,320 @@ class GarageBackupAndMockDataTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun `round-trip export and restore preserves per-vehicle comparison vehicle fields`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val sourceDb = createFakeBackupDb()
+            sourceDb.carDao.insertCar(
+                CarEntity(
+                    id = "car_ev_1",
+                    make = "Tesla",
+                    model = "Model Y",
+                    year = 2024,
+                    isEv = true,
+                    comparisonVehicleName = "Toyota RAV4",
+                    comparisonVehicleMpg = 27.5f,
+                    comparisonVehicleYear = 2022,
+                    comparisonVehicleSource = "EPA"
+                )
+            )
+            sourceDb.carDao.insertCar(
+                CarEntity(
+                    id = "car_ev_2",
+                    make = "Chevrolet",
+                    model = "Blazer EV",
+                    year = 2025,
+                    isEv = true
+                )
+            )
+
+            val sourcePrefs = createPrefs(scope, "src_comp_${System.nanoTime()}")
+            val payload = GarageBackupManager.createPayload(sourceDb.daos, sourcePrefs)
+            val json = GarageBackupManager.encodeToJson(payload)
+            val decoded = GarageBackupManager.decodeFromJson(json)
+
+            val targetDb = createFakeBackupDb()
+            val targetPrefs = createPrefs(scope, "dst_comp_${System.nanoTime()}")
+            GarageBackupManager.restorePayload(targetDb.daos, targetPrefs, decoded)
+
+            val restoredEv1 = targetDb.carDao.getCarById("car_ev_1")!!
+            assertEquals("Toyota RAV4", restoredEv1.comparisonVehicleName)
+            assertEquals(27.5f, restoredEv1.comparisonVehicleMpg)
+            assertEquals(2022, restoredEv1.comparisonVehicleYear)
+            assertEquals("EPA", restoredEv1.comparisonVehicleSource)
+
+            val restoredEv2 = targetDb.carDao.getCarById("car_ev_2")!!
+            assertNull(restoredEv2.comparisonVehicleName)
+            assertNull(restoredEv2.comparisonVehicleMpg)
+            assertNull(restoredEv2.comparisonVehicleYear)
+            assertNull(restoredEv2.comparisonVehicleSource)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `export and restore preserves non-secret gas price preferences and excludes oilPriceApiKey`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val sourceDb = createFakeBackupDb()
+            val sourcePrefs = createPrefs(scope, "src_gas_prefs_${System.nanoTime()}")
+            sourcePrefs.setGasPrice(3.49f)
+            sourcePrefs.setBaselineMpg(31.5f)
+            sourcePrefs.setGasPriceStateCode("oh")
+            sourcePrefs.setUseCustomGasPrice(true)
+            sourcePrefs.setOilPriceApiKey("oil_secret_key_do_not_export_12345")
+
+            val payload = GarageBackupManager.createPayload(sourceDb.daos, sourcePrefs)
+            val json = GarageBackupManager.encodeToJson(payload)
+
+            assertFalse(json.contains("oil_secret_key_do_not_export_12345"))
+            assertFalse(json.contains("oilPriceApiKey"))
+
+            val decoded = GarageBackupManager.decodeFromJson(json)
+            assertEquals("OH", decoded.preferences?.gasPriceStateCode)
+            assertEquals(true, decoded.preferences?.useCustomGasPrice)
+
+            val targetDb = createFakeBackupDb()
+            val targetPrefs = createPrefs(scope, "dst_gas_prefs_${System.nanoTime()}")
+            GarageBackupManager.restorePayload(targetDb.daos, targetPrefs, decoded)
+
+            assertEquals(3.49f, targetPrefs.getGasPrice(), 0.001f)
+            assertEquals(31.5f, targetPrefs.getBaselineMpg(), 0.001f)
+            assertEquals("OH", targetPrefs.getGasPriceStateCode())
+            assertTrue(targetPrefs.getUseCustomGasPrice())
+            assertNull(targetPrefs.getOilPriceApiKey())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `export and restore preserves gas price snapshots and clears stale snapshots in transaction`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val sourceDb = createFakeBackupDb()
+            sourceDb.gasPriceSnapshotDao.upsertSnapshots(
+                listOf(
+                    GasPriceSnapshotEntity(
+                        dateIso = "2026-11-19",
+                        epochDay = LocalDate.of(2026, 11, 19).toEpochDay(),
+                        stateCode = "OH",
+                        pricePerGallon = 3.12,
+                        fetchedAtMs = 1_795_000_000_000L
+                    ),
+                    GasPriceSnapshotEntity(
+                        dateIso = "2026-11-20",
+                        epochDay = LocalDate.of(2026, 11, 20).toEpochDay(),
+                        stateCode = "OH",
+                        pricePerGallon = 3.15,
+                        fetchedAtMs = 1_795_086_400_000L
+                    )
+                )
+            )
+            val sourcePrefs = createPrefs(scope, "src_snap_${System.nanoTime()}")
+
+            val payload = GarageBackupManager.createPayload(sourceDb.daos, sourcePrefs)
+            val json = GarageBackupManager.encodeToJson(payload)
+            val decoded = GarageBackupManager.decodeFromJson(json)
+            assertEquals(2, decoded.gasPriceSnapshots.size)
+
+            val targetDb = createFakeBackupDb()
+            targetDb.gasPriceSnapshotDao.upsertSnapshot(
+                GasPriceSnapshotEntity(
+                    dateIso = "2026-11-01",
+                    epochDay = LocalDate.of(2026, 11, 1).toEpochDay(),
+                    stateCode = "CA",
+                    pricePerGallon = 4.95,
+                    fetchedAtMs = 1_793_500_000_000L
+                )
+            )
+            val targetPrefs = createPrefs(scope, "dst_snap_${System.nanoTime()}")
+
+            val summary = GarageBackupManager.restorePayload(targetDb.daos, targetPrefs, decoded)
+
+            assertEquals(1, targetDb.transactionCount)
+            assertEquals(2, summary.gasPriceSnapshotCount)
+            val restored = targetDb.gasPriceSnapshotDao.getAllSnapshotsList()
+            assertEquals(listOf("2026-11-20", "2026-11-19"), restored.map { it.dateIso })
+            assertEquals(3.15, restored[0].pricePerGallon, 0.0001)
+            assertEquals("OH", restored[0].stateCode)
+            assertEquals(1_795_086_400_000L, restored[0].fetchedAtMs)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `sanitizePayload filters invalid gas price snapshots and normalizes valid ones`() {
+        val validEpoch = LocalDate.of(2026, 11, 20).toEpochDay()
+        val payload = GarageBackupPayload(
+            exportedAtMs = 1000L,
+            gasPriceSnapshots = listOf(
+                GasPriceSnapshotBackup("  ", validEpoch, "OH", 3.15, 100L),
+                GasPriceSnapshotBackup("2026-11-18", validEpoch - 2, "OH", 0.0, 100L),
+                GasPriceSnapshotBackup("2026-11-18", validEpoch - 2, "OH", -2.50, 100L),
+                GasPriceSnapshotBackup("2026-11-18", validEpoch - 2, "OH", Double.NaN, 100L),
+                GasPriceSnapshotBackup("2026-11-18", validEpoch - 2, "OH", Double.POSITIVE_INFINITY, 100L),
+                GasPriceSnapshotBackup("2026-11-18", validEpoch - 2, "   ", 3.10, 100L),
+                GasPriceSnapshotBackup("2026-11-18", validEpoch - 2, "ZZ", 3.10, 100L),
+                GasPriceSnapshotBackup(" 2026-11-20 ", validEpoch, " oh ", 3.25, 200L),
+                GasPriceSnapshotBackup("2026-11-20", validEpoch, "CA", 4.50, 300L)
+            )
+        )
+
+        val sanitized = GarageBackupManager.sanitizePayload(payload)
+        assertEquals(1, sanitized.gasPriceSnapshots.size)
+        val kept = sanitized.gasPriceSnapshots.single()
+        assertEquals("2026-11-20", kept.dateIso)
+        assertEquals("OH", kept.stateCode)
+        assertEquals(3.25, kept.pricePerGallon, 0.0001)
+    }
+
+    @Test
+    fun `legacy v1 backup JSON missing new fields decodes and restores cleanly`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val legacyJson = """
+                {
+                  "schemaVersion": 1,
+                  "exportedAtMs": 1750000000000,
+                  "appVersionName": "1.1.42-beta",
+                  "preferences": {
+                    "garageName": "Legacy Garage",
+                    "gasPrice": 3.75,
+                    "baselineMpg": 27.0,
+                    "defaultElectricityRate": 0.16,
+                    "useCustomElectricityRate": false
+                  },
+                  "cars": [
+                    {
+                      "id": "legacy_car_1",
+                      "make": "Tesla",
+                      "model": "Model 3",
+                      "year": 2022,
+                      "isEv": true
+                    }
+                  ]
+                }
+            """.trimIndent()
+
+            val decoded = GarageBackupManager.decodeFromJson(legacyJson)
+            assertTrue(decoded.gasPriceSnapshots.isEmpty())
+            assertNull(decoded.preferences?.gasPriceStateCode)
+            assertNull(decoded.preferences?.useCustomGasPrice)
+            val legacyCar = decoded.cars.single()
+            assertNull(legacyCar.comparisonVehicleName)
+            assertNull(legacyCar.comparisonVehicleMpg)
+            assertNull(legacyCar.comparisonVehicleYear)
+            assertNull(legacyCar.comparisonVehicleSource)
+
+            val targetDb = createFakeBackupDb()
+            val targetPrefs = createPrefs(scope, "legacy_restore_${System.nanoTime()}")
+            val summary = GarageBackupManager.restorePayload(targetDb.daos, targetPrefs, decoded)
+
+            assertEquals(1, summary.carCount)
+            assertEquals(0, summary.gasPriceSnapshotCount)
+            assertEquals("Legacy Garage", targetPrefs.getGarageName())
+            assertEquals(3.75f, targetPrefs.getGasPrice(), 0.001f)
+            assertEquals(27.0f, targetPrefs.getBaselineMpg(), 0.001f)
+            assertNull(targetPrefs.getGasPriceStateCode())
+            assertFalse(targetPrefs.getUseCustomGasPrice())
+
+            val restoredCar = targetDb.carDao.getCarById("legacy_car_1")!!
+            assertNull(restoredCar.comparisonVehicleName)
+            assertNull(restoredCar.comparisonVehicleMpg)
+            assertNull(restoredCar.comparisonVehicleYear)
+            assertNull(restoredCar.comparisonVehicleSource)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private fun createPrefs(scope: CoroutineScope, folderName: String): PreferencesManager {
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = scope,
+            produceFile = { File(tempFolder.newFolder(folderName), "prefs.preferences_pb") }
+        )
+        return PreferencesManager(dataStore, AesGcmSecretCipher.createInMemory())
+    }
+
+    private class FakeBackupDb {
+        val carDao = TelemetryTestFixtures.FakeCarDao()
+        val maintenanceRecordDao = NoOpMaintenanceRecordDao()
+        val tireDao = NoOpTireDao()
+        val gloveboxDao = NoOpGloveboxDao()
+        val odometerLogDao = TelemetryTestFixtures.FakeOdometerLogDao()
+        val utilityBillDao = NoOpUtilityBillDao()
+        val chargingSessionDao = TelemetryTestFixtures.FakeChargingSessionDao()
+        val gasPriceSnapshotDao = GasPriceSyncServiceTest.FakeGasPriceSnapshotDao()
+        var transactionCount = 0
+
+        val daos = GarageBackupManager.BackupDaos(
+            carDao = carDao,
+            maintenanceRecordDao = maintenanceRecordDao,
+            tireDao = tireDao,
+            gloveboxDao = gloveboxDao,
+            odometerLogDao = odometerLogDao,
+            utilityBillDao = utilityBillDao,
+            chargingSessionDao = chargingSessionDao,
+            gasPriceSnapshotDao = gasPriceSnapshotDao,
+            runInTransaction = { block ->
+                transactionCount++
+                block()
+            }
+        )
+    }
+
+    private fun createFakeBackupDb(): FakeBackupDb = FakeBackupDb()
+
+    private class NoOpMaintenanceRecordDao : MaintenanceRecordDao {
+        override fun getAllRecords(): Flow<List<MaintenanceRecordEntity>> = flowOf(emptyList())
+        override suspend fun getAllRecordsList(): List<MaintenanceRecordEntity> = emptyList()
+        override fun getRecordsForCar(carId: String): Flow<List<MaintenanceRecordEntity>> = flowOf(emptyList())
+        override suspend fun getRecordsListForCar(carId: String): List<MaintenanceRecordEntity> = emptyList()
+        override suspend fun getRecordByDriveFileId(driveFileId: String): MaintenanceRecordEntity? = null
+        override suspend fun getRecordById(id: String): MaintenanceRecordEntity? = null
+        override suspend fun insertRecord(record: MaintenanceRecordEntity) = Unit
+        override suspend fun insertRecords(records: List<MaintenanceRecordEntity>) = Unit
+        override suspend fun updateRecord(record: MaintenanceRecordEntity) = Unit
+        override suspend fun deleteRecord(record: MaintenanceRecordEntity) = Unit
+        override suspend fun deleteRecordById(id: String) = Unit
+        override suspend fun deleteRecordsForCar(carId: String) = Unit
+        override suspend fun deleteAllRecords() = Unit
+    }
+
+    private class NoOpTireDao : TireDao {
+        override fun getActiveTireForCar(carId: String): Flow<TireEntity?> = flowOf(null)
+        override fun getAllTiresForCar(carId: String): Flow<List<TireEntity>> = flowOf(emptyList())
+        override fun getAllTires(): Flow<List<TireEntity>> = flowOf(emptyList())
+        override suspend fun getAllTiresList(): List<TireEntity> = emptyList()
+        override suspend fun insertTire(tire: TireEntity) = Unit
+        override suspend fun insertTires(tires: List<TireEntity>) = Unit
+        override suspend fun updateTire(tire: TireEntity) = Unit
+        override suspend fun deleteTire(tire: TireEntity) = Unit
+        override suspend fun deleteAllTires() = Unit
+    }
+
+    private class NoOpGloveboxDao : GloveboxDao {
+        override fun getGloveboxForCar(carId: String): Flow<GloveboxEntity?> = flowOf(null)
+        override suspend fun getGloveboxDirect(carId: String): GloveboxEntity? = null
+        override suspend fun getAllGloveboxesList(): List<GloveboxEntity> = emptyList()
+        override suspend fun upsertGlovebox(glovebox: GloveboxEntity) = Unit
+        override suspend fun upsertGloveboxes(gloveboxes: List<GloveboxEntity>) = Unit
+        override suspend fun deleteAllGloveboxes() = Unit
+    }
+
+    private class NoOpUtilityBillDao : UtilityBillDao {
+        override fun getAllBills(): Flow<List<UtilityBillEntity>> = flowOf(emptyList())
+        override suspend fun getAllBillsList(): List<UtilityBillEntity> = emptyList()
+        override suspend fun findByPeriod(startDateMs: Long, endDateMs: Long): UtilityBillEntity? = null
+        override suspend fun insertBill(bill: UtilityBillEntity) = Unit
+        override suspend fun insertBills(bills: List<UtilityBillEntity>) = Unit
+        override suspend fun deleteBillById(id: String) = Unit
+        override suspend fun deleteAllBills() = Unit
     }
 }

@@ -3,6 +3,7 @@ package com.example.car_logger.ui.screens.home
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.car_logger.data.gas.UsStateCatalog
 import com.example.car_logger.data.insights.ChargingVenue
 import com.example.car_logger.data.insights.InsightsCalculationEngine
 import com.example.car_logger.data.insights.InsightsTimeGranularity
@@ -13,22 +14,31 @@ import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.UriContentReader
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.ChargingSessionDao
+import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.dao.MaintenanceRecordDao
 import com.example.car_logger.data.local.dao.OdometerLogDao
 import com.example.car_logger.data.local.dao.TireDao
 import com.example.car_logger.data.local.dao.UtilityBillDao
 import com.example.car_logger.data.local.entity.CarEntity
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
+import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.MaintenanceRecordEntity
 import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.MaintenanceRecord
+import com.example.car_logger.data.vehicle.ComparisonVehicleCatalog
+import com.example.car_logger.data.vehicle.ComparisonVehicleSelection
 import com.example.car_logger.data.vehicle.VehicleImageRepository
+import com.example.car_logger.services.FuelEconomyMenuOption
+import com.example.car_logger.services.GasPriceSyncService
 import com.example.car_logger.services.GeminiAiService
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.ParsedChargerImportResult
 import com.example.car_logger.services.ParsedUtilityBillDraft
+import com.example.car_logger.services.SyncSchedulerController
 import com.example.car_logger.ui.components.GarageNavigationTab
+import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerUiState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -51,11 +61,15 @@ class HomeViewModel(
     internal val odometerLogDao: OdometerLogDao,
     internal val utilityBillDao: UtilityBillDao,
     internal val chargingSessionDao: ChargingSessionDao,
+    internal val gasPriceSnapshotDao: GasPriceSnapshotDao,
     internal val preferencesManager: PreferencesManager,
     internal val odometerSyncService: OdometerSyncService,
     internal val vehicleImageRepository: VehicleImageRepository,
     internal val geminiAiService: GeminiAiService,
-    private val uriContentReader: UriContentReader
+    private val uriContentReader: UriContentReader,
+    private val comparisonVehicleCatalog: ComparisonVehicleCatalog,
+    internal val gasPriceSyncService: GasPriceSyncService,
+    private val syncSchedulerController: SyncSchedulerController
 ) : ViewModel() {
 
     private var initialTelemetryChecked = false
@@ -112,6 +126,16 @@ class HomeViewModel(
     private val _insightsPeriodOffset = MutableStateFlow(0)
     val insightsPeriodOffset: StateFlow<Int> = _insightsPeriodOffset.asStateFlow()
 
+    private val _isSyncingGasPrice = MutableStateFlow(false)
+
+    private val comparisonCatalogController = ComparisonCatalogController(
+        scope = viewModelScope,
+        comparisonVehicleCatalog = comparisonVehicleCatalog
+    )
+
+    val comparisonPickerState: StateFlow<ComparisonVehiclePickerUiState> =
+        comparisonCatalogController.comparisonPickerState
+
     private val electricityImportController = ElectricityImportController(
         scope = viewModelScope,
         utilityBillDao = utilityBillDao,
@@ -148,19 +172,62 @@ class HomeViewModel(
         val useCustomElectricityRate: Boolean
     )
 
+    private data class GasPricePreferencesState(
+        val snapshots: List<GasPriceSnapshotEntity>,
+        val useCustomGasPrice: Boolean,
+        val stateCode: String?,
+        val lastSyncTimeMs: Long,
+        val lastSyncStatus: String?,
+        val isSyncing: Boolean,
+        val oilPriceApiKeyConfigured: Boolean
+    )
+
+    private data class GasPriceCalcPrefs(
+        val useCustomGasPrice: Boolean,
+        val stateCode: String?,
+        val lastSyncTimeMs: Long,
+        val lastSyncStatus: String?
+    )
+
+    private val gasPricePreferencesFlow = combine(
+        gasPriceSnapshotDao.getAllSnapshots(),
+        combine(
+            preferencesManager.useCustomGasPriceFlow,
+            preferencesManager.gasPriceStateCodeFlow,
+            preferencesManager.lastGasPriceSyncTimeMsFlow,
+            preferencesManager.lastGasPriceSyncStatusFlow,
+            ::GasPriceCalcPrefs
+        ),
+        combine(_isSyncingGasPrice, preferencesManager.oilPriceApiKeyFlow, ::Pair)
+    ) { snapshots, calcPrefs, (isSyncing, apiKey) ->
+        GasPricePreferencesState(
+            snapshots = snapshots,
+            useCustomGasPrice = calcPrefs.useCustomGasPrice,
+            stateCode = calcPrefs.stateCode,
+            lastSyncTimeMs = calcPrefs.lastSyncTimeMs,
+            lastSyncStatus = calcPrefs.lastSyncStatus,
+            isSyncing = isSyncing,
+            oilPriceApiKeyConfigured = !apiKey.isNullOrBlank()
+        )
+    }
+
     val insightsUiState: StateFlow<InsightsUiState> = combine(
         cars,
         odometerLogDao.getAllLogs(),
         combine(insightsGranularity, insightsVehicleFilter, insightsPeriodOffset, ::Triple),
         combine(
-            preferencesManager.gasPriceFlow,
-            preferencesManager.baselineMpgFlow,
-            preferencesManager.defaultElectricityRateFlow,
-            preferencesManager.useCustomElectricityRateFlow,
-            ::PricingPreferences
+            combine(
+                preferencesManager.gasPriceFlow,
+                preferencesManager.baselineMpgFlow,
+                preferencesManager.defaultElectricityRateFlow,
+                preferencesManager.useCustomElectricityRateFlow,
+                ::PricingPreferences
+            ),
+            gasPricePreferencesFlow,
+            ::Pair
         ),
         combine(utilityBillDao.getAllBills(), chargingSessionDao.getAllSessions(), ::Pair)
-    ) { carList, logs, (gran, selectedCar, offset), pricing, (bills, sessions) ->
+    ) { carList, logs, (gran, selectedCar, offset), (pricing, gasState), (bills, sessions) ->
         InsightsCalculationEngine.computeUiState(
             cars = carList,
             allLogs = logs,
@@ -172,7 +239,15 @@ class HomeViewModel(
             utilityBills = bills,
             chargingSessions = sessions,
             defaultElectricityRate = pricing.defaultElectricityRate,
-            useCustomElectricityRate = pricing.useCustomElectricityRate
+            useCustomElectricityRate = pricing.useCustomElectricityRate,
+            gasPriceSnapshots = gasState.snapshots,
+            useCustomGasPrice = gasState.useCustomGasPrice,
+            gasPriceStateCode = gasState.stateCode
+        ).copy(
+            lastGasPriceSyncTimeMs = gasState.lastSyncTimeMs.takeIf { it > 0L },
+            lastGasPriceSyncStatus = gasState.lastSyncStatus,
+            isSyncingGasPrice = gasState.isSyncing,
+            oilPriceApiKeyConfigured = gasState.oilPriceApiKeyConfigured
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), InsightsUiState())
 
@@ -237,9 +312,94 @@ class HomeViewModel(
         viewModelScope.launch { preferencesManager.setGasPrice(price) }
     }
 
-    fun updateComparisonBaselineMpg(mpg: Float) {
-        viewModelScope.launch { preferencesManager.setBaselineMpg(mpg) }
+    fun setGasPriceStateCode(code: String) {
+        viewModelScope.launch {
+            GasPriceSyncService.updateStateCodeAndScheduleSync(
+                stateCode = code,
+                preferencesManager = preferencesManager,
+                syncSchedulerController = syncSchedulerController
+            )
+        }
     }
+
+    fun setUseCustomGasPrice(useCustom: Boolean) {
+        viewModelScope.launch { preferencesManager.setUseCustomGasPrice(useCustom) }
+    }
+
+    fun syncLocalGasPriceNow() {
+        if (_isSyncingGasPrice.value) return
+        viewModelScope.launch {
+            _isSyncingGasPrice.value = true
+            try {
+                val result = gasPriceSyncService.syncTodayWithTrialBackfill()
+                _toastMessage.emit(GasPriceSyncService.formatSyncResultMessage(result))
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                _isSyncingGasPrice.value = false
+            }
+        }
+    }
+
+    fun updateComparisonBaselineMpg(mpg: Float) {
+        val sanitized = mpg.takeIf { it.isFinite() && it > 0f } ?: return
+        viewModelScope.launch { preferencesManager.setBaselineMpg(sanitized) }
+    }
+
+    fun updateVehicleComparisonVehicle(
+        carId: String,
+        selection: ComparisonVehicleSelection
+    ) {
+        updateVehicleComparisonVehicle(
+            carId = carId,
+            name = selection.name,
+            mpg = selection.mpg,
+            year = selection.year,
+            source = selection.source.storageValue
+        )
+    }
+
+    fun updateVehicleComparisonVehicle(
+        carId: String,
+        name: String,
+        mpg: Float,
+        year: Int?,
+        source: String
+    ) {
+        val trimmedName = name.trim().takeIf { it.isNotEmpty() } ?: return
+        val clampedMpg = mpg.takeIf { it > 0f } ?: return
+        viewModelScope.launch {
+            carDao.updateComparisonVehicle(
+                carId = carId,
+                name = trimmedName,
+                mpg = clampedMpg,
+                year = year,
+                source = source.trim().takeIf { it.isNotEmpty() }
+            )
+        }
+    }
+
+    fun clearVehicleComparisonVehicle(carId: String) {
+        viewModelScope.launch {
+            carDao.updateComparisonVehicle(
+                carId = carId,
+                name = null,
+                mpg = null,
+                year = null,
+                source = null
+            )
+        }
+    }
+
+    fun openComparisonVehiclePicker() = comparisonCatalogController.openComparisonVehiclePicker()
+    fun searchComparisonCatalog(query: String) = comparisonCatalogController.searchComparisonCatalog(query)
+    fun openLiveComparisonLookup() = comparisonCatalogController.openLiveComparisonLookup()
+    fun selectLiveComparisonYear(year: Int) = comparisonCatalogController.selectLiveComparisonYear(year)
+    fun selectLiveComparisonMake(make: String) = comparisonCatalogController.selectLiveComparisonMake(make)
+    fun selectLiveComparisonModel(model: String) = comparisonCatalogController.selectLiveComparisonModel(model)
+    fun selectLiveComparisonOption(option: FuelEconomyMenuOption) =
+        comparisonCatalogController.selectLiveComparisonOption(option)
+    fun retryLiveComparisonLookup() = comparisonCatalogController.retryLiveComparisonLookup()
 
     fun setTab(tab: GarageNavigationTab) {
         _currentTab.value = tab

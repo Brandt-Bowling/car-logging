@@ -31,6 +31,7 @@ import com.example.car_logger.ui.screens.home.tabs.settings.BackupSettingsSectio
 import com.example.car_logger.ui.screens.home.tabs.settings.BetaToolsSettingsSection
 import com.example.car_logger.ui.screens.home.tabs.settings.GeneralSettingsSection
 import com.example.car_logger.ui.screens.home.tabs.settings.HomeChargingSettingsSection
+import com.example.car_logger.ui.screens.home.tabs.settings.LocalGasPriceSettingsSection
 import com.example.car_logger.ui.screens.home.tabs.settings.PublicChargingSettingsSection
 import com.example.car_logger.ui.screens.home.tabs.settings.SettingsActiveDialogHost
 import com.example.car_logger.ui.screens.home.tabs.settings.SettingsListCallbacks
@@ -194,6 +195,15 @@ private fun SettingsContentList(
                 onReconnectSmartcarDc = callbacks.onReconnectSmartcarDc,
                 onToggleSmartcarDcSync = callbacks.onToggleSmartcarDcSync,
                 onOpenUrl = callbacks.onOpenUrl
+            )
+        }
+        item {
+            LocalGasPriceSettingsSection(
+                state = uiState.localGasPrice,
+                onOpenApiKeyDialog = callbacks.onOpenOilPriceApiKeyDialog,
+                onOpenStatePicker = callbacks.onOpenGasPriceStatePicker,
+                onOpenFallbackBaselineMpgDialog = callbacks.onOpenFallbackBaselineMpgDialog,
+                onSyncNow = callbacks.onSyncLocalGasPriceNow
             )
         }
         item {

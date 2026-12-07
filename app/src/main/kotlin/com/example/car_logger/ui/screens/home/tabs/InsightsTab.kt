@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,14 +24,18 @@ import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.ui.screens.home.tabs.insights.ChargerUsageReviewSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.CompactElectricityPeriodBar
+import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonPickerCallbacks
+import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerSheet
+import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerUiState
 import com.example.car_logger.ui.screens.home.tabs.insights.DrivingActivityCard
-import com.example.car_logger.ui.screens.home.tabs.insights.EditGasComparisonSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.EvElectricityCostCard
 import com.example.car_logger.ui.screens.home.tabs.insights.FleetShareCard
 import com.example.car_logger.ui.screens.home.tabs.insights.GasComparisonCard
+import com.example.car_logger.ui.screens.home.tabs.insights.GasComparisonDisplayFormatter
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsActions
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsElectricityImportState
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsVehicleFilterRow
+import com.example.car_logger.ui.screens.home.tabs.insights.LocalGasPriceSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.ManageElectricityDataSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.NoVehiclesInsightsEmptyState
 import com.example.car_logger.ui.screens.home.tabs.insights.PeriodChargingLogsSheet
@@ -43,7 +48,8 @@ fun InsightsTab(
     cars: List<Car>,
     actions: InsightsActions,
     modifier: Modifier = Modifier,
-    importState: InsightsElectricityImportState = InsightsElectricityImportState()
+    importState: InsightsElectricityImportState = InsightsElectricityImportState(),
+    comparisonPickerState: ComparisonVehiclePickerUiState = ComparisonVehiclePickerUiState()
 ) {
     if (cars.isEmpty()) {
         NoVehiclesInsightsEmptyState(modifier = modifier)
@@ -51,6 +57,7 @@ fun InsightsTab(
     }
 
     var showEditSheet by remember { mutableStateOf(false) }
+    var comparisonPickerCarId by remember { mutableStateOf<String?>(null) }
     var showManageElectricitySheet by remember { mutableStateOf(false) }
     var openManageSessionsDirectly by remember { mutableStateOf(false) }
     var periodLogsVenue by remember { mutableStateOf<ChargingVenue?>(null) }
@@ -81,6 +88,10 @@ fun InsightsTab(
         actions = actions,
         onLaunchChargerPicker = launchChargerPicker,
         onOpenEditGasSheet = { showEditSheet = true },
+        onOpenComparisonVehiclePicker = { carId ->
+            actions.onOpenComparisonPicker()
+            comparisonPickerCarId = carId
+        },
         onOpenManageElectricity = { showManageElectricitySheet = true },
         onOpenPeriodLogs = { periodLogsVenue = it },
         modifier = modifier
@@ -90,25 +101,32 @@ fun InsightsTab(
         state = state,
         activeCars = activeCars,
         importState = importState,
+        comparisonPickerState = comparisonPickerState,
         actions = actions,
-        lastUploadBatch = lastUploadBatch,
-        showEditSheet = showEditSheet,
-        showManageElectricitySheet = showManageElectricitySheet,
-        openManageSessionsDirectly = openManageSessionsDirectly,
-        periodLogsVenue = periodLogsVenue,
-        onDismissEditSheet = { showEditSheet = false },
-        onDismissManageSheet = {
-            showManageElectricitySheet = false
-            openManageSessionsDirectly = false
-        },
-        onOpenManageAllSessions = {
-            periodLogsVenue = null
-            openManageSessionsDirectly = true
-            showManageElectricitySheet = true
-        },
-        onDismissPeriodLogs = { periodLogsVenue = null },
-        onLaunchBillPicker = launchBillPicker,
-        onLaunchChargerPicker = launchChargerPicker
+        sheetsState = InsightsSheetsState(
+            lastUploadBatch = lastUploadBatch,
+            showEditSheet = showEditSheet,
+            comparisonPickerCarId = comparisonPickerCarId,
+            showManageElectricitySheet = showManageElectricitySheet,
+            openManageSessionsDirectly = openManageSessionsDirectly,
+            periodLogsVenue = periodLogsVenue
+        ),
+        sheetsCallbacks = InsightsSheetsCallbacks(
+            onDismissEditSheet = { showEditSheet = false },
+            onDismissComparisonVehiclePicker = { comparisonPickerCarId = null },
+            onDismissManageSheet = {
+                showManageElectricitySheet = false
+                openManageSessionsDirectly = false
+            },
+            onOpenManageAllSessions = {
+                periodLogsVenue = null
+                openManageSessionsDirectly = true
+                showManageElectricitySheet = true
+            },
+            onDismissPeriodLogs = { periodLogsVenue = null },
+            onLaunchBillPicker = launchBillPicker,
+            onLaunchChargerPicker = launchChargerPicker
+        )
     )
 }
 
@@ -120,6 +138,7 @@ private fun InsightsTabLazyContent(
     actions: InsightsActions,
     onLaunchChargerPicker: () -> Unit,
     onOpenEditGasSheet: () -> Unit,
+    onOpenComparisonVehiclePicker: (String) -> Unit,
     onOpenManageElectricity: () -> Unit,
     onOpenPeriodLogs: (ChargingVenue) -> Unit,
     modifier: Modifier = Modifier
@@ -152,7 +171,13 @@ private fun InsightsTabLazyContent(
                     onOpenPeriodLogs = onOpenPeriodLogs
                 )
             }
-            item { GasComparisonSection(state = state, onOpenEditSheet = onOpenEditGasSheet) }
+            item {
+                GasComparisonSection(
+                    state = state,
+                    onOpenEditSheet = onOpenEditGasSheet,
+                    onOpenComparisonVehiclePicker = onOpenComparisonVehiclePicker
+                )
+            }
         } else {
             if (state.electricityCost.hasAnyData) {
                 item {
@@ -265,58 +290,118 @@ private fun ElectricityCostSection(
 }
 
 @Composable
-private fun GasComparisonSection(state: InsightsUiState, onOpenEditSheet: () -> Unit) {
+private fun GasComparisonSection(
+    state: InsightsUiState,
+    onOpenEditSheet: () -> Unit,
+    onOpenComparisonVehiclePicker: (String) -> Unit
+) {
+    val gasPriceSubtitle = remember(
+        state.gasPriceAreaLabel,
+        state.gasPriceIsStale,
+        state.gasPriceAsOfDateIso
+    ) {
+        GasComparisonDisplayFormatter.formatLocalGasPriceChipSubtitle(
+            areaLabel = state.gasPriceAreaLabel,
+            isStale = state.gasPriceIsStale,
+            asOfDateIso = state.gasPriceAsOfDateIso
+        )
+    }
     GasComparisonCard(
         gasComparison = state.gasComparison,
-        gasPrice = state.gasPrice,
-        baselineMpg = state.baselineMpg,
-        car1Name = state.car1Name,
-        car1Miles = state.car1Miles,
-        car2Name = state.car2Name,
-        car2Miles = state.car2Miles,
+        gasPrice = state.effectiveGasPrice.toFloat(),
         selectedCarId = state.selectedCarId,
+        onOpenEditSheet = onOpenEditSheet,
         car1Id = state.car1Id,
         car2Id = state.car2Id,
-        onOpenEditSheet = onOpenEditSheet
+        gasPriceSubtitle = gasPriceSubtitle,
+        onOpenComparisonVehiclePicker = onOpenComparisonVehiclePicker
     )
 }
+
+@Immutable
+private data class InsightsSheetsState(
+    val lastUploadBatch: List<ChargingSessionEntity>,
+    val showEditSheet: Boolean,
+    val comparisonPickerCarId: String?,
+    val showManageElectricitySheet: Boolean,
+    val openManageSessionsDirectly: Boolean,
+    val periodLogsVenue: ChargingVenue?
+)
+
+@Immutable
+private data class InsightsSheetsCallbacks(
+    val onDismissEditSheet: () -> Unit,
+    val onDismissComparisonVehiclePicker: () -> Unit,
+    val onDismissManageSheet: () -> Unit,
+    val onOpenManageAllSessions: () -> Unit,
+    val onDismissPeriodLogs: () -> Unit,
+    val onLaunchBillPicker: () -> Unit,
+    val onLaunchChargerPicker: () -> Unit
+)
 
 @Composable
 private fun InsightsTabSheetsHost(
     state: InsightsUiState,
     activeCars: List<Car>,
     importState: InsightsElectricityImportState,
+    comparisonPickerState: ComparisonVehiclePickerUiState,
     actions: InsightsActions,
-    lastUploadBatch: List<ChargingSessionEntity>,
-    showEditSheet: Boolean,
-    showManageElectricitySheet: Boolean,
-    openManageSessionsDirectly: Boolean,
-    periodLogsVenue: ChargingVenue?,
-    onDismissEditSheet: () -> Unit,
-    onDismissManageSheet: () -> Unit,
-    onOpenManageAllSessions: () -> Unit,
-    onDismissPeriodLogs: () -> Unit,
-    onLaunchBillPicker: () -> Unit,
-    onLaunchChargerPicker: () -> Unit
+    sheetsState: InsightsSheetsState,
+    sheetsCallbacks: InsightsSheetsCallbacks
 ) {
-    if (showEditSheet) {
-        EditGasComparisonSheet(
-            currentGasPrice = state.gasPrice,
-            currentBaselineMpg = state.baselineMpg,
-            onDismiss = onDismissEditSheet,
-            onSave = { price, mpg ->
+    if (sheetsState.showEditSheet) {
+        LocalGasPriceSheet(
+            state = state,
+            onDismiss = sheetsCallbacks.onDismissEditSheet,
+            onSelectStateCode = actions.onSetGasPriceStateCode,
+            onSetUseCustomGasPrice = actions.onSetUseCustomGasPrice,
+            onSaveCustomGasPrice = { price ->
                 actions.onUpdateGasPrice(price)
-                actions.onUpdateBaselineMpg(mpg)
-                onDismissEditSheet()
-            }
+                actions.onSetUseCustomGasPrice(true)
+                sheetsCallbacks.onDismissEditSheet()
+            },
+            onSyncGasPriceNow = actions.onSyncGasPriceNow
         )
+    }
+
+    sheetsState.comparisonPickerCarId?.let { targetCarId ->
+        val targetCar = activeCars.find { it.id == targetCarId }
+        if (targetCar != null) {
+            val pickerCallbacks = remember(targetCar.id, actions, sheetsCallbacks) {
+                ComparisonPickerCallbacks(
+                    onSearchQueryChange = actions.onSearchComparisonCatalog,
+                    onOpenLiveLookup = actions.onOpenLiveComparisonLookup,
+                    onSelectLiveYear = actions.onSelectLiveComparisonYear,
+                    onSelectLiveMake = actions.onSelectLiveComparisonMake,
+                    onSelectLiveModel = actions.onSelectLiveComparisonModel,
+                    onSelectLiveOption = actions.onSelectLiveComparisonOption,
+                    onRetryLiveLookup = actions.onRetryLiveComparisonLookup,
+                    onDismiss = sheetsCallbacks.onDismissComparisonVehiclePicker,
+                    onSaveSelection = { selection ->
+                        actions.onUpdateVehicleComparisonVehicle(targetCar.id, selection)
+                        sheetsCallbacks.onDismissComparisonVehiclePicker()
+                    },
+                    onResetToFallback = {
+                        actions.onClearVehicleComparisonVehicle(targetCar.id)
+                        sheetsCallbacks.onDismissComparisonVehiclePicker()
+                    },
+                    onUpdateFallbackBaselineMpg = actions.onUpdateBaselineMpg
+                )
+            }
+            ComparisonVehiclePickerSheet(
+                car = targetCar,
+                fallbackBaselineMpg = state.baselineMpg,
+                pickerState = comparisonPickerState,
+                callbacks = pickerCallbacks
+            )
+        }
     }
 
     if (importState.showUtilityBillSheet) {
         UtilityBillReviewSheet(
             initialDraft = importState.pendingUtilityBillDraft,
             existingBills = state.utilityBills,
-            onUploadDifferentFile = onLaunchBillPicker,
+            onUploadDifferentFile = sheetsCallbacks.onLaunchBillPicker,
             onDismiss = actions.onDismissUtilityBillSheet,
             onSave = actions.onSaveUtilityBill
         )
@@ -330,18 +415,18 @@ private fun InsightsTabSheetsHost(
             initialImport = importState.pendingChargerImport,
             cars = activeCars,
             existingFingerprints = fingerprints,
-            onUploadFile = onLaunchChargerPicker,
+            onUploadFile = sheetsCallbacks.onLaunchChargerPicker,
             onDismiss = actions.onDismissChargerUsageSheet,
             onSaveSessions = actions.onSaveChargingSessions,
             initialSelectedCarId = state.selectedCarId,
             initialVenue = importState.selectedVenue,
-            lastUploadBatch = lastUploadBatch,
+            lastUploadBatch = sheetsState.lastUploadBatch,
             onUndoLastUpload = actions.onUndoLastChargingUpload,
             onUndoAndRetagLastUpload = actions.onUndoAndRetagChargingUpload
         )
     }
 
-    if (showManageElectricitySheet) {
+    if (sheetsState.showManageElectricitySheet) {
         ManageElectricityDataSheet(
             utilityBills = state.utilityBills,
             chargingSessions = state.chargingSessions,
@@ -353,25 +438,25 @@ private fun InsightsTabSheetsHost(
             onReassignSession = actions.onReassignChargingSession,
             onUndoLastChargerUpload = actions.onUndoLastChargingUpload,
             onUndoAndRetagLastChargerUpload = {
-                onDismissManageSheet()
+                sheetsCallbacks.onDismissManageSheet()
                 actions.onUndoAndRetagChargingUpload()
             },
             onOpenAddBill = {
-                onDismissManageSheet()
+                sheetsCallbacks.onDismissManageSheet()
                 actions.onOpenManualUtilityBillSheet()
             },
             onOpenAddCharger = {
-                onDismissManageSheet()
+                sheetsCallbacks.onDismissManageSheet()
                 actions.onOpenManualChargerUsageSheet()
             },
-            onDismiss = onDismissManageSheet,
-            initialShowSessionsTab = openManageSessionsDirectly,
+            onDismiss = sheetsCallbacks.onDismissManageSheet,
+            initialShowSessionsTab = sheetsState.openManageSessionsDirectly,
             useCustomRate = state.useCustomElectricityRate,
             onUseSavedBillRate = actions.onUseSavedBillRate
         )
     }
 
-    periodLogsVenue?.let { activeVenue ->
+    sheetsState.periodLogsVenue?.let { activeVenue ->
         val periodText = InsightsCalculationEngine.formatObservationWindowText(state.granularity, state.periodOffset)
         PeriodChargingLogsSheet(
             venue = activeVenue,
@@ -388,11 +473,11 @@ private fun InsightsTabSheetsHost(
             onReassignSession = actions.onReassignChargingSession,
             onUpdateSessionCost = actions.onUpdateChargingSessionCost,
             onOpenAddCharger = {
-                onDismissPeriodLogs()
+                sheetsCallbacks.onDismissPeriodLogs()
                 actions.onOpenManualChargerUsageSheet()
             },
-            onOpenAllHistory = onOpenManageAllSessions,
-            onDismiss = onDismissPeriodLogs
+            onOpenAllHistory = sheetsCallbacks.onOpenManageAllSessions,
+            onDismiss = sheetsCallbacks.onDismissPeriodLogs
         )
     }
 }

@@ -11,24 +11,24 @@ internal object ElectricityCostCalculator {
     private data class AttributedMetrics(
         val fleetKwh: Double,
         val fleetCost: Double,
-        val car1Kwh: Double,
-        val car1Cost: Double,
-        val car2Kwh: Double,
-        val car2Cost: Double
+        val kwhByCarId: Map<String, Double>,
+        val costByCarId: Map<String, Double>,
+        val car1Id: String?,
+        val car2Id: String?
     ) {
-        fun filteredKwh(selectedCarId: String?, car1Id: String?, car2Id: String?): Double = when (selectedCarId) {
-            null -> fleetKwh
-            car1Id -> car1Kwh
-            car2Id -> car2Kwh
-            else -> fleetKwh
-        }
+        val car1Kwh: Double get() = car1Id?.let { kwhByCarId[it] } ?: 0.0
+        val car1Cost: Double get() = car1Id?.let { costByCarId[it] } ?: 0.0
+        val car2Kwh: Double get() = car2Id?.let { kwhByCarId[it] } ?: 0.0
+        val car2Cost: Double get() = car2Id?.let { costByCarId[it] } ?: 0.0
 
-        fun filteredCost(selectedCarId: String?, car1Id: String?, car2Id: String?): Double = when (selectedCarId) {
-            null -> fleetCost
-            car1Id -> car1Cost
-            car2Id -> car2Cost
-            else -> fleetCost
-        }
+        fun kwhFor(carId: String): Double = kwhByCarId[carId] ?: 0.0
+        fun costFor(carId: String): Double = costByCarId[carId] ?: 0.0
+
+        fun filteredKwh(selectedCarId: String?): Double =
+            if (selectedCarId == null) fleetKwh else (kwhByCarId[selectedCarId] ?: 0.0)
+
+        fun filteredCost(selectedCarId: String?): Double =
+            if (selectedCarId == null) fleetCost else (costByCarId[selectedCarId] ?: 0.0)
 
         fun sharePcts(): Pair<Int, Int> {
             val allocatedSum = car1Kwh + car2Kwh
@@ -40,21 +40,17 @@ internal object ElectricityCostCalculator {
 
     private data class SharedAttributionModel(
         val milesByCarId: Map<String, Int>,
-        val car1SharedWeight: Double,
-        val car2SharedWeight: Double,
+        val sharedWeightByCarId: Map<String, Double>,
+        val sharedEvIds: Set<String>,
         val car1Id: String?,
         val car2Id: String?,
         val selectedCarId: String?
     ) {
         fun attributionForSelectedCar(sessionCarId: String?): Pair<Double, Boolean>? {
             if (selectedCarId == null) return 1.0 to false
-            val selectedWeight = when (selectedCarId) {
-                car1Id -> car1SharedWeight
-                car2Id -> car2SharedWeight
-                else -> return 1.0 to false
-            }
+            val selectedWeight = sharedWeightByCarId[selectedCarId] ?: 0.0
             return when (sessionCarId) {
-                null -> selectedWeight to (selectedWeight < 0.9999)
+                null -> if (selectedWeight > 0.0) selectedWeight to (selectedWeight < 0.9999) else null
                 selectedCarId -> 1.0 to false
                 else -> null
             }
@@ -127,23 +123,26 @@ internal object ElectricityCostCalculator {
             if (context.car1 != null) put(context.car1.id, context.car1Miles)
             if (context.car2 != null) put(context.car2.id, context.car2Miles)
             putAll(context.evMilesByCarId)
+            putAll(context.milesByCarId)
         }
         val evCars = context.activeCars.filter { it.isEv }
         val totalEvMiles = evCars.sumOf { milesByCarId[it.id] ?: 0 }
 
-        fun sharedWeightFor(carId: String): Double {
-            if (evCars.none { it.id == carId }) return 0.0
-            return if (totalEvMiles > 0) {
-                (milesByCarId[carId] ?: 0).toDouble() / totalEvMiles.toDouble()
-            } else {
-                1.0 / evCars.size.toDouble()
+        val sharedWeightByCarId = buildMap {
+            for (car in evCars) {
+                val weight = if (totalEvMiles > 0) {
+                    (milesByCarId[car.id] ?: 0).toDouble() / totalEvMiles.toDouble()
+                } else {
+                    1.0 / evCars.size.toDouble()
+                }
+                put(car.id, weight)
             }
         }
 
         return SharedAttributionModel(
             milesByCarId = milesByCarId,
-            car1SharedWeight = context.car1?.id?.let(::sharedWeightFor) ?: 0.0,
-            car2SharedWeight = context.car2?.id?.let(::sharedWeightFor) ?: 0.0,
+            sharedWeightByCarId = sharedWeightByCarId,
+            sharedEvIds = evCars.map { it.id }.toSet(),
             car1Id = context.car1?.id,
             car2Id = context.car2?.id,
             selectedCarId = context.selectedCarId
@@ -165,6 +164,7 @@ internal object ElectricityCostCalculator {
         val slicingContext = SessionSlicingContext(
             car1Id = context.car1?.id,
             car2Id = context.car2?.id,
+            sharedEvIds = attribution.sharedEvIds,
             windowStartMs = windowStartMs,
             windowEndMs = windowEndMs,
             windowStartDay = Instant.ofEpochMilli(windowStartMs).atZone(zoneId).toLocalDate(),
@@ -181,47 +181,48 @@ internal object ElectricityCostCalculator {
     ): AttributedMetrics {
         var fleetKwh = 0.0
         var fleetCost = 0.0
-        var c1Kwh = 0.0
-        var c1Cost = 0.0
-        var c2Kwh = 0.0
-        var c2Cost = 0.0
+        val kwhByCarId = mutableMapOf<String, Double>()
+        val costByCarId = mutableMapOf<String, Double>()
 
         for (s in slices) {
             fleetKwh += s.kwh
             fleetCost += s.cost
-            when (s.carId) {
-                null -> {
-                    c1Kwh += s.kwh * attribution.car1SharedWeight
-                    c1Cost += s.cost * attribution.car1SharedWeight
-                    c2Kwh += s.kwh * attribution.car2SharedWeight
-                    c2Cost += s.cost * attribution.car2SharedWeight
+            if (s.carId == null) {
+                for ((evId, weight) in attribution.sharedWeightByCarId) {
+                    if (weight <= 0.0) continue
+                    kwhByCarId[evId] = (kwhByCarId[evId] ?: 0.0) + (s.kwh * weight)
+                    costByCarId[evId] = (costByCarId[evId] ?: 0.0) + (s.cost * weight)
                 }
-                attribution.car1Id -> {
-                    c1Kwh += s.kwh
-                    c1Cost += s.cost
-                }
-                attribution.car2Id -> {
-                    c2Kwh += s.kwh
-                    c2Cost += s.cost
-                }
+            } else {
+                kwhByCarId[s.carId] = (kwhByCarId[s.carId] ?: 0.0) + s.kwh
+                costByCarId[s.carId] = (costByCarId[s.carId] ?: 0.0) + s.cost
             }
         }
-        return AttributedMetrics(fleetKwh, fleetCost, c1Kwh, c1Cost, c2Kwh, c2Cost)
+        return AttributedMetrics(
+            fleetKwh = fleetKwh,
+            fleetCost = fleetCost,
+            kwhByCarId = kwhByCarId,
+            costByCarId = costByCarId,
+            car1Id = attribution.car1Id,
+            car2Id = attribution.car2Id
+        )
     }
 
     private fun resolveHomeRateSummary(
         context: ElectricityCalculationContext,
+        attribution: SharedAttributionModel,
         homeSlices: List<EnergySlice>,
         homeFilteredKwh: Double,
         homeFilteredCost: Double,
         windowMidMs: Long
     ): HomeRateSummary {
         val rateConfig = context.rateConfig
-        val relevantHomeSlices = when (context.selectedCarId) {
-            null -> homeSlices
-            context.car1?.id -> homeSlices.filter { it.carId == null || it.carId == context.car1?.id }
-            context.car2?.id -> homeSlices.filter { it.carId == null || it.carId == context.car2?.id }
-            else -> homeSlices
+        val selectedCarId = context.selectedCarId
+        val selectedIncludesShared = selectedCarId != null && (attribution.sharedWeightByCarId[selectedCarId] ?: 0.0) > 0.0
+        val relevantHomeSlices = if (selectedCarId == null) {
+            homeSlices
+        } else {
+            homeSlices.filter { it.carId == selectedCarId || (it.carId == null && selectedIncludesShared) }
         }
         val matchedBills = relevantHomeSlices
             .mapNotNull { it.resolvedRate?.takeIf { r -> r.matchedInRange }?.bill }
@@ -267,38 +268,48 @@ internal object ElectricityCostCalculator {
         latestBill: UtilityBillEntity?,
         latestBillLabel: String?
     ): ElectricityCostData {
-        val car1Id = context.car1?.id
-        val car2Id = context.car2?.id
         val selectedCarId = context.selectedCarId
 
         val homeAttr = attributeSlices(accumulated.home.slices, attribution)
         val workAttr = attributeSlices(accumulated.work.slices, attribution)
         val publicAttr = attributeSlices(accumulated.publicVenue.slices, attribution)
 
-        val homeFilteredKwh = homeAttr.filteredKwh(selectedCarId, car1Id, car2Id)
-        val homeFilteredCost = homeAttr.filteredCost(selectedCarId, car1Id, car2Id)
-        val workFilteredKwh = workAttr.filteredKwh(selectedCarId, car1Id, car2Id)
-        val workFilteredAvoidedCost = workAttr.filteredCost(selectedCarId, car1Id, car2Id)
-        val publicFilteredKwh = publicAttr.filteredKwh(selectedCarId, car1Id, car2Id)
-        val publicFilteredCost = publicAttr.filteredCost(selectedCarId, car1Id, car2Id)
+        val homeFilteredKwh = homeAttr.filteredKwh(selectedCarId)
+        val homeFilteredCost = homeAttr.filteredCost(selectedCarId)
+        val workFilteredKwh = workAttr.filteredKwh(selectedCarId)
+        val workFilteredAvoidedCost = workAttr.filteredCost(selectedCarId)
+        val publicFilteredKwh = publicAttr.filteredKwh(selectedCarId)
+        val publicFilteredCost = publicAttr.filteredCost(selectedCarId)
+
+        val allCarIds = (context.sortedCars.map { it.id } + context.activeCars.map { it.id }).distinct()
+        val perCarMetrics = allCarIds.associateWith { id ->
+            val kwh = homeAttr.kwhFor(id) + workAttr.kwhFor(id) + publicAttr.kwhFor(id)
+            val cost = homeAttr.costFor(id) + publicAttr.costFor(id)
+            val sessions = (accumulated.home.sessionCountByCarId[id] ?: 0) +
+                (accumulated.work.sessionCountByCarId[id] ?: 0) +
+                (accumulated.publicVenue.sessionCountByCarId[id] ?: 0)
+            CarElectricityMetrics(
+                kwh = kwh,
+                cost = cost,
+                sessionCount = sessions
+            )
+        }
 
         val evMilesInFleet = context.activeCars.filter { car ->
-            car.isEv ||
-                (car.id == car1Id && (homeAttr.car1Kwh + workAttr.car1Kwh + publicAttr.car1Kwh) > 0.0) ||
-                (car.id == car2Id && (homeAttr.car2Kwh + workAttr.car2Kwh + publicAttr.car2Kwh) > 0.0)
+            car.isEv || (perCarMetrics[car.id]?.kwh ?: 0.0) > 0.0
         }.sumOf { attribution.milesByCarId[it.id] ?: 0 }
 
-        val milesForEfficiency = when (selectedCarId) {
-            null -> evMilesInFleet
-            car1Id -> context.car1Miles
-            car2Id -> context.car2Miles
-            else -> evMilesInFleet
+        val milesForEfficiency = if (selectedCarId == null) {
+            evMilesInFleet
+        } else {
+            attribution.milesByCarId[selectedCarId] ?: 0
         }
 
         val combinedKwh = homeFilteredKwh + workFilteredKwh + publicFilteredKwh
         val combinedCost = homeFilteredCost + publicFilteredCost
         val homeSummary = resolveHomeRateSummary(
             context = context,
+            attribution = attribution,
             homeSlices = accumulated.home.slices,
             homeFilteredKwh = homeFilteredKwh,
             homeFilteredCost = homeFilteredCost,
@@ -309,11 +320,10 @@ internal object ElectricityCostCalculator {
         val (workC1Pct, workC2Pct) = workAttr.sharePcts()
         val (publicC1Pct, publicC2Pct) = publicAttr.sharePcts()
 
-        fun effectiveCount(state: VenueSliceState): Int = when (selectedCarId) {
-            null -> state.sessionCountAllCars
-            car1Id -> state.sessionCountCar1
-            car2Id -> state.sessionCountCar2
-            else -> state.sessionCountAllCars
+        fun effectiveCount(state: VenueSliceState): Int = if (selectedCarId == null) {
+            state.sessionCountAllCars
+        } else {
+            state.sessionCountByCarId[selectedCarId] ?: 0
         }
 
         val effectiveHomeSessionCount = effectiveCount(accumulated.home)
@@ -369,7 +379,8 @@ internal object ElectricityCostCalculator {
             combinedMilesPerKwh = if (milesForEfficiency > 0 && combinedKwh > 0.0) milesForEfficiency / combinedKwh else null,
             combinedCostPerMile = if (milesForEfficiency > 0 && combinedKwh > 0.0) combinedCost / milesForEfficiency else null,
             latestBillEffectiveRate = latestBill?.effectiveRate,
-            latestBillLabel = latestBillLabel
+            latestBillLabel = latestBillLabel,
+            perCarMetrics = perCarMetrics
         )
     }
 }

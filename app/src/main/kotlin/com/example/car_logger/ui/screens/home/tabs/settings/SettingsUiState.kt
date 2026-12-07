@@ -83,12 +83,26 @@ data class PublicChargingSettingsState(
 )
 
 @Immutable
+data class LocalGasPriceSettingsState(
+    val oilPriceApiKey: String = "",
+    val stateCode: String? = null,
+    val fallbackBaselineMpg: Float = PreferencesManager.DEFAULT_BASELINE_MPG,
+    val latestPricePerGallon: Double? = null,
+    val latestSnapshotDateIso: String? = null,
+    val lastSyncTimeMs: Long = 0L,
+    val lastSyncStatus: String? = null,
+    val useCustomGasPrice: Boolean = false,
+    val isSyncing: Boolean = false
+)
+
+@Immutable
 data class SettingsUiState(
     val generalBackup: GeneralBackupSettingsState = GeneralBackupSettingsState(),
     val vehicleSync: VehicleSyncSettingsState = VehicleSyncSettingsState(),
     val homeCharging: HomeChargingSettingsState = HomeChargingSettingsState(),
     val workCharging: WorkChargingSettingsState = WorkChargingSettingsState(),
     val publicCharging: PublicChargingSettingsState = PublicChargingSettingsState(),
+    val localGasPrice: LocalGasPriceSettingsState = LocalGasPriceSettingsState(),
     val dialog: SettingsDialogState = SettingsDialogState.None
 )
 
@@ -97,6 +111,9 @@ sealed interface SettingsDialogState {
     data class GarageName(val currentName: String) : SettingsDialogState
     data class GeminiKey(val currentKey: String) : SettingsDialogState
     data class AutoDevKey(val currentKey: String) : SettingsDialogState
+    data class OilPriceApiKey(val currentKey: String) : SettingsDialogState
+    data class GasPriceStatePicker(val selectedCode: String?) : SettingsDialogState
+    data class FallbackBaselineMpg(val currentMpg: Float) : SettingsDialogState
     data class SmartcarCredentials(
         val clientId: String,
         val clientSecret: String,
@@ -162,6 +179,10 @@ internal data class SettingsListCallbacks(
     val onOpenAutoDevDialog: () -> Unit,
     val onOpenSmartcarDialog: () -> Unit,
     val onOpenTeslaDialog: () -> Unit,
+    val onOpenOilPriceApiKeyDialog: () -> Unit,
+    val onOpenGasPriceStatePicker: () -> Unit,
+    val onOpenFallbackBaselineMpgDialog: () -> Unit = {},
+    val onSyncLocalGasPriceNow: () -> Unit,
     val onOpenLoadMockData: () -> Unit = {},
     val onOpenResetDatabase: () -> Unit = {}
 )
@@ -206,6 +227,10 @@ internal fun SettingsViewModel.buildListCallbacks(
     onOpenAutoDevDialog = ::openAutoDevKeyDialog,
     onOpenSmartcarDialog = ::openSmartcarDialog,
     onOpenTeslaDialog = ::openTeslaDialog,
+    onOpenOilPriceApiKeyDialog = ::openOilPriceApiKeyDialog,
+    onOpenGasPriceStatePicker = ::openGasPriceStatePickerDialog,
+    onOpenFallbackBaselineMpgDialog = ::openFallbackBaselineMpgDialog,
+    onSyncLocalGasPriceNow = { syncLocalGasPriceNow() },
     onOpenLoadMockData = ::openLoadMockDataDialog,
     onOpenResetDatabase = ::openResetDatabaseDialog
 )
@@ -217,6 +242,9 @@ internal fun SettingsViewModel.buildDialogCallbacks(
     onSaveGarageName = ::saveGarageName,
     onSaveGeminiKey = ::saveGeminiKey,
     onSaveAutoDevKey = ::saveAutoDevKey,
+    onSaveOilPriceApiKey = ::saveOilPriceApiKey,
+    onSelectGasPriceState = ::selectGasPriceState,
+    onSaveFallbackBaselineMpg = ::saveFallbackBaselineMpg,
     onSaveSmartcarCredentials = ::saveSmartcarCredentials,
     onSignInSmartcar = ::signInSmartcarFromDialog,
     onDisconnectSmartcar = ::disconnectSmartcar,

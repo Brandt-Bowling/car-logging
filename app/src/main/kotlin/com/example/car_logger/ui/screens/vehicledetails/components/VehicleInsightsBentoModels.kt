@@ -4,11 +4,14 @@ import com.example.car_logger.data.insights.DrivingActivityBar
 import com.example.car_logger.data.insights.InsightsCalculationEngine
 import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
+import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.MaintenanceRecord
 import com.example.car_logger.services.ElectricityImportParser
+import java.time.Instant
+import java.time.ZoneId
 import kotlin.math.roundToInt
 
 enum class VehicleBentoTile {
@@ -48,7 +51,12 @@ data class VehicleBentoPeriodMetrics(
     val netFuelSavings: Double? = null,
     val co2AvoidedLbs: Int = 0,
     val gasPrice: Float = 3.65f,
-    val baselineMpg: Float = 28.0f
+    val effectiveGasPrice: Double = gasPrice.toDouble(),
+    val gasPriceSourceLabel: String = "Default rate",
+    val gasPriceIsStale: Boolean = false,
+    val gasPriceAsOfDateIso: String? = null,
+    val baselineMpg: Float = 28.0f,
+    val comparisonVehicleLabel: String? = null
 )
 
 data class VehicleInsightsBentoState(
@@ -94,7 +102,10 @@ object VehicleInsightsBentoCalculator {
         baselineMpg: Float,
         defaultElectricityRate: Float,
         useCustomElectricityRate: Boolean,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        gasPriceSnapshots: List<GasPriceSnapshotEntity> = emptyList(),
+        useCustomGasPrice: Boolean = false,
+        gasPriceStateCode: String? = null
     ): VehicleInsightsBentoState {
         if (targetCar == null) return VehicleInsightsBentoState()
 
@@ -117,7 +128,10 @@ object VehicleInsightsBentoCalculator {
             baselineMpg = baselineMpg,
             defaultElectricityRate = defaultElectricityRate,
             useCustomElectricityRate = useCustomElectricityRate,
-            nowMs = nowMs
+            nowMs = nowMs,
+            gasPriceSnapshots = gasPriceSnapshots,
+            useCustomGasPrice = useCustomGasPrice,
+            gasPriceStateCode = gasPriceStateCode
         )
 
         val monthlyPeriod = computePeriodMetrics(
@@ -132,7 +146,10 @@ object VehicleInsightsBentoCalculator {
             baselineMpg = baselineMpg,
             defaultElectricityRate = defaultElectricityRate,
             useCustomElectricityRate = useCustomElectricityRate,
-            nowMs = nowMs
+            nowMs = nowMs,
+            gasPriceSnapshots = gasPriceSnapshots,
+            useCustomGasPrice = useCustomGasPrice,
+            gasPriceStateCode = gasPriceStateCode
         )
 
         val lifetimeMaintCost = costHistory.lifetimeTotalCost
@@ -214,7 +231,10 @@ object VehicleInsightsBentoCalculator {
         baselineMpg: Float,
         defaultElectricityRate: Float,
         useCustomElectricityRate: Boolean,
-        nowMs: Long
+        nowMs: Long,
+        gasPriceSnapshots: List<GasPriceSnapshotEntity>,
+        useCustomGasPrice: Boolean,
+        gasPriceStateCode: String?
     ): VehicleBentoPeriodMetrics {
         // Car-scoped insights state (selectedCarId = targetCar.id)
         val carState = InsightsCalculationEngine.computeUiState(
@@ -229,7 +249,10 @@ object VehicleInsightsBentoCalculator {
             utilityBills = utilityBills,
             chargingSessions = chargingSessions,
             defaultElectricityRate = defaultElectricityRate,
-            useCustomElectricityRate = useCustomElectricityRate
+            useCustomElectricityRate = useCustomElectricityRate,
+            gasPriceSnapshots = gasPriceSnapshots,
+            useCustomGasPrice = useCustomGasPrice,
+            gasPriceStateCode = gasPriceStateCode
         )
 
         // Fleet-wide insights state to compute this vehicle's true share of garage miles in the period
@@ -249,7 +272,10 @@ object VehicleInsightsBentoCalculator {
                     utilityBills = utilityBills,
                     chargingSessions = chargingSessions,
                     defaultElectricityRate = defaultElectricityRate,
-                    useCustomElectricityRate = useCustomElectricityRate
+                    useCustomElectricityRate = useCustomElectricityRate,
+                    gasPriceSnapshots = gasPriceSnapshots,
+                    useCustomGasPrice = useCustomGasPrice,
+                    gasPriceStateCode = gasPriceStateCode
                 ).totalMiles
             }
         }
@@ -279,10 +305,11 @@ object VehicleInsightsBentoCalculator {
             Triple(0, 0, 0)
         }
 
+        val today = Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault()).toLocalDate()
         return VehicleBentoPeriodMetrics(
             granularity = granularity,
             periodLabel = periodLabel,
-            windowText = InsightsCalculationEngine.formatObservationWindowText(granularity, 0),
+            windowText = InsightsCalculationEngine.formatObservationWindowText(granularity, 0, today),
             hasOdometerData = carState.hasOdometerData,
             totalMiles = carState.totalMiles,
             dailyRate = carState.car1DailyRate,
@@ -308,8 +335,13 @@ object VehicleInsightsBentoCalculator {
             gasGallonsSaved = carState.gasComparison.totalGallons,
             netFuelSavings = carState.gasComparison.netFuelSavings,
             co2AvoidedLbs = carState.gasComparison.co2Lbs,
-            gasPrice = gasPrice,
-            baselineMpg = baselineMpg
+            gasPrice = carState.effectiveGasPrice.toFloat(),
+            effectiveGasPrice = carState.effectiveGasPrice,
+            gasPriceSourceLabel = carState.gasPriceAreaLabel,
+            gasPriceIsStale = carState.gasPriceIsStale,
+            gasPriceAsOfDateIso = carState.gasPriceAsOfDateIso,
+            baselineMpg = targetCar.effectiveBaselineMpg(baselineMpg),
+            comparisonVehicleLabel = targetCar.effectiveComparisonVehicleDisplay
         )
     }
 

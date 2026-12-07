@@ -80,6 +80,23 @@ internal object InsightsStateFallbacks {
         val earliestSessionMs = input.chargingSessions.minOfOrNull { it.startDateMs }
         val hasElectricityHistory =
             input.chargingSessions.isNotEmpty() || input.rateConfig.utilityBills.isNotEmpty()
+        val today = Instant.ofEpochMilli(input.nowMs).atZone(input.rateConfig.zoneId).toLocalDate()
+        val windowLabel = InsightsDateIntervals.formatObservationWindowText(
+            granularity = input.granularity,
+            periodOffset = input.periodOffset,
+            now = today
+        )
+        val gasMeta = GasPriceResolver.buildPeriodMetadata(
+            snapshots = input.gasPriceSnapshots,
+            fallbackGasPrice = input.gasPrice,
+            useCustomGasPrice = input.useCustomGasPrice,
+            gasPriceStateCode = input.gasPriceStateCode,
+            today = today,
+            granularity = input.granularity,
+            intervals = input.intervals,
+            windowLabel = windowLabel,
+            zoneId = input.rateConfig.zoneId
+        )
         return InsightsUiState(
             selectedCarId = input.selectedCarId,
             granularity = input.granularity,
@@ -100,7 +117,15 @@ internal object InsightsStateFallbacks {
             defaultElectricityRate = input.rateConfig.defaultElectricityRate,
             useCustomElectricityRate = input.rateConfig.useCustomElectricityRate,
             utilityBills = input.sortedBills,
-            chargingSessions = input.sortedSessions
+            chargingSessions = input.sortedSessions,
+            effectiveGasPrice = gasMeta.effectiveGasPrice,
+            useCustomGasPrice = input.useCustomGasPrice,
+            gasPriceStateCode = input.gasPriceStateCode,
+            gasPriceAreaLabel = gasMeta.areaLabel,
+            gasPriceIsStale = gasMeta.isStale,
+            gasPriceAsOfDateIso = gasMeta.asOfDateIso,
+            recentGasPriceSnapshots = gasMeta.recentSnapshots,
+            gasPricePeriodHistory = gasMeta.periodHistory
         )
     }
 }
