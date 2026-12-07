@@ -23,7 +23,6 @@ import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.ui.screens.home.tabs.insights.ChargerUsageReviewSheet
-import com.example.car_logger.ui.screens.home.tabs.insights.CompactElectricityPeriodBar
 import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonPickerCallbacks
 import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerUiState
@@ -148,7 +147,7 @@ private fun InsightsTabLazyContent(
     ) {
         if (state.hasOdometerData) {
             item { FleetShareSection(state = state, onSelectVehicle = actions.onSelectVehicle) }
-            item { DrivingActivitySection(state = state, actions = actions) }
+            item { DrivingActivitySection(state = state) }
             item {
                 ElectricityCostSection(
                     state = state,
@@ -167,19 +166,6 @@ private fun InsightsTabLazyContent(
                 )
             }
         } else {
-            if (state.electricityCost.hasAnyData) {
-                item {
-                    CompactElectricityPeriodBar(
-                        granularity = state.granularity,
-                        periodText = InsightsCalculationEngine.formatObservationWindowText(state.granularity, state.periodOffset),
-                        canGoPrevious = state.canGoPrevious,
-                        canGoNext = state.canGoNext,
-                        onSelectGranularity = actions.onSelectGranularity,
-                        onPreviousPeriod = actions.onPreviousPeriod,
-                        onNextPeriod = actions.onNextPeriod
-                    )
-                }
-            }
             item {
                 ElectricityCostSection(
                     state = state,
@@ -217,7 +203,7 @@ private fun FleetShareSection(state: InsightsUiState, onSelectVehicle: (String?)
 }
 
 @Composable
-private fun DrivingActivitySection(state: InsightsUiState, actions: InsightsActions) {
+private fun DrivingActivitySection(state: InsightsUiState) {
     val activeDailyRate = when (state.selectedCarId) {
         state.car1Id -> state.car1DailyRate
         state.car2Id -> state.car2DailyRate
@@ -229,13 +215,6 @@ private fun DrivingActivitySection(state: InsightsUiState, actions: InsightsActi
         observationWindowText = state.observationWindowText,
         totalMiles = state.totalMiles,
         dailyRate = activeDailyRate,
-        canGoPrevious = state.canGoPrevious,
-        canGoNext = state.canGoNext,
-        canReset = state.canGoNext,
-        onSelectGranularity = actions.onSelectGranularity,
-        onPreviousPeriod = actions.onPreviousPeriod,
-        onNextPeriod = actions.onNextPeriod,
-        onResetPeriod = actions.onResetPeriod,
         car1Name = state.car1Name,
         car2Name = state.car2Name,
         selectedCarId = state.selectedCarId,

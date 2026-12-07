@@ -1,6 +1,8 @@
 package com.example.car_logger.ui.screens.home.tabs.insights
 
 import androidx.compose.runtime.Immutable
+import com.example.car_logger.data.insights.InsightsCalculationEngine
+import com.example.car_logger.data.insights.InsightsUiState
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.ui.components.GarageNavigationTab
 
@@ -55,5 +57,11 @@ object InsightsScopeHeaderResolver {
             showResetAffordance = showResetAffordance,
             showMileageSplitCard = showMileageSplitCard
         )
+    }
+
+    fun resolveObservationWindowLabel(state: InsightsUiState): String = when {
+        state.hasOdometerData && state.observationWindowText.isNotBlank() -> state.observationWindowText
+        state.gasPricePeriodHistory.windowLabel.isNotBlank() -> state.gasPricePeriodHistory.windowLabel
+        else -> InsightsCalculationEngine.formatObservationWindowText(state.granularity, state.periodOffset)
     }
 }

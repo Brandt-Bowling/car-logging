@@ -52,10 +52,14 @@ _Avoid_: Unallocated kWh, fleet pool
 
 ### Comparative Insights
 
+**Observation Window**:
+The selected calendar time span (Week, Month, or Year, optionally offset into the past) that scopes all metrics on the Insights tab.
+_Avoid_: Date filter, reporting bucket, time frame
+
 **Gas Equivalent Cost**:
-The estimated fuel cost if the telemetry miles driven by an EV during an observation window had instead been driven in a baseline gasoline vehicle (Miles ÷ Baseline MPG × Gas Price).
+The estimated fuel cost if the telemetry miles driven by an EV during an **Observation Window** had instead been driven in a baseline gasoline vehicle (Miles ÷ Baseline MPG × Gas Price).
 _Avoid_: Avoided gas cost, hypothetical fuel spend
 
 **Net Fuel Savings**:
-The net financial savings from driving electric during an observation window, defined as Gas Equivalent Cost minus (Home Charging Cost + Public Charging Cost).
+The net financial savings from driving electric during an **Observation Window**, defined as Gas Equivalent Cost minus (Home Charging Cost + Public Charging Cost).
 _Avoid_: Gross gas savings, EV profit

@@ -6,10 +6,10 @@ import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import java.util.Locale
 
-enum class InsightsTimeGranularity(val label: String) {
-    WEEKLY("Week"),
-    MONTHLY("Month"),
-    YTD("Year")
+enum class InsightsTimeGranularity(val label: String, val compactLabel: String) {
+    WEEKLY("Week", "W"),
+    MONTHLY("Month", "M"),
+    YTD("Year", "Y")
 }
 
 enum class ChargingVenue(val label: String, val shortLabel: String) {
