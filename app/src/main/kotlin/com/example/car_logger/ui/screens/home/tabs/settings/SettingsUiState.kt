@@ -92,7 +92,8 @@ data class LocalGasPriceSettingsState(
     val lastSyncTimeMs: Long = 0L,
     val lastSyncStatus: String? = null,
     val useCustomGasPrice: Boolean = false,
-    val isSyncing: Boolean = false
+    val isSyncing: Boolean = false,
+    val winterMpgAdjustmentEnabled: Boolean = PreferencesManager.DEFAULT_WINTER_MPG_ADJUSTMENT_ENABLED
 )
 
 @Immutable
@@ -182,6 +183,7 @@ internal data class SettingsListCallbacks(
     val onOpenOilPriceApiKeyDialog: () -> Unit,
     val onOpenGasPriceStatePicker: () -> Unit,
     val onOpenFallbackBaselineMpgDialog: () -> Unit = {},
+    val onToggleWinterMpgAdjustment: (Boolean) -> Unit = {},
     val onSyncLocalGasPriceNow: () -> Unit,
     val onOpenLoadMockData: () -> Unit = {},
     val onOpenResetDatabase: () -> Unit = {}
@@ -230,6 +232,7 @@ internal fun SettingsViewModel.buildListCallbacks(
     onOpenOilPriceApiKeyDialog = ::openOilPriceApiKeyDialog,
     onOpenGasPriceStatePicker = ::openGasPriceStatePickerDialog,
     onOpenFallbackBaselineMpgDialog = ::openFallbackBaselineMpgDialog,
+    onToggleWinterMpgAdjustment = ::setWinterMpgAdjustmentEnabled,
     onSyncLocalGasPriceNow = { syncLocalGasPriceNow() },
     onOpenLoadMockData = ::openLoadMockDataDialog,
     onOpenResetDatabase = ::openResetDatabaseDialog

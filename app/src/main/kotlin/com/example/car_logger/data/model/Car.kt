@@ -1,5 +1,7 @@
 package com.example.car_logger.data.model
 
+import com.example.car_logger.data.insights.ComparisonPowertrain
+import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -26,7 +28,9 @@ data class Car(
     val comparisonVehicleName: String? = null,
     val comparisonVehicleMpg: Float? = null,
     val comparisonVehicleYear: Int? = null,
-    val comparisonVehicleSource: String? = null
+    val comparisonVehicleSource: String? = null,
+    val comparisonVehiclePowertrain: String? = null,
+    val comparisonVehicleWinterLossPct: Float? = null
 ) {
     val displayName: String
         get() = "$year $make $model"
@@ -44,6 +48,14 @@ data class Car(
                 name
             }
         }
+
+    val effectiveComparisonPowertrain: ComparisonPowertrain
+        get() = ComparisonPowertrain.fromStorageValue(comparisonVehiclePowertrain)
+            ?: comparisonVehicleName?.takeIf { it.isNotBlank() }?.let { ComparisonPowertrain.inferFromText(it) }
+            ?: ComparisonPowertrain.GAS
+
+    val effectiveCustomWinterLossPct: Float?
+        get() = WinterMpgDegradationCalculator.sanitizeCustomWinterLossPct(comparisonVehicleWinterLossPct)
 
     fun effectiveBaselineMpg(fallbackMpg: Float): Float =
         (comparisonVehicleMpg?.takeIf { it > 0f } ?: fallbackMpg).coerceAtLeast(1f)

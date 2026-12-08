@@ -653,8 +653,12 @@ private fun buildInsightsActions(
     onSetUseCustomGasPrice = viewModel::setUseCustomGasPrice,
     onSyncGasPriceNow = viewModel::syncLocalGasPriceNow,
     onUpdateBaselineMpg = viewModel::updateComparisonBaselineMpg,
+    onSetWinterMpgAdjustmentEnabled = viewModel::setWinterMpgAdjustmentEnabled,
     onUpdateVehicleComparisonVehicle = { carId, selection ->
         viewModel.updateVehicleComparisonVehicle(carId, selection)
+    },
+    onUpdateVehicleComparisonWinterSettings = { carId, powertrain, winterLossPct ->
+        viewModel.updateVehicleComparisonWinterSettings(carId, powertrain, winterLossPct)
     },
     onClearVehicleComparisonVehicle = viewModel::clearVehicleComparisonVehicle,
     onOpenComparisonPicker = viewModel::openComparisonVehiclePicker,

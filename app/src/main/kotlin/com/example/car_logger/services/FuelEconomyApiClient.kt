@@ -1,6 +1,7 @@
 package com.example.car_logger.services
 
 import androidx.compose.runtime.Immutable
+import com.example.car_logger.data.insights.ComparisonPowertrain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -35,7 +36,8 @@ data class FuelEconomyVehicleDetail(
     val combinedMpg: Float,
     val transmission: String? = null,
     val drive: String? = null,
-    val vehicleClass: String? = null
+    val vehicleClass: String? = null,
+    val atvType: String? = null
 ) {
     val displayName: String
         get() = listOfNotNull(
@@ -43,6 +45,14 @@ data class FuelEconomyVehicleDetail(
             make.trim().takeIf { it.isNotEmpty() },
             model.trim().takeIf { it.isNotEmpty() }
         ).joinToString(" ")
+
+    val inferredPowertrain: ComparisonPowertrain
+        get() = ComparisonPowertrain.inferFromFuelEconomy(
+            atvType = atvType,
+            make = make,
+            model = model,
+            transmission = transmission
+        )
 
     /** Concise name without leading year so Car.effectiveComparisonVehicleDisplay formats "$year $name". */
     fun comparisonDisplayName(): String {
@@ -143,7 +153,8 @@ class FuelEconomyApiClient(
             combinedMpg = combinedMpg,
             transmission = obj.stringOrNull("trany")?.takeIf { it.isNotEmpty() },
             drive = obj.stringOrNull("drive")?.takeIf { it.isNotEmpty() },
-            vehicleClass = obj.stringOrNull("VClass")?.takeIf { it.isNotEmpty() }
+            vehicleClass = obj.stringOrNull("VClass")?.takeIf { it.isNotEmpty() },
+            atvType = obj.stringOrNull("atvType")?.takeIf { it.isNotEmpty() }
         )
     }
 

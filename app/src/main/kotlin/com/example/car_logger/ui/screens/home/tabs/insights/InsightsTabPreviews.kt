@@ -283,7 +283,7 @@ private fun GasComparisonAllVehiclesEvEvLightPreview() {
                 gasComparison = sampleUiState.gasComparison,
                 gasPrice = 3.65f,
                 selectedCarId = null,
-                onOpenEditSheet = {},
+                callbacks = GasComparisonCardCallbacks(),
                 modifier = Modifier.padding(16.dp),
                 car1Id = "car_1",
                 car2Id = "car_2"
@@ -305,7 +305,7 @@ private fun GasComparisonAllVehiclesEvEvDarkPreview() {
                 gasComparison = sampleUiState.gasComparison,
                 gasPrice = 4.15f,
                 selectedCarId = null,
-                onOpenEditSheet = {},
+                callbacks = GasComparisonCardCallbacks(),
                 modifier = Modifier.padding(16.dp),
                 car1Id = "car_1",
                 car2Id = "car_2"
@@ -364,7 +364,7 @@ private fun GasComparisonAllVehiclesEvIcePreview() {
                 gasComparison = evAndIce,
                 gasPrice = 4.00f,
                 selectedCarId = null,
-                onOpenEditSheet = {},
+                callbacks = GasComparisonCardCallbacks(),
                 modifier = Modifier.padding(16.dp),
                 car1Id = "car_1",
                 car2Id = "car_ice"
@@ -390,7 +390,7 @@ private fun GasComparisonSingleEvWithChargingLightPreview() {
                 gasComparison = singleEv,
                 gasPrice = 3.65f,
                 selectedCarId = "car_1",
-                onOpenEditSheet = {},
+                callbacks = GasComparisonCardCallbacks(),
                 modifier = Modifier.padding(16.dp),
                 car1Id = "car_1",
                 car2Id = "car_2"
@@ -420,7 +420,7 @@ private fun GasComparisonSingleEvWithChargingDarkPreview() {
                 gasComparison = singleEv,
                 gasPrice = 4.10f,
                 selectedCarId = "car_1",
-                onOpenEditSheet = {},
+                callbacks = GasComparisonCardCallbacks(),
                 modifier = Modifier.padding(16.dp),
                 car1Id = "car_1",
                 car2Id = "car_2"
@@ -465,7 +465,7 @@ private fun GasComparisonSingleEvFreeWorkChargingPreview() {
                 gasComparison = freeWork,
                 gasPrice = 4.00f,
                 selectedCarId = "car_1",
-                onOpenEditSheet = {},
+                callbacks = GasComparisonCardCallbacks(),
                 modifier = Modifier.padding(16.dp),
                 car1Id = "car_1"
             )
@@ -509,7 +509,7 @@ private fun GasComparisonSingleEvNoChargingPreview() {
                 gasComparison = noCharging,
                 gasPrice = 3.65f,
                 selectedCarId = "car_2",
-                onOpenEditSheet = {},
+                callbacks = GasComparisonCardCallbacks(),
                 modifier = Modifier.padding(16.dp),
                 car1Id = "car_1",
                 car2Id = "car_2"
@@ -554,9 +554,80 @@ private fun GasComparisonSingleIcePreview() {
                 gasComparison = iceOnly,
                 gasPrice = 4.00f,
                 selectedCarId = "car_ice",
-                onOpenEditSheet = {},
+                callbacks = GasComparisonCardCallbacks(),
                 modifier = Modifier.padding(16.dp),
                 car1Id = "car_ice"
+            )
+        }
+    }
+}
+
+@Preview(name = "Gas Comparison - Winter Hybrid Light", showBackground = true)
+@Preview(name = "Gas Comparison - Winter Hybrid Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun GasComparisonWinterAdjustedPreview() {
+    val winterComparison = GasComparisonData(
+        totalCost = 57.60,
+        totalGallons = 16.0,
+        co2Lbs = 314,
+        car1Cost = 36.00,
+        car1Gallons = 10.0,
+        car2Cost = 21.60,
+        car2Gallons = 6.0,
+        electricityTotalCost = 14.40,
+        netFuelSavings = 43.20,
+        winterAdjustmentEnabled = true,
+        isWinterAdjustmentActive = true,
+        winterClimateLabel = "MI · Cold winter",
+        averageWinterLossPct = 17.0f,
+        vehicleItems = listOf(
+            VehicleGasComparisonItem(
+                carId = "car_blazer",
+                carName = "Blazer EV",
+                isEv = true,
+                miles = 312,
+                comparisonVehicleLabel = "2025 Ford Escape HEV FWD",
+                hasAssignedComparisonVehicle = true,
+                effectiveBaselineMpg = 31.2f,
+                gasEquivalentCost = 36.00,
+                gasGallons = 10.0,
+                chargingCost = 9.20,
+                chargingKwh = 60.0,
+                hasChargingData = true,
+                ratedBaselineMpg = 39.0f,
+                comparisonPowertrain = com.example.car_logger.data.insights.ComparisonPowertrain.HYBRID,
+                winterMpgLossPct = 20.0f
+            ),
+            VehicleGasComparisonItem(
+                carId = "car_m3",
+                carName = "Model 3",
+                isEv = true,
+                miles = 158,
+                comparisonVehicleLabel = "2024 BMW 330i",
+                hasAssignedComparisonVehicle = true,
+                effectiveBaselineMpg = 26.4f,
+                gasEquivalentCost = 21.60,
+                gasGallons = 6.0,
+                chargingCost = 5.20,
+                chargingKwh = 35.0,
+                hasChargingData = true,
+                ratedBaselineMpg = 30.0f,
+                comparisonPowertrain = com.example.car_logger.data.insights.ComparisonPowertrain.GAS,
+                winterMpgLossPct = 12.0f
+            )
+        )
+    )
+    CarLoggerTheme {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            GasComparisonCard(
+                gasComparison = winterComparison,
+                gasPrice = 3.60f,
+                selectedCarId = null,
+                callbacks = GasComparisonCardCallbacks(),
+                modifier = Modifier.padding(16.dp),
+                car1Id = "car_blazer",
+                car2Id = "car_m3",
+                gasPriceSubtitle = "MI · Week"
             )
         }
     }
@@ -795,4 +866,3 @@ private fun DrivingActivityCardThreeMonthsPreview() {
         }
     }
 }
-

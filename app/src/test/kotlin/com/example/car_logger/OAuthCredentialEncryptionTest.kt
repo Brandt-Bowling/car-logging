@@ -354,31 +354,18 @@ class OAuthCredentialEncryptionTest {
         return "$header.$payload.sig"
     }
 
-    private class TestCarDao : CarDao {
+    private class TestCarDao : StubCarDao() {
         val cars = mutableMapOf<String, CarEntity>()
-        override fun getAllCars(): Flow<List<CarEntity>> = emptyFlow()
         override suspend fun getAllCarsList(): List<CarEntity> = cars.values.toList()
         override suspend fun getCarById(carId: String): CarEntity? = cars[carId]
-        override fun observeCarById(carId: String): Flow<CarEntity?> = emptyFlow()
         override suspend fun insertCar(car: CarEntity) { cars[car.id] = car }
         override suspend fun insertCars(cars: List<CarEntity>) { cars.forEach { this.cars[it.id] = it } }
         override suspend fun updateCar(car: CarEntity) { cars[car.id] = car }
-        override suspend fun toggleArchive(carId: String) {}
-        override suspend fun updateOdometer(carId: String, odometer: Int) {}
         override suspend fun updateOdometerFromTelemetry(
             carId: String, odometer: Int, provider: String, status: String, syncTime: Long
         ) {
             cars[carId]?.let { cars[carId] = it.copy(odometer = odometer, telemetryProvider = provider, telemetryStatus = status, lastOdometerSyncTime = syncTime) }
         }
-        override suspend fun updateTelemetryStatus(carId: String, provider: String, status: String) {}
-        override suspend fun updateDriveFolder(carId: String, folderId: String?, folderName: String?) {}
-        override suspend fun updateComparisonVehicle(
-            carId: String,
-            name: String?,
-            mpg: Float?,
-            year: Int?,
-            source: String?
-        ) {}
         override suspend fun deleteCar(car: CarEntity) { cars.remove(car.id) }
         override suspend fun deleteCarById(carId: String) { cars.remove(carId) }
         override suspend fun deleteAllCars() { cars.clear() }

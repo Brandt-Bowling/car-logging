@@ -1,5 +1,6 @@
 package com.example.car_logger.insights
 
+import com.example.car_logger.data.insights.ComparisonPowertrain
 import com.example.car_logger.data.insights.VehicleGasComparisonItem
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.ui.screens.home.tabs.insights.GasComparisonDisplayFormatter
@@ -129,6 +130,53 @@ class GasComparisonDisplayFormatterTest {
         assertEquals("—", GasComparisonDisplayFormatter.formatActualChargingCost(iceCar))
         assertEquals("ICE · fuel not tracked", GasComparisonDisplayFormatter.formatSingleVehicleChargingSubtitle(iceCar))
         assertEquals("10.0 gal · 32.5 MPG", GasComparisonDisplayFormatter.formatSingleVehicleComparisonSubtitle(iceCar))
+    }
+
+    @Test
+    fun formatWinterDisplayStrings_coverVehicleSuffixesAndPercentFormatting() {
+        assertEquals("20%", GasComparisonDisplayFormatter.formatWinterLossPercent(20.0f))
+        assertEquals("12%", GasComparisonDisplayFormatter.formatWinterLossPercent(12.4f))
+        assertEquals("13%", GasComparisonDisplayFormatter.formatWinterLossPercent(12.6f))
+
+        val hybridWinterItem = VehicleGasComparisonItem(
+            carId = "ev1",
+            carName = "Blazer EV",
+            isEv = true,
+            miles = 312,
+            comparisonVehicleLabel = "2025 Ford Escape HEV FWD",
+            hasAssignedComparisonVehicle = true,
+            effectiveBaselineMpg = 31.2f,
+            gasEquivalentCost = 36.00,
+            gasGallons = 10.0,
+            chargingCost = 9.20,
+            chargingKwh = 60.0,
+            hasChargingData = true,
+            ratedBaselineMpg = 39.0f,
+            comparisonPowertrain = ComparisonPowertrain.HYBRID,
+            winterMpgLossPct = 20.0f
+        )
+        assertEquals(
+            "vs. 2025 Ford Escape HEV FWD · 31.2 MPG (-20%)",
+            GasComparisonDisplayFormatter.formatAllVehiclesComparisonLabel(hybridWinterItem)
+        )
+        assertEquals(
+            "10.0 gal · 31.2 MPG (-20%)",
+            GasComparisonDisplayFormatter.formatSingleVehicleComparisonSubtitle(hybridWinterItem)
+        )
+
+        val unadjustedItem = hybridWinterItem.copy(
+            miles = 390,
+            effectiveBaselineMpg = 39.0f,
+            winterMpgLossPct = 0f
+        )
+        assertEquals(
+            "vs. 2025 Ford Escape HEV FWD · 39 MPG",
+            GasComparisonDisplayFormatter.formatAllVehiclesComparisonLabel(unadjustedItem)
+        )
+        assertEquals(
+            "10.0 gal · 39 MPG",
+            GasComparisonDisplayFormatter.formatSingleVehicleComparisonSubtitle(unadjustedItem)
+        )
     }
 
     @Test

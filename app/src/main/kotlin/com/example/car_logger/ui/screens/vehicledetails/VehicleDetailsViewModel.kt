@@ -182,7 +182,8 @@ class VehicleDetailsViewModel(
         val defaultElectricityRate: Float,
         val useCustomElectricityRate: Boolean,
         val useCustomGasPrice: Boolean,
-        val gasPriceStateCode: String?
+        val gasPriceStateCode: String?,
+        val winterMpgAdjustmentEnabled: Boolean
     )
 
     val vehicleBentoState: StateFlow<VehicleInsightsBentoState> = combine(
@@ -204,15 +205,17 @@ class VehicleDetailsViewModel(
                 preferencesManager.gasPriceFlow,
                 preferencesManager.baselineMpgFlow,
                 preferencesManager.defaultElectricityRateFlow,
-                preferencesManager.useCustomElectricityRateFlow
-            ) { gasPrice, baselineMpg, defaultRate, useCustomRate ->
+                preferencesManager.useCustomElectricityRateFlow,
+                preferencesManager.winterMpgAdjustmentEnabledFlow
+            ) { gasPrice, baselineMpg, defaultRate, useCustomRate, winterEnabled ->
                 BentoPricingPrefs(
                     gasPrice = gasPrice,
                     baselineMpg = baselineMpg,
                     defaultElectricityRate = defaultRate,
                     useCustomElectricityRate = useCustomRate,
                     useCustomGasPrice = false,
-                    gasPriceStateCode = null
+                    gasPriceStateCode = null,
+                    winterMpgAdjustmentEnabled = winterEnabled
                 )
             },
             preferencesManager.useCustomGasPriceFlow,
@@ -238,7 +241,8 @@ class VehicleDetailsViewModel(
             useCustomElectricityRate = pricing.useCustomElectricityRate,
             gasPriceSnapshots = snapshots,
             useCustomGasPrice = pricing.useCustomGasPrice,
-            gasPriceStateCode = pricing.gasPriceStateCode
+            gasPriceStateCode = pricing.gasPriceStateCode,
+            winterMpgAdjustmentEnabled = pricing.winterMpgAdjustmentEnabled
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VehicleInsightsBentoState())
 

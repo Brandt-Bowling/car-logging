@@ -732,6 +732,7 @@ class ViewModelUdfStateTest {
                 vm.vehicleBentoState.first { kotlin.math.abs(it.weekly.effectiveGasPrice - 3.22) < 0.01 }
             }
             assertEquals("OH · Week", bentoAuto.weekly.gasPriceSourceLabel)
+            assertTrue(bentoAuto.weekly.winterAdjustmentEnabled)
 
             prefs.setGasPrice(4.10f)
             prefs.setUseCustomGasPrice(true)
@@ -739,8 +740,89 @@ class ViewModelUdfStateTest {
                 vm.vehicleBentoState.first { kotlin.math.abs(it.weekly.effectiveGasPrice - 4.10) < 0.01 }
             }
             assertEquals("Custom fixed", bentoCustom.weekly.gasPriceSourceLabel)
+
+            prefs.setWinterMpgAdjustmentEnabled(false)
+            val bentoWinterOff = withTimeout(5_000) {
+                vm.vehicleBentoState.first { !it.weekly.winterAdjustmentEnabled }
+            }
+            assertFalse(bentoWinterOff.weekly.winterAdjustmentEnabled)
         } finally {
             collector.cancel()
+        }
+    }
+
+    @Test
+    fun homeViewModelUpdatesWinterToggleAndPerVehicleComparisonWinterSettings() = kotlinx.coroutines.runBlocking {
+        val prefs = createPrefs("home_winter_settings")
+        val carDao = MutableCarDao()
+        carDao.carsFlow.value = listOf(
+            CarEntity(
+                id = "ev-winter",
+                make = "Chevrolet",
+                model = "Blazer EV",
+                year = 2024,
+                isEv = true
+            )
+        )
+        val vm = registerInStore("home_winter_settings", HomeViewModel::class.java) {
+            createHomeViewModel(
+                prefs = prefs,
+                carDao = carDao,
+                recordDao = MutableRecordDao(),
+                odometerLogDao = NoOpOdometerLogDao(),
+                chargingSessionDao = NoOpChargingSessionDao(),
+                uriContentReader = NoOpUriContentReader(),
+                imagesFolderName = "home_winter_images"
+            )
+        }
+
+        val carsCollector = launch(start = CoroutineStart.UNDISPATCHED) { vm.cars.collect {} }
+        val insightsCollector = launch(start = CoroutineStart.UNDISPATCHED) { vm.insightsUiState.collect {} }
+        try {
+            val initial = withTimeout(5_000) { vm.insightsUiState.first { it.winterMpgAdjustmentEnabled } }
+            assertTrue(initial.winterMpgAdjustmentEnabled)
+            assertTrue(initial.gasComparison.winterAdjustmentEnabled)
+
+            vm.setWinterMpgAdjustmentEnabled(false)
+            val disabled = withTimeout(5_000) { vm.insightsUiState.first { !it.winterMpgAdjustmentEnabled } }
+            assertFalse(disabled.gasComparison.winterAdjustmentEnabled)
+
+            vm.updateVehicleComparisonVehicle(
+                carId = "ev-winter",
+                name = "Ford Escape HEV FWD",
+                mpg = 39.0f,
+                year = 2025,
+                source = "EPA_CATALOG",
+                powertrain = "HYBRID",
+                winterLossPct = 24.0f
+            )
+            val updatedCar = withTimeout(5_000) {
+                vm.cars.first { list -> list.firstOrNull()?.comparisonVehicleName == "Ford Escape HEV FWD" }
+            }.first()
+            assertEquals("HYBRID", updatedCar.comparisonVehiclePowertrain)
+            assertEquals(24.0f, updatedCar.comparisonVehicleWinterLossPct!!, 0.001f)
+
+            vm.updateVehicleComparisonWinterSettings(
+                carId = "ev-winter",
+                powertrain = com.example.car_logger.data.insights.ComparisonPowertrain.GAS,
+                winterLossPct = 15.0f
+            )
+            val tunedCar = withTimeout(5_000) {
+                vm.cars.first { list -> list.firstOrNull()?.comparisonVehiclePowertrain == "GAS" }
+            }.first()
+            assertEquals(15.0f, tunedCar.comparisonVehicleWinterLossPct!!, 0.001f)
+
+            vm.clearVehicleComparisonVehicle("ev-winter")
+            val clearedCar = withTimeout(5_000) {
+                vm.cars.first { list ->
+                    list.firstOrNull()?.comparisonVehicleName == null &&
+                        list.firstOrNull()?.comparisonVehiclePowertrain == null
+                }
+            }.first()
+            assertNull(clearedCar.comparisonVehicleWinterLossPct)
+        } finally {
+            carsCollector.cancel()
+            insightsCollector.cancel()
         }
     }
 
@@ -1265,33 +1347,21 @@ class ViewModelUdfStateTest {
         )
     }
 
-    private class MutableCarDao : CarDao {
+    private class MutableCarDao : StubCarDao() {
         val carsFlow = MutableStateFlow<List<CarEntity>>(emptyList())
         override fun getAllCars(): Flow<List<CarEntity>> = carsFlow
         override suspend fun getAllCarsList(): List<CarEntity> = carsFlow.value
         override suspend fun getCarById(carId: String): CarEntity? = carsFlow.value.firstOrNull { it.id == carId }
         override fun observeCarById(carId: String): Flow<CarEntity?> =
             carsFlow.map { list -> list.firstOrNull { it.id == carId } }
-        override suspend fun insertCar(car: CarEntity) = Unit
-        override suspend fun insertCars(cars: List<CarEntity>) = Unit
-        override suspend fun updateCar(car: CarEntity) = Unit
-        override suspend fun toggleArchive(carId: String) = Unit
-        override suspend fun updateOdometer(carId: String, odometer: Int) = Unit
-        override suspend fun updateOdometerFromTelemetry(
-            carId: String,
-            odometer: Int,
-            provider: String,
-            status: String,
-            syncTime: Long
-        ) = Unit
-        override suspend fun updateTelemetryStatus(carId: String, provider: String, status: String) = Unit
-        override suspend fun updateDriveFolder(carId: String, folderId: String?, folderName: String?) = Unit
         override suspend fun updateComparisonVehicle(
             carId: String,
             name: String?,
             mpg: Float?,
             year: Int?,
-            source: String?
+            source: String?,
+            powertrain: String?,
+            winterLossPct: Float?
         ) {
             carsFlow.value = carsFlow.value.map { car ->
                 if (car.id == carId) {
@@ -1299,15 +1369,31 @@ class ViewModelUdfStateTest {
                         comparisonVehicleName = name,
                         comparisonVehicleMpg = mpg,
                         comparisonVehicleYear = year,
-                        comparisonVehicleSource = source
+                        comparisonVehicleSource = source,
+                        comparisonVehiclePowertrain = powertrain,
+                        comparisonVehicleWinterLossPct = winterLossPct
                     )
                 } else {
                     car
                 }
             }
         }
-        override suspend fun deleteCar(car: CarEntity) = Unit
-        override suspend fun deleteCarById(carId: String) = Unit
+        override suspend fun updateComparisonWinterSettings(
+            carId: String,
+            powertrain: String?,
+            winterLossPct: Float?
+        ) {
+            carsFlow.value = carsFlow.value.map { car ->
+                if (car.id == carId) {
+                    car.copy(
+                        comparisonVehiclePowertrain = powertrain,
+                        comparisonVehicleWinterLossPct = winterLossPct
+                    )
+                } else {
+                    car
+                }
+            }
+        }
         override suspend fun deleteAllCars() { carsFlow.value = emptyList() }
         override suspend fun getCarCount(): Int = carsFlow.value.size
     }

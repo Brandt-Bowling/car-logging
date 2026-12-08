@@ -6,12 +6,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.car_logger.data.gas.UsStateCatalog
 import com.example.car_logger.data.insights.ChargingVenue
+import com.example.car_logger.data.insights.ComparisonPowertrain
 import com.example.car_logger.data.insights.FuelFillUpCalculator
 import com.example.car_logger.data.insights.InsightsCalculationEngine
 import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.insights.InsightsUiState
 import com.example.car_logger.data.insights.ScheduledServiceCalculator
 import com.example.car_logger.data.insights.ScheduledServiceItem
+import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
 import com.example.car_logger.data.local.LocalReceiptAttachmentRepository
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.UriContentReader
@@ -226,7 +228,8 @@ class HomeViewModel(
         val gasPrice: Float,
         val baselineMpg: Float,
         val defaultElectricityRate: Float,
-        val useCustomElectricityRate: Boolean
+        val useCustomElectricityRate: Boolean,
+        val winterMpgAdjustmentEnabled: Boolean
     )
 
     private data class GasPricePreferencesState(
@@ -278,6 +281,7 @@ class HomeViewModel(
                 preferencesManager.baselineMpgFlow,
                 preferencesManager.defaultElectricityRateFlow,
                 preferencesManager.useCustomElectricityRateFlow,
+                preferencesManager.winterMpgAdjustmentEnabledFlow,
                 ::PricingPreferences
             ),
             gasPricePreferencesFlow,
@@ -305,7 +309,8 @@ class HomeViewModel(
             gasPriceSnapshots = gasState.snapshots,
             useCustomGasPrice = gasState.useCustomGasPrice,
             gasPriceStateCode = gasState.stateCode,
-            fuelFillUps = fillUps
+            fuelFillUps = fillUps,
+            winterMpgAdjustmentEnabled = pricing.winterMpgAdjustmentEnabled
         ).copy(
             lastGasPriceSyncTimeMs = gasState.lastSyncTimeMs.takeIf { it > 0L },
             lastGasPriceSyncStatus = gasState.lastSyncStatus,
@@ -559,6 +564,10 @@ class HomeViewModel(
         viewModelScope.launch { preferencesManager.setBaselineMpg(sanitized) }
     }
 
+    fun setWinterMpgAdjustmentEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesManager.setWinterMpgAdjustmentEnabled(enabled) }
+    }
+
     fun updateVehicleComparisonVehicle(
         carId: String,
         selection: ComparisonVehicleSelection
@@ -568,7 +577,9 @@ class HomeViewModel(
             name = selection.name,
             mpg = selection.mpg,
             year = selection.year,
-            source = selection.source.storageValue
+            source = selection.source.storageValue,
+            powertrain = selection.powertrain.storageValue,
+            winterLossPct = selection.winterLossPct
         )
     }
 
@@ -577,17 +588,39 @@ class HomeViewModel(
         name: String,
         mpg: Float,
         year: Int?,
-        source: String
+        source: String,
+        powertrain: String? = ComparisonPowertrain.inferFromText(name).storageValue,
+        winterLossPct: Float? = null
     ) {
         val trimmedName = name.trim().takeIf { it.isNotEmpty() } ?: return
         val clampedMpg = mpg.takeIf { it > 0f } ?: return
+        val sanitizedPowertrain = ComparisonPowertrain.fromStorageValue(powertrain)?.storageValue
+            ?: ComparisonPowertrain.inferFromText(trimmedName).storageValue
+        val sanitizedWinterLoss = WinterMpgDegradationCalculator.sanitizeCustomWinterLossPct(winterLossPct)
         viewModelScope.launch {
             carDao.updateComparisonVehicle(
                 carId = carId,
                 name = trimmedName,
                 mpg = clampedMpg,
                 year = year,
-                source = source.trim().takeIf { it.isNotEmpty() }
+                source = source.trim().takeIf { it.isNotEmpty() },
+                powertrain = sanitizedPowertrain,
+                winterLossPct = sanitizedWinterLoss
+            )
+        }
+    }
+
+    fun updateVehicleComparisonWinterSettings(
+        carId: String,
+        powertrain: ComparisonPowertrain,
+        winterLossPct: Float?
+    ) {
+        val sanitizedLoss = WinterMpgDegradationCalculator.sanitizeCustomWinterLossPct(winterLossPct)
+        viewModelScope.launch {
+            carDao.updateComparisonWinterSettings(
+                carId = carId,
+                powertrain = powertrain.storageValue,
+                winterLossPct = sanitizedLoss
             )
         }
     }
@@ -599,7 +632,9 @@ class HomeViewModel(
                 name = null,
                 mpg = null,
                 year = null,
-                source = null
+                source = null,
+                powertrain = null,
+                winterLossPct = null
             )
         }
     }

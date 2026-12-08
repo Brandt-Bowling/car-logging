@@ -1,6 +1,7 @@
 package com.example.car_logger.data.insights
 
 import androidx.compose.runtime.Immutable
+import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
@@ -30,6 +31,7 @@ enum class ChargingVenue(val label: String, val shortLabel: String) {
     PUBLIC("Public charging", "Public")
 }
 
+@Immutable
 data class DrivingActivityBar(
     val label: String,
     val shortLabel: String = label,
@@ -60,9 +62,17 @@ data class VehicleGasComparisonItem(
     val gasGallons: Double,
     val chargingCost: Double?,
     val chargingKwh: Double,
-    val hasChargingData: Boolean
-)
+    val hasChargingData: Boolean,
+    val ratedBaselineMpg: Float = effectiveBaselineMpg,
+    val comparisonPowertrain: ComparisonPowertrain = ComparisonPowertrain.GAS,
+    val winterMpgLossPct: Float = 0f,
+    val customWinterLossPct: Float? = null
+) {
+    val isWinterAdjusted: Boolean
+        get() = winterMpgLossPct >= WinterMpgDegradationCalculator.ACTIVE_LOSS_DISPLAY_THRESHOLD_PCT
+}
 
+@Immutable
 data class GasComparisonData(
     val totalCost: Double,
     val totalGallons: Double,
@@ -73,8 +83,31 @@ data class GasComparisonData(
     val car2Gallons: Double,
     val electricityTotalCost: Double = 0.0,
     val netFuelSavings: Double? = null,
-    val vehicleItems: List<VehicleGasComparisonItem> = emptyList()
-)
+    val vehicleItems: List<VehicleGasComparisonItem> = emptyList(),
+    val winterAdjustmentEnabled: Boolean = false,
+    val isWinterAdjustmentActive: Boolean = false,
+    val winterClimateLabel: String? = null,
+    val winterClimateTier: WinterClimateTier = WinterClimateTier.SEVERE,
+    val averageWinterLossPct: Float = 0f
+) {
+    companion object {
+        fun empty(
+            winterAdjustmentEnabled: Boolean = false,
+            gasPriceStateCode: String? = null
+        ): GasComparisonData = GasComparisonData(
+            totalCost = 0.0,
+            totalGallons = 0.0,
+            co2Lbs = 0,
+            car1Cost = 0.0,
+            car1Gallons = 0.0,
+            car2Cost = 0.0,
+            car2Gallons = 0.0,
+            winterAdjustmentEnabled = winterAdjustmentEnabled,
+            winterClimateLabel = WinterMpgDegradationCalculator.formatClimateSummary(gasPriceStateCode),
+            winterClimateTier = WinterMpgDegradationCalculator.climateTierForState(gasPriceStateCode)
+        )
+    }
+}
 
 internal fun formatBaselineMpgLabel(mpg: Float): String =
     if (mpg == mpg.toInt().toFloat()) {
@@ -169,7 +202,9 @@ data class InsightsUiState(
     val car2DailyRate: Float = 0f,
     val observationWindowText: String = "",
     val activityBars: List<DrivingActivityBar> = emptyList(),
-    val gasComparison: GasComparisonData = GasComparisonData(0.0, 0.0, 0, 0.0, 0.0, 0.0, 0.0),
+    val gasComparison: GasComparisonData = GasComparisonData.empty(
+        winterAdjustmentEnabled = PreferencesManager.DEFAULT_WINTER_MPG_ADJUSTMENT_ENABLED
+    ),
     val gasPrice: Float = 3.65f,
     val baselineMpg: Float = 28.0f,
     val hasOdometerData: Boolean = false,
@@ -194,7 +229,8 @@ data class InsightsUiState(
     val isSyncingGasPrice: Boolean = false,
     val oilPriceApiKeyConfigured: Boolean = false,
     val fuelInsights: FuelInsightsData = FuelInsightsData(),
-    val fuelFillUps: List<FuelFillUp> = emptyList()
+    val fuelFillUps: List<FuelFillUp> = emptyList(),
+    val winterMpgAdjustmentEnabled: Boolean = PreferencesManager.DEFAULT_WINTER_MPG_ADJUSTMENT_ENABLED
 )
 
 @Immutable

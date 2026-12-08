@@ -373,7 +373,9 @@ class GarageBackupAndMockDataTest {
                     comparisonVehicleName = "Toyota RAV4",
                     comparisonVehicleMpg = 27.5f,
                     comparisonVehicleYear = 2022,
-                    comparisonVehicleSource = "EPA"
+                    comparisonVehicleSource = "EPA",
+                    comparisonVehiclePowertrain = "HYBRID",
+                    comparisonVehicleWinterLossPct = 24.5f
                 )
             )
             sourceDb.carDao.insertCar(
@@ -387,9 +389,11 @@ class GarageBackupAndMockDataTest {
             )
 
             val sourcePrefs = createPrefs(scope, "src_comp_${System.nanoTime()}")
+            sourcePrefs.setWinterMpgAdjustmentEnabled(false)
             val payload = GarageBackupManager.createPayload(sourceDb.daos, sourcePrefs)
             val json = GarageBackupManager.encodeToJson(payload)
             val decoded = GarageBackupManager.decodeFromJson(json)
+            assertEquals(false, decoded.preferences?.winterMpgAdjustmentEnabled)
 
             val targetDb = createFakeBackupDb()
             val targetPrefs = createPrefs(scope, "dst_comp_${System.nanoTime()}")
@@ -400,15 +404,69 @@ class GarageBackupAndMockDataTest {
             assertEquals(27.5f, restoredEv1.comparisonVehicleMpg)
             assertEquals(2022, restoredEv1.comparisonVehicleYear)
             assertEquals("EPA", restoredEv1.comparisonVehicleSource)
+            assertEquals("HYBRID", restoredEv1.comparisonVehiclePowertrain)
+            assertEquals(24.5f, restoredEv1.comparisonVehicleWinterLossPct)
+            assertFalse(targetPrefs.getWinterMpgAdjustmentEnabled())
 
             val restoredEv2 = targetDb.carDao.getCarById("car_ev_2")!!
             assertNull(restoredEv2.comparisonVehicleName)
             assertNull(restoredEv2.comparisonVehicleMpg)
             assertNull(restoredEv2.comparisonVehicleYear)
             assertNull(restoredEv2.comparisonVehicleSource)
+            assertNull(restoredEv2.comparisonVehiclePowertrain)
+            assertNull(restoredEv2.comparisonVehicleWinterLossPct)
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun `sanitizePayload normalizes comparison powertrain and clamps winter loss percentages`() {
+        val payload = GarageBackupPayload(
+            exportedAtMs = 1000L,
+            cars = listOf(
+                CarBackup(
+                    id = "c_hybrid",
+                    make = "Ford",
+                    model = "Mach-E",
+                    year = 2025,
+                    isEv = true,
+                    comparisonVehiclePowertrain = "hybrid",
+                    comparisonVehicleWinterLossPct = 95f
+                ),
+                CarBackup(
+                    id = "c_invalid",
+                    make = "Tesla",
+                    model = "Model 3",
+                    year = 2024,
+                    isEv = true,
+                    comparisonVehiclePowertrain = "HYDROGEN",
+                    comparisonVehicleWinterLossPct = -5f
+                ),
+                CarBackup(
+                    id = "c_nan",
+                    make = "Chevrolet",
+                    model = "Bolt",
+                    year = 2023,
+                    isEv = true,
+                    comparisonVehiclePowertrain = "Gas",
+                    comparisonVehicleWinterLossPct = Float.NaN
+                )
+            )
+        )
+
+        val sanitized = GarageBackupManager.sanitizePayload(payload)
+        val hybrid = sanitized.cars.first { it.id == "c_hybrid" }
+        assertEquals("HYBRID", hybrid.comparisonVehiclePowertrain)
+        assertEquals(60f, hybrid.comparisonVehicleWinterLossPct!!, 0.001f)
+
+        val invalid = sanitized.cars.first { it.id == "c_invalid" }
+        assertNull(invalid.comparisonVehiclePowertrain)
+        assertEquals(0f, invalid.comparisonVehicleWinterLossPct!!, 0.001f)
+
+        val nanCar = sanitized.cars.first { it.id == "c_nan" }
+        assertEquals("GAS", nanCar.comparisonVehiclePowertrain)
+        assertNull(nanCar.comparisonVehicleWinterLossPct)
     }
 
     @Test
@@ -562,11 +620,14 @@ class GarageBackupAndMockDataTest {
             assertTrue(decoded.fuelFillUps.isEmpty())
             assertNull(decoded.preferences?.gasPriceStateCode)
             assertNull(decoded.preferences?.useCustomGasPrice)
+            assertNull(decoded.preferences?.winterMpgAdjustmentEnabled)
             val legacyCar = decoded.cars.single()
             assertNull(legacyCar.comparisonVehicleName)
             assertNull(legacyCar.comparisonVehicleMpg)
             assertNull(legacyCar.comparisonVehicleYear)
             assertNull(legacyCar.comparisonVehicleSource)
+            assertNull(legacyCar.comparisonVehiclePowertrain)
+            assertNull(legacyCar.comparisonVehicleWinterLossPct)
 
             val targetDb = createFakeBackupDb()
             val targetPrefs = createPrefs(scope, "legacy_restore_${System.nanoTime()}")
@@ -580,12 +641,15 @@ class GarageBackupAndMockDataTest {
             assertEquals(27.0f, targetPrefs.getBaselineMpg(), 0.001f)
             assertNull(targetPrefs.getGasPriceStateCode())
             assertFalse(targetPrefs.getUseCustomGasPrice())
+            assertTrue(targetPrefs.getWinterMpgAdjustmentEnabled())
 
             val restoredCar = targetDb.carDao.getCarById("legacy_car_1")!!
             assertNull(restoredCar.comparisonVehicleName)
             assertNull(restoredCar.comparisonVehicleMpg)
             assertNull(restoredCar.comparisonVehicleYear)
             assertNull(restoredCar.comparisonVehicleSource)
+            assertNull(restoredCar.comparisonVehiclePowertrain)
+            assertNull(restoredCar.comparisonVehicleWinterLossPct)
         } finally {
             scope.cancel()
         }

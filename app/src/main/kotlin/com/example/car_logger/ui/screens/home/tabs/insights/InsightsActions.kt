@@ -3,6 +3,7 @@ package com.example.car_logger.ui.screens.home.tabs.insights
 import android.net.Uri
 import androidx.compose.runtime.Immutable
 import com.example.car_logger.data.insights.ChargingVenue
+import com.example.car_logger.data.insights.ComparisonPowertrain
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.vehicle.ComparisonVehicleSelection
 import com.example.car_logger.data.vehicle.EpaCatalogVehicle
@@ -47,7 +48,9 @@ data class ComparisonPickerCallbacks(
     val onDismiss: () -> Unit = {},
     val onSaveSelection: (ComparisonVehicleSelection) -> Unit = {},
     val onResetToFallback: () -> Unit = {},
-    val onUpdateFallbackBaselineMpg: (Float) -> Unit = {}
+    val onUpdateFallbackBaselineMpg: (Float) -> Unit = {},
+    val onToggleWinterMpgAdjustment: (Boolean) -> Unit = {},
+    val onUpdateVehicleWinterSettings: (powertrain: ComparisonPowertrain, winterLossPct: Float?) -> Unit = { _, _ -> }
 )
 
 @Immutable
@@ -69,7 +72,13 @@ data class InsightsActions(
     val onSetUseCustomGasPrice: (Boolean) -> Unit = {},
     val onSyncGasPriceNow: () -> Unit = {},
     val onUpdateBaselineMpg: (Float) -> Unit = {},
+    val onSetWinterMpgAdjustmentEnabled: (Boolean) -> Unit = {},
     val onUpdateVehicleComparisonVehicle: (carId: String, selection: ComparisonVehicleSelection) -> Unit = { _, _ -> },
+    val onUpdateVehicleComparisonWinterSettings: (
+        carId: String,
+        powertrain: ComparisonPowertrain,
+        winterLossPct: Float?
+    ) -> Unit = { _, _, _ -> },
     val onClearVehicleComparisonVehicle: (carId: String) -> Unit = {},
     val onOpenComparisonPicker: () -> Unit = {},
     val onSearchComparisonCatalog: (String) -> Unit = {},

@@ -40,7 +40,8 @@ internal data class InsightsCalculationInput(
     val gasPriceSnapshots: List<GasPriceSnapshotEntity> = emptyList(),
     val useCustomGasPrice: Boolean = false,
     val gasPriceStateCode: String? = null,
-    val fuelFillUps: List<FuelFillUp> = emptyList()
+    val fuelFillUps: List<FuelFillUp> = emptyList(),
+    val winterMpgAdjustmentEnabled: Boolean = false
 ) {
     fun toElectricityContext(
         car1: Car?,

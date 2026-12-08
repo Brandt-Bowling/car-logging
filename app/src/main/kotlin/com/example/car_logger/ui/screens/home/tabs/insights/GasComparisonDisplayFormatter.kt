@@ -6,6 +6,7 @@ import com.example.car_logger.data.insights.formatBaselineMpgLabel
 import com.example.car_logger.data.local.PreferencesManager
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Stateless display and shape-math helpers for the Insights Gas Comparison card.
@@ -52,12 +53,21 @@ internal object GasComparisonDisplayFormatter {
         }
     }
 
-    fun formatAllVehiclesComparisonLabel(item: VehicleGasComparisonItem): String =
-        if (item.hasAssignedComparisonVehicle || !item.comparisonVehicleLabel.contains("MPG")) {
+    fun formatWinterLossPercent(lossPct: Float): String =
+        "${lossPct.roundToInt()}%"
+
+    fun formatAllVehiclesComparisonLabel(item: VehicleGasComparisonItem): String {
+        val base = if (item.hasAssignedComparisonVehicle || !item.comparisonVehicleLabel.contains("MPG")) {
             "vs. ${item.comparisonVehicleLabel} · ${formatBaselineMpgLabel(item.effectiveBaselineMpg)}"
         } else {
             "vs. ${item.comparisonVehicleLabel}"
         }
+        return if (item.isWinterAdjusted) {
+            "$base (-${formatWinterLossPercent(item.winterMpgLossPct)})"
+        } else {
+            base
+        }
+    }
 
     fun formatSingleVehicleChargingSubtitle(item: VehicleGasComparisonItem): String = when {
         item.hasChargingData -> "${String.format(Locale.US, "%.1f", item.chargingKwh)} kWh"
@@ -65,8 +75,14 @@ internal object GasComparisonDisplayFormatter {
         else -> "ICE · fuel not tracked"
     }
 
-    fun formatSingleVehicleComparisonSubtitle(item: VehicleGasComparisonItem): String =
-        "${String.format(Locale.US, "%.1f", item.gasGallons)} gal · ${formatBaselineMpgLabel(item.effectiveBaselineMpg)}"
+    fun formatSingleVehicleComparisonSubtitle(item: VehicleGasComparisonItem): String {
+        val base = "${String.format(Locale.US, "%.1f", item.gasGallons)} gal · ${formatBaselineMpgLabel(item.effectiveBaselineMpg)}"
+        return if (item.isWinterAdjusted) {
+            "$base (-${formatWinterLossPercent(item.winterMpgLossPct)})"
+        } else {
+            base
+        }
+    }
 
     fun segmentedCornerRadiiDp(index: Int, totalCount: Int, isPressed: Boolean): Pair<Float, Float> {
         if (totalCount <= 1) return 20f to 20f

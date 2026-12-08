@@ -43,6 +43,11 @@ internal class PricingPreferencesStore(private val dataStore: DataStore<Preferen
         prefs[PreferencesManager.KEY_LAST_GAS_PRICE_SYNC_STATUS]
     }
 
+    val winterMpgAdjustmentEnabledFlow: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[PreferencesManager.KEY_WINTER_MPG_ADJUSTMENT_ENABLED]
+            ?: PreferencesManager.DEFAULT_WINTER_MPG_ADJUSTMENT_ENABLED
+    }
+
     suspend fun getGasPrice(): Float = gasPriceFlow.first()
     suspend fun getBaselineMpg(): Float = baselineMpgFlow.first()
     suspend fun getDefaultElectricityRate(): Float = defaultElectricityRateFlow.first()
@@ -54,6 +59,7 @@ internal class PricingPreferencesStore(private val dataStore: DataStore<Preferen
     suspend fun isGasPriceTrialBackfillCompleted(): Boolean = dataStore.data.map { prefs ->
         prefs[PreferencesManager.KEY_GAS_PRICE_TRIAL_BACKFILL_COMPLETED] ?: false
     }.first()
+    suspend fun getWinterMpgAdjustmentEnabled(): Boolean = winterMpgAdjustmentEnabledFlow.first()
 
     suspend fun setGasPrice(price: Float) {
         dataStore.edit { prefs ->
@@ -123,6 +129,12 @@ internal class PricingPreferencesStore(private val dataStore: DataStore<Preferen
     suspend fun setGasPriceTrialBackfillCompleted(completed: Boolean) {
         dataStore.edit { prefs ->
             prefs[PreferencesManager.KEY_GAS_PRICE_TRIAL_BACKFILL_COMPLETED] = completed
+        }
+    }
+
+    suspend fun setWinterMpgAdjustmentEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[PreferencesManager.KEY_WINTER_MPG_ADJUSTMENT_ENABLED] = enabled
         }
     }
 }

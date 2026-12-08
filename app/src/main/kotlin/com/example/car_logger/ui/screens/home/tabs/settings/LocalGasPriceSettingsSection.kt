@@ -18,33 +18,48 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.car_logger.data.gas.UsStateCatalog
+import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
 import com.example.car_logger.data.insights.formatBaselineMpgLabel
 import com.example.car_logger.services.GasPriceSyncService
 import com.example.car_logger.services.GasPriceSyncStatusDisplay
+import com.example.car_logger.ui.theme.ExpressiveThemeTokens
+
+@Immutable
+internal data class LocalGasPriceSettingsCallbacks(
+    val onOpenApiKeyDialog: () -> Unit = {},
+    val onOpenStatePicker: () -> Unit = {},
+    val onOpenFallbackBaselineMpgDialog: () -> Unit = {},
+    val onSyncNow: () -> Unit = {},
+    val onToggleWinterMpgAdjustment: (Boolean) -> Unit = {}
+)
 
 @Composable
 internal fun LocalGasPriceSettingsSection(
     state: LocalGasPriceSettingsState,
-    onOpenApiKeyDialog: () -> Unit,
-    onOpenStatePicker: () -> Unit,
-    onOpenFallbackBaselineMpgDialog: () -> Unit,
-    onSyncNow: () -> Unit,
+    callbacks: LocalGasPriceSettingsCallbacks,
     modifier: Modifier = Modifier
 ) {
     val hasError = GasPriceSyncService.isErrorSyncStatus(state.lastSyncStatus)
+    val winterSubtitle = WinterMpgDegradationCalculator.formatSettingsSubtitle(
+        enabled = state.winterMpgAdjustmentEnabled,
+        stateCode = state.stateCode
+    )
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -54,7 +69,7 @@ internal fun LocalGasPriceSettingsSection(
             LocalGasPriceStatusRow(
                 state = state,
                 hasError = hasError,
-                onSyncNow = onSyncNow
+                onSyncNow = callbacks.onSyncNow
             )
             SettingsItemDivider()
             SettingsRowItem(
@@ -63,9 +78,9 @@ internal fun LocalGasPriceSettingsSection(
                 iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
                 title = "OilPriceAPI key",
                 subtitle = maskOilPriceApiKey(state.oilPriceApiKey),
-                onClick = onOpenApiKeyDialog,
+                onClick = callbacks.onOpenApiKeyDialog,
                 trailing = {
-                    IconButton(onClick = onOpenApiKeyDialog) {
+                    IconButton(onClick = callbacks.onOpenApiKeyDialog) {
                         Icon(Icons.Filled.Key, contentDescription = "Configure OilPriceAPI key")
                     }
                 }
@@ -77,9 +92,9 @@ internal fun LocalGasPriceSettingsSection(
                 iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
                 title = "U.S. state",
                 subtitle = formatSelectedStateSubtitle(state.stateCode),
-                onClick = onOpenStatePicker,
+                onClick = callbacks.onOpenStatePicker,
                 trailing = {
-                    IconButton(onClick = onOpenStatePicker) {
+                    IconButton(onClick = callbacks.onOpenStatePicker) {
                         Icon(Icons.Filled.Edit, contentDescription = "Select U.S. state")
                     }
                 }
@@ -91,11 +106,34 @@ internal fun LocalGasPriceSettingsSection(
                 iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
                 title = "Fallback Baseline MPG",
                 subtitle = "${formatBaselineMpgLabel(state.fallbackBaselineMpg)} • Used when no comparison vehicle is assigned",
-                onClick = onOpenFallbackBaselineMpgDialog,
+                onClick = callbacks.onOpenFallbackBaselineMpgDialog,
                 trailing = {
-                    IconButton(onClick = onOpenFallbackBaselineMpgDialog) {
+                    IconButton(onClick = callbacks.onOpenFallbackBaselineMpgDialog) {
                         Icon(Icons.Filled.Edit, contentDescription = "Edit fallback baseline MPG")
                     }
+                }
+            )
+            SettingsItemDivider()
+            SettingsRowItem(
+                icon = Icons.Rounded.AcUnit,
+                iconContainerColor = if (state.winterMpgAdjustmentEnabled) {
+                    ExpressiveThemeTokens.winterContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                },
+                iconTint = if (state.winterMpgAdjustmentEnabled) {
+                    ExpressiveThemeTokens.winterAccent
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                title = "Winter MPG adjustment",
+                subtitle = winterSubtitle,
+                onClick = { callbacks.onToggleWinterMpgAdjustment(!state.winterMpgAdjustmentEnabled) },
+                trailing = {
+                    Switch(
+                        checked = state.winterMpgAdjustmentEnabled,
+                        onCheckedChange = callbacks.onToggleWinterMpgAdjustment
+                    )
                 }
             )
         }

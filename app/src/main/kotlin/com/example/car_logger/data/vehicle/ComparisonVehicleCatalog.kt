@@ -1,6 +1,7 @@
 package com.example.car_logger.data.vehicle
 
 import androidx.compose.runtime.Immutable
+import com.example.car_logger.data.insights.ComparisonPowertrain
 import com.example.car_logger.services.FuelEconomyApiClient
 import com.example.car_logger.services.FuelEconomyMenuOption
 import com.example.car_logger.services.FuelEconomyVehicleDetail
@@ -32,6 +33,9 @@ data class EpaCatalogVehicle(
 
     val fullDisplayName: String
         get() = "$year $displayName"
+
+    val inferredPowertrain: ComparisonPowertrain
+        get() = ComparisonPowertrain.inferFromText(make, model, trim)
 }
 
 enum class ComparisonVehicleSource(val storageValue: String) {
@@ -50,7 +54,9 @@ data class ComparisonVehicleSelection(
     val name: String,
     val mpg: Float,
     val year: Int? = null,
-    val source: ComparisonVehicleSource
+    val source: ComparisonVehicleSource,
+    val powertrain: ComparisonPowertrain = ComparisonPowertrain.inferFromText(name),
+    val winterLossPct: Float? = null
 )
 
 class ComparisonVehicleCatalog(
