@@ -997,6 +997,33 @@ class ViewModelUdfStateTest {
             withTimeout(5_000) {
                 vm1.insightsUiState.first { it.granularity == InsightsTimeGranularity.YTD && it.periodOffset == 0 && !it.canGoNext }
             }
+
+            vm1.navigateInsightsPreviousPeriod()
+            withTimeout(5_000) { vm1.insightsUiState.first { it.periodOffset == -1 } }
+            vm1.setInsightsGranularity(InsightsTimeGranularity.THREE_MONTHS)
+            val threeMonthsCurr = withTimeout(5_000) {
+                vm1.insightsUiState.first {
+                    it.granularity == InsightsTimeGranularity.THREE_MONTHS && it.periodOffset == 0
+                }
+            }
+            assertFalse(threeMonthsCurr.canGoNext)
+            assertTrue(threeMonthsCurr.canGoPrevious)
+            assertEquals(13, threeMonthsCurr.activityBars.size)
+
+            vm1.navigateInsightsPreviousPeriod()
+            val threeMonthsPrev = withTimeout(5_000) {
+                vm1.insightsUiState.first {
+                    it.granularity == InsightsTimeGranularity.THREE_MONTHS && it.periodOffset == -1
+                }
+            }
+            assertTrue(threeMonthsPrev.canGoNext)
+
+            vm1.resetInsightsPeriod()
+            withTimeout(5_000) {
+                vm1.insightsUiState.first {
+                    it.granularity == InsightsTimeGranularity.THREE_MONTHS && it.periodOffset == 0 && !it.canGoNext
+                }
+            }
         } finally {
             collector1.cancel()
         }

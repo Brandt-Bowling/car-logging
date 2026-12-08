@@ -63,7 +63,7 @@ _Avoid_: Unallocated kWh, fleet pool
 ### Comparative Insights
 
 **Observation Window**:
-The selected calendar time span (Week, Month, or Year, optionally offset into the past) that scopes all metrics on the Insights tab.
+The selected calendar time span (Week, Month, 3 Months, or Year, optionally offset into the past) that scopes all metrics on the Insights tab.
 _Avoid_: Date filter, reporting bucket, time frame
 
 **Gas Equivalent Cost**:

@@ -161,15 +161,15 @@ class InsightsScopeHeaderResolverTest {
     }
 
     @Test
-    fun `three or more active cars show scrollable chips`() {
+    fun `three active cars use connected button group and four or more use scrollable connected group`() {
         val threeActive = listOf(
             car("c1", "Model 3"),
             car("c2", "Bolt EUV"),
             car("c3", "Ioniq 5")
         )
-        val fourWithArchived = threeActive + car("c4", "Model Y") + car("arch", "Prius", isArchived = true)
+        val threeWithArchived = threeActive + car("arch", "Prius", isArchived = true)
 
-        for (cars in listOf(threeActive, fourWithArchived)) {
+        for (cars in listOf(threeActive, threeWithArchived)) {
             val state = InsightsScopeHeaderResolver.resolve(
                 currentTab = GarageNavigationTab.INSIGHTS,
                 cars = cars,
@@ -179,7 +179,24 @@ class InsightsScopeHeaderResolverTest {
                 canGoNext = false
             )
             assertTrue(state.showOuterStrip)
-            assertEquals(InsightsVehicleFilterMode.SCROLLABLE_CHIPS, state.vehicleFilterMode)
+            assertEquals(InsightsVehicleFilterMode.CONNECTED_BUTTON_GROUP, state.vehicleFilterMode)
+            assertTrue(state.showVehicleFilterRow)
+        }
+
+        val fourActive = threeActive + car("c4", "Civic")
+        val fiveWithArchived = fourActive + car("c5", "Tacoma") + car("arch2", "Leaf", isArchived = true)
+
+        for (cars in listOf(fourActive, fiveWithArchived)) {
+            val state = InsightsScopeHeaderResolver.resolve(
+                currentTab = GarageNavigationTab.INSIGHTS,
+                cars = cars,
+                hasOdometerData = false,
+                hasChargingData = false,
+                selectedCarId = null,
+                canGoNext = false
+            )
+            assertTrue(state.showOuterStrip)
+            assertEquals(InsightsVehicleFilterMode.SCROLLABLE_CONNECTED_BUTTON_GROUP, state.vehicleFilterMode)
             assertTrue(state.showVehicleFilterRow)
         }
     }
@@ -189,6 +206,7 @@ class InsightsScopeHeaderResolverTest {
         val oneArchived = listOf(car("a1", "Civic", isArchived = true))
         val twoArchived = listOf(car("a1", "Civic", isArchived = true), car("a2", "Accord", isArchived = true))
         val threeArchived = twoArchived + car("a3", "CR-V", isArchived = true)
+        val fourArchived = threeArchived + car("a4", "Pilot", isArchived = true)
 
         val oneState = InsightsScopeHeaderResolver.resolve(
             currentTab = GarageNavigationTab.INSIGHTS,
@@ -220,8 +238,19 @@ class InsightsScopeHeaderResolverTest {
             selectedCarId = null,
             canGoNext = false
         )
-        assertEquals(InsightsVehicleFilterMode.SCROLLABLE_CHIPS, threeState.vehicleFilterMode)
+        assertEquals(InsightsVehicleFilterMode.CONNECTED_BUTTON_GROUP, threeState.vehicleFilterMode)
         assertTrue(threeState.showOuterStrip)
+
+        val fourState = InsightsScopeHeaderResolver.resolve(
+            currentTab = GarageNavigationTab.INSIGHTS,
+            cars = fourArchived,
+            hasOdometerData = false,
+            hasChargingData = false,
+            selectedCarId = null,
+            canGoNext = false
+        )
+        assertEquals(InsightsVehicleFilterMode.SCROLLABLE_CONNECTED_BUTTON_GROUP, fourState.vehicleFilterMode)
+        assertTrue(fourState.showOuterStrip)
     }
 
     @Test
@@ -270,13 +299,19 @@ class InsightsScopeHeaderResolverTest {
     }
 
     @Test
-    fun `InsightsTimeGranularity provides compact single-letter labels for outer strip`() {
+    fun `InsightsTimeGranularity provides trigger labels and menu subtitles for outer strip`() {
         assertEquals("Week", InsightsTimeGranularity.WEEKLY.label)
-        assertEquals("W", InsightsTimeGranularity.WEEKLY.compactLabel)
+        assertEquals("Week", InsightsTimeGranularity.WEEKLY.triggerLabel)
+        assertEquals("7 days (Mon – Sun)", InsightsTimeGranularity.WEEKLY.menuSubtitle)
         assertEquals("Month", InsightsTimeGranularity.MONTHLY.label)
-        assertEquals("M", InsightsTimeGranularity.MONTHLY.compactLabel)
+        assertEquals("Month", InsightsTimeGranularity.MONTHLY.triggerLabel)
+        assertEquals("Calendar month", InsightsTimeGranularity.MONTHLY.menuSubtitle)
+        assertEquals("3 Months", InsightsTimeGranularity.THREE_MONTHS.label)
+        assertEquals("3 Mo", InsightsTimeGranularity.THREE_MONTHS.triggerLabel)
+        assertEquals("Rolling 3 months", InsightsTimeGranularity.THREE_MONTHS.menuSubtitle)
         assertEquals("Year", InsightsTimeGranularity.YTD.label)
-        assertEquals("Y", InsightsTimeGranularity.YTD.compactLabel)
+        assertEquals("Year", InsightsTimeGranularity.YTD.triggerLabel)
+        assertEquals("Calendar year", InsightsTimeGranularity.YTD.menuSubtitle)
     }
 
     @Test

@@ -176,6 +176,7 @@ internal object GasPriceResolver {
             val pointFormatter = when (granularity) {
                 InsightsTimeGranularity.WEEKLY -> pointWeekFormatter
                 InsightsTimeGranularity.MONTHLY -> pointMonthFormatter
+                InsightsTimeGranularity.THREE_MONTHS -> pointMonthFormatter
                 InsightsTimeGranularity.YTD -> pointYearFormatter
             }
             GasPriceHistoryPoint(
@@ -197,6 +198,7 @@ internal object GasPriceResolver {
             val shortLabel = when (granularity) {
                 InsightsTimeGranularity.WEEKLY -> bStartDay.format(slashDateFormatter)
                 InsightsTimeGranularity.MONTHLY -> bStartDay.format(slashDateFormatter)
+                InsightsTimeGranularity.THREE_MONTHS -> interval.shortLabel
                 InsightsTimeGranularity.YTD -> interval.shortLabel.take(1)
             }
             GasPriceHistoryBucket(
@@ -251,6 +253,7 @@ internal object GasPriceResolver {
     fun periodLabel(granularity: InsightsTimeGranularity): String = when (granularity) {
         InsightsTimeGranularity.WEEKLY -> "Week"
         InsightsTimeGranularity.MONTHLY -> "Month"
+        InsightsTimeGranularity.THREE_MONTHS -> "3M"
         InsightsTimeGranularity.YTD -> "YTD"
     }
 

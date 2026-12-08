@@ -438,7 +438,9 @@ fun DrivingActivityCard(
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
-                                maxLines = 1
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = if (activityBars.size > 10) TextOverflow.Visible else TextOverflow.Clip
                             )
                         }
                     }

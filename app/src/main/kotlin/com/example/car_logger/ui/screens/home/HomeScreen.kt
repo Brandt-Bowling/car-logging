@@ -211,9 +211,19 @@ fun HomeScreen(
     ) {
         InsightsCalculationEngine.resolveObservationWindowLabel(insightsUiState)
     }
+    val observationWindowDisplayLabel = remember(
+        insightsUiState.granularity,
+        insightsUiState.periodOffset
+    ) {
+        InsightsCalculationEngine.formatCompactObservationWindowLabel(
+            granularity = insightsUiState.granularity,
+            periodOffset = insightsUiState.periodOffset
+        )
+    }
     val observationWindowState = remember(
         insightsUiState.granularity,
         observationWindowLabel,
+        observationWindowDisplayLabel,
         insightsUiState.canGoPrevious,
         insightsUiState.canGoNext,
         insightsStripState.showResetAffordance
@@ -221,6 +231,7 @@ fun HomeScreen(
         InsightsObservationWindowStripState(
             granularity = insightsUiState.granularity,
             observationWindowLabel = observationWindowLabel,
+            displayLabel = observationWindowDisplayLabel,
             canGoPrevious = insightsUiState.canGoPrevious,
             canGoNext = insightsUiState.canGoNext,
             showResetAffordance = insightsStripState.showResetAffordance

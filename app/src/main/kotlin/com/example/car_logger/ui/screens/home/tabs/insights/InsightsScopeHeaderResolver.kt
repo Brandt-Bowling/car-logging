@@ -8,7 +8,7 @@ import com.example.car_logger.ui.components.GarageNavigationTab
 enum class InsightsVehicleFilterMode {
     HIDDEN,
     CONNECTED_BUTTON_GROUP,
-    SCROLLABLE_CHIPS
+    SCROLLABLE_CONNECTED_BUTTON_GROUP
 }
 
 @Immutable
@@ -38,8 +38,8 @@ object InsightsScopeHeaderResolver {
         val isInsightsWithCars = currentTab == GarageNavigationTab.INSIGHTS && cars.isNotEmpty()
         val vehicleFilterMode = when {
             !isInsightsWithCars || activeCars.size <= 1 -> InsightsVehicleFilterMode.HIDDEN
-            activeCars.size == 2 -> InsightsVehicleFilterMode.CONNECTED_BUTTON_GROUP
-            else -> InsightsVehicleFilterMode.SCROLLABLE_CHIPS
+            activeCars.size <= 3 -> InsightsVehicleFilterMode.CONNECTED_BUTTON_GROUP
+            else -> InsightsVehicleFilterMode.SCROLLABLE_CONNECTED_BUTTON_GROUP
         }
         val showObservationWindowRow =
             isInsightsWithCars && (hasOdometerData || hasChargingData || hasFuelData)

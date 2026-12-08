@@ -16,6 +16,7 @@ import com.example.car_logger.data.insights.GasComparisonData
 import com.example.car_logger.data.insights.InsightsCalculationEngine
 import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.insights.InsightsUiState
+import com.example.car_logger.data.insights.ObservationWindowDisplayLabel
 import com.example.car_logger.data.insights.VehicleGasComparisonItem
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.ui.components.GarageNavigationTab
@@ -561,6 +562,19 @@ private fun GasComparisonSingleIcePreview() {
     }
 }
 
+private val threeSampleCars = sampleCars + listOf(
+    Car(
+        id = "car_4",
+        year = 2021,
+        make = "Honda",
+        model = "Civic",
+        trim = "Touring",
+        odometer = 41200,
+        isEv = false,
+        isArchived = false
+    )
+)
+
 private val multiSampleCars = sampleCars + listOf(
     Car(
         id = "car_3",
@@ -591,6 +605,7 @@ private fun ScopeStripPreviewSurface(
     granularity: InsightsTimeGranularity,
     observationWindowLabel: String,
     modifier: Modifier = Modifier,
+    displayLabel: ObservationWindowDisplayLabel = ObservationWindowDisplayLabel(observationWindowLabel),
     darkTheme: Boolean = false,
     hasOdometerData: Boolean = true,
     hasChargingData: Boolean = true,
@@ -617,6 +632,7 @@ private fun ScopeStripPreviewSurface(
                 observationWindowState = InsightsObservationWindowStripState(
                     granularity = granularity,
                     observationWindowLabel = observationWindowLabel,
+                    displayLabel = displayLabel,
                     canGoPrevious = canGoPrevious,
                     canGoNext = canGoNext,
                     showResetAffordance = headerState.showResetAffordance
@@ -628,51 +644,53 @@ private fun ScopeStripPreviewSurface(
     }
 }
 
-@Preview(name = "Scope Strip - 2 Vehicles Light", showBackground = true)
+@Preview(name = "Scope Strip - 3 Vehicles Connected Light", showBackground = true)
 @Composable
-private fun InsightsOuterShellScopeStripTwoVehiclesLightPreview() {
+private fun InsightsOuterShellScopeStripThreeVehiclesLightPreview() {
     ScopeStripPreviewSurface(
-        cars = sampleCars,
+        cars = threeSampleCars,
         selectedCarId = null,
         granularity = InsightsTimeGranularity.WEEKLY,
-        observationWindowLabel = "Oct 21 – Oct 27"
-    )
-}
-
-@Preview(name = "Scope Strip - 3+ Vehicles Chips Light", showBackground = true)
-@Composable
-private fun InsightsOuterShellScopeStripMultiVehicleChipsLightPreview() {
-    ScopeStripPreviewSurface(
-        cars = multiSampleCars,
-        selectedCarId = "car_3",
-        granularity = InsightsTimeGranularity.MONTHLY,
-        observationWindowLabel = "October"
+        observationWindowLabel = "Dec 7 – Dec 13",
+        displayLabel = ObservationWindowDisplayLabel("Dec 7 – 13")
     )
 }
 
 @Preview(
-    name = "Scope Strip - 2 Vehicles Dark",
+    name = "Scope Strip - 3 Vehicles Connected Dark",
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true
 )
 @Composable
-private fun InsightsOuterShellScopeStripTwoVehiclesDarkPreview() {
+private fun InsightsOuterShellScopeStripThreeVehiclesDarkPreview() {
     ScopeStripPreviewSurface(
-        cars = sampleCars,
-        selectedCarId = "car_1",
+        cars = threeSampleCars,
+        selectedCarId = "car_4",
         granularity = InsightsTimeGranularity.WEEKLY,
-        observationWindowLabel = "Oct 21 – Oct 27",
+        observationWindowLabel = "Dec 7 – Dec 13",
+        displayLabel = ObservationWindowDisplayLabel("Dec 7 – 13"),
         darkTheme = true
     )
 }
 
+@Preview(name = "Scope Strip - 4+ Vehicles Scrollable Connected Light", showBackground = true)
+@Composable
+private fun InsightsOuterShellScopeStripMultiVehicleConnectedLightPreview() {
+    ScopeStripPreviewSurface(
+        cars = multiSampleCars,
+        selectedCarId = "car_3",
+        granularity = InsightsTimeGranularity.MONTHLY,
+        observationWindowLabel = "December"
+    )
+}
+
 @Preview(
-    name = "Scope Strip - 3+ Vehicles Chips Dark",
+    name = "Scope Strip - 4+ Vehicles Scrollable Connected Dark",
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true
 )
 @Composable
-private fun InsightsOuterShellScopeStripMultiVehicleChipsDarkPreview() {
+private fun InsightsOuterShellScopeStripMultiVehicleConnectedDarkPreview() {
     ScopeStripPreviewSurface(
         cars = multiSampleCars,
         selectedCarId = null,
@@ -682,61 +700,87 @@ private fun InsightsOuterShellScopeStripMultiVehicleChipsDarkPreview() {
     )
 }
 
-@Preview(name = "Scope Strip - Past Window Reset Pill", showBackground = true)
+@Preview(name = "Scope Strip - 3 Months Rolling Light", widthDp = 360, showBackground = true)
 @Composable
-private fun InsightsOuterShellScopeStripPastWindowPreview() {
+private fun InsightsOuterShellScopeStripThreeMonthsLightPreview() {
     ScopeStripPreviewSurface(
-        cars = sampleCars,
+        cars = threeSampleCars,
         selectedCarId = null,
-        granularity = InsightsTimeGranularity.WEEKLY,
-        observationWindowLabel = "Oct 14 – Oct 20",
+        granularity = InsightsTimeGranularity.THREE_MONTHS,
+        observationWindowLabel = "Oct – Dec"
+    )
+}
+
+@Preview(
+    name = "Scope Strip - Narrow 360dp 3M Cross-Year Dark",
+    widthDp = 360,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    showBackground = true
+)
+@Composable
+private fun InsightsOuterShellScopeStripThreeMonthsCrossYearDarkPreview() {
+    ScopeStripPreviewSurface(
+        cars = threeSampleCars,
+        selectedCarId = null,
+        granularity = InsightsTimeGranularity.THREE_MONTHS,
+        observationWindowLabel = "Nov 2025 – Jan 2026",
+        displayLabel = ObservationWindowDisplayLabel("Nov – Jan", "2025 – 2026"),
+        darkTheme = true,
         canGoNext = true
     )
 }
 
 @Preview(
-    name = "Scope Strip - Narrow 360dp Cross-Year",
+    name = "Scope Strip - Narrow 360dp Week Cross-Year",
     widthDp = 360,
     showBackground = true
 )
 @Composable
 private fun InsightsOuterShellScopeStripNarrowCrossYearPreview() {
     ScopeStripPreviewSurface(
-        cars = sampleCars,
+        cars = threeSampleCars,
         selectedCarId = null,
         granularity = InsightsTimeGranularity.WEEKLY,
         observationWindowLabel = "Dec 29, 2025 – Jan 4, 2026",
+        displayLabel = ObservationWindowDisplayLabel("Dec 29 – Jan 4", "2025 – 2026"),
         hasChargingData = false,
         canGoNext = true
     )
 }
 
-@Preview(name = "Scope Strip - Single Vehicle Observation Window Only", showBackground = true)
+@Preview(name = "Driving Activity Card - 3 Months Weekly Bars", widthDp = 360, showBackground = true)
 @Composable
-private fun InsightsOuterShellScopeStripSingleVehicleOnlyPreview() {
-    ScopeStripPreviewSurface(
-        cars = listOf(sampleCars.first()),
-        selectedCarId = null,
-        granularity = InsightsTimeGranularity.WEEKLY,
-        observationWindowLabel = "Oct 21 – Oct 27",
-        hasOdometerData = false
+private fun DrivingActivityCardThreeMonthsPreview() {
+    val weeklyBars = listOf(
+        DrivingActivityBar("Oct 1 – Oct 7", "Oct", 120, 80, 200, 0, 0),
+        DrivingActivityBar("Oct 8 – Oct 14", "", 150, 95, 245, 0, 0),
+        DrivingActivityBar("Oct 15 – Oct 21", "", 95, 60, 155, 0, 0),
+        DrivingActivityBar("Oct 22 – Oct 28", "", 180, 110, 290, 0, 0),
+        DrivingActivityBar("Oct 29 – Nov 4", "", 140, 85, 225, 0, 0),
+        DrivingActivityBar("Nov 5 – Nov 11", "Nov", 110, 75, 185, 0, 0),
+        DrivingActivityBar("Nov 12 – Nov 18", "", 165, 90, 255, 0, 0),
+        DrivingActivityBar("Nov 19 – Nov 25", "", 130, 105, 235, 0, 0),
+        DrivingActivityBar("Nov 26 – Dec 2", "", 145, 80, 225, 0, 0),
+        DrivingActivityBar("Dec 3 – Dec 9", "Dec", 175, 115, 290, 0, 0),
+        DrivingActivityBar("Dec 10 – Dec 16", "", 125, 70, 195, 0, 0),
+        DrivingActivityBar("Dec 17 – Dec 23", "", 155, 95, 250, 0, 0),
+        DrivingActivityBar("Dec 24 – Dec 31", "", 90, 60, 150, 0, 0)
     )
-}
-
-@Preview(
-    name = "Scope Strip - Past Window Dark",
-    uiMode = Configuration.UI_MODE_NIGHT_YES,
-    showBackground = true
-)
-@Composable
-private fun InsightsOuterShellScopeStripPastWindowDarkPreview() {
-    ScopeStripPreviewSurface(
-        cars = listOf(sampleCars.first()),
-        selectedCarId = null,
-        granularity = InsightsTimeGranularity.WEEKLY,
-        observationWindowLabel = "Dec 29, 2025 – Jan 4, 2026",
-        darkTheme = true,
-        canGoNext = true
-    )
+    CarLoggerTheme {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            DrivingActivityCard(
+                activityBars = weeklyBars,
+                observationWindowText = "Oct – Dec",
+                totalMiles = 2800,
+                dailyRate = 30.4f,
+                car1Name = "Model 3",
+                car2Name = "Bolt EUV",
+                selectedCarId = null,
+                car1Id = "car_1",
+                car2Id = "car_2",
+                modifier = Modifier.padding(16.dp)
+            )
+        }
+    }
 }
 

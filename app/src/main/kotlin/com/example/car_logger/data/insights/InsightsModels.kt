@@ -7,11 +7,22 @@ import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.model.FuelFillUp
 import java.util.Locale
 
-enum class InsightsTimeGranularity(val label: String, val compactLabel: String) {
-    WEEKLY("Week", "W"),
-    MONTHLY("Month", "M"),
-    YTD("Year", "Y")
+enum class InsightsTimeGranularity(
+    val label: String,
+    val triggerLabel: String,
+    val menuSubtitle: String
+) {
+    WEEKLY(label = "Week", triggerLabel = "Week", menuSubtitle = "7 days (Mon – Sun)"),
+    MONTHLY(label = "Month", triggerLabel = "Month", menuSubtitle = "Calendar month"),
+    THREE_MONTHS(label = "3 Months", triggerLabel = "3 Mo", menuSubtitle = "Rolling 3 months"),
+    YTD(label = "Year", triggerLabel = "Year", menuSubtitle = "Calendar year")
 }
+
+@Immutable
+data class ObservationWindowDisplayLabel(
+    val primaryRange: String,
+    val yearSublabel: String? = null
+)
 
 enum class ChargingVenue(val label: String, val shortLabel: String) {
     HOME("Home charging", "Home"),
