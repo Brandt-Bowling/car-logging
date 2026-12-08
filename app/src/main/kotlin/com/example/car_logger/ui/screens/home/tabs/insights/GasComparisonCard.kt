@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Card
@@ -27,8 +28,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -51,19 +55,29 @@ import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.abs
 
+@Immutable
+data class GasComparisonCardCallbacks(
+    val onOpenEditSheet: () -> Unit = {},
+    val onOpenComparisonVehiclePicker: (carId: String) -> Unit = {},
+    val onToggleWinterMpgAdjustment: (Boolean) -> Unit = {}
+)
+
 @Composable
 fun GasComparisonCard(
     gasComparison: GasComparisonData,
     gasPrice: Float,
     selectedCarId: String?,
-    onOpenEditSheet: () -> Unit,
+    callbacks: GasComparisonCardCallbacks,
     modifier: Modifier = Modifier,
     car1Id: String? = null,
     car2Id: String? = null,
-    gasPriceSubtitle: String? = null,
-    onOpenComparisonVehiclePicker: (carId: String) -> Unit = {}
+    gasPriceSubtitle: String? = null
 ) {
     val numberFormat = remember { NumberFormat.getNumberInstance(Locale.US) }
+    val items = gasComparison.vehicleItems
+    val selectedItem = remember(items, selectedCarId) {
+        selectedCarId?.let { id -> items.firstOrNull { it.carId == id } }
+    }
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -79,7 +93,7 @@ fun GasComparisonCard(
         ) {
             LabelWithInfoTooltip(
                 label = "Gas comparison",
-                tooltipDescription = "Estimates what your miles would have cost in a gas car using your local gas price and comparison vehicle MPG, then compares it with your charging spend.",
+                tooltipDescription = "Estimates what your miles would have cost in a gas or hybrid car using your local gas price, comparison vehicle MPG, and seasonal winter efficiency loss, then compares it with your charging spend.",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold
@@ -100,10 +114,15 @@ fun GasComparisonCard(
             LocalGasPriceChip(
                 gasPrice = gasPrice,
                 gasPriceSubtitle = gasPriceSubtitle,
-                onClick = onOpenEditSheet
+                onClick = callbacks.onOpenEditSheet
             )
 
-            val items = gasComparison.vehicleItems
+            WinterMpgAdjustmentChip(
+                gasComparison = gasComparison,
+                selectedItem = selectedItem,
+                onToggle = callbacks.onToggleWinterMpgAdjustment
+            )
+
             if (items.isNotEmpty()) {
                 if (selectedCarId == null) {
                     SegmentedVehicleComparisonList(
@@ -111,7 +130,7 @@ fun GasComparisonCard(
                         car1Id = car1Id,
                         car2Id = car2Id,
                         numberFormat = numberFormat,
-                        onOpenComparisonVehiclePicker = onOpenComparisonVehiclePicker
+                        onOpenComparisonVehiclePicker = callbacks.onOpenComparisonVehiclePicker
                     )
                 } else {
                     val singleItem = items.firstOrNull { it.carId == selectedCarId } ?: items.first()
@@ -125,7 +144,7 @@ fun GasComparisonCard(
                         item = singleItem,
                         accentSlot = accentSlot,
                         numberFormat = numberFormat,
-                        onSwapClick = { onOpenComparisonVehiclePicker(singleItem.carId) }
+                        onSwapClick = { callbacks.onOpenComparisonVehiclePicker(singleItem.carId) }
                     )
                 }
             }
@@ -339,6 +358,95 @@ private fun LocalGasPriceChip(
 }
 
 @Composable
+private fun WinterMpgAdjustmentChip(
+    gasComparison: GasComparisonData,
+    selectedItem: VehicleGasComparisonItem?,
+    onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isActive = gasComparison.isWinterAdjustmentActive
+    val containerColor = if (isActive) {
+        ExpressiveThemeTokens.winterContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer
+    }
+    val accentColor = if (isActive) {
+        ExpressiveThemeTokens.winterAccent
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val subtitleColor = if (isActive) {
+        ExpressiveThemeTokens.winterText.copy(alpha = 0.85f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val title = GasComparisonDisplayFormatter.formatWinterChipTitle(gasComparison)
+    val subtitle = GasComparisonDisplayFormatter.formatWinterChipSubtitle(gasComparison, selectedItem)
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = containerColor,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .expressiveBounceClick(pressedScale = 0.98f) {
+                onToggle(!gasComparison.winterAdjustmentEnabled)
+            }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AcUnit,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = accentColor
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = accentColor
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = subtitleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Switch(
+                checked = gasComparison.winterAdjustmentEnabled,
+                onCheckedChange = onToggle,
+                colors = if (isActive) {
+                    SwitchDefaults.colors(
+                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                        checkedTrackColor = ExpressiveThemeTokens.winterAccent
+                    )
+                } else {
+                    SwitchDefaults.colors()
+                }
+            )
+        }
+    }
+}
+
+@Composable
 private fun SegmentedVehicleComparisonList(
     items: List<VehicleGasComparisonItem>,
     car1Id: String?,
@@ -478,6 +586,14 @@ private fun SegmentedVehicleComparisonRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    if (item.isWinterAdjusted) {
+                        Icon(
+                            imageVector = Icons.Rounded.AcUnit,
+                            contentDescription = "Winter adjusted",
+                            modifier = Modifier.size(12.dp),
+                            tint = ExpressiveThemeTokens.winterAccent
+                        )
+                    }
                     Text(
                         text = comparisonLabel,
                         style = MaterialTheme.typography.labelSmall,
@@ -624,13 +740,26 @@ private fun SingleVehicleMatchupSplitPill(
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Text(
-                    text = GasComparisonDisplayFormatter.formatSingleVehicleComparisonSubtitle(item),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (item.isWinterAdjusted) {
+                        Icon(
+                            imageVector = Icons.Rounded.AcUnit,
+                            contentDescription = "Winter adjusted",
+                            modifier = Modifier.size(12.dp),
+                            tint = ExpressiveThemeTokens.winterAccent
+                        )
+                    }
+                    Text(
+                        text = GasComparisonDisplayFormatter.formatSingleVehicleComparisonSubtitle(item),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

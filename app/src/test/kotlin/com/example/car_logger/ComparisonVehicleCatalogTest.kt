@@ -1,5 +1,6 @@
 package com.example.car_logger
 
+import com.example.car_logger.data.insights.ComparisonPowertrain
 import com.example.car_logger.data.vehicle.ComparisonVehicleCatalog
 import com.example.car_logger.services.FuelEconomyApiClient
 import com.example.car_logger.services.FuelEconomyApiException
@@ -102,7 +103,18 @@ class ComparisonVehicleCatalogTest {
                           "comb08": "39",
                           "trany": "Automatic (variable gear ratios)",
                           "drive": "Front-Wheel Drive",
-                          "VClass": "Small Sport Utility Vehicle 2WD"
+                          "VClass": "Small Sport Utility Vehicle 2WD",
+                          "atvType": "Hybrid"
+                        }
+                    """.trimIndent()
+                    url.endsWith("/vehicle/48000") -> """
+                        {
+                          "id": "48000",
+                          "year": "2025",
+                          "make": "Mazda",
+                          "model": "CX-90",
+                          "comb08": "25",
+                          "atvType": "Mild Hybrid"
                         }
                     """.trimIndent()
                     else -> """{"error":"Unexpected URL: $url"}"""
@@ -146,8 +158,15 @@ class ComparisonVehicleCatalogTest {
         assertEquals("Automatic (variable gear ratios)", detail.transmission)
         assertEquals("Front-Wheel Drive", detail.drive)
         assertEquals("Small Sport Utility Vehicle 2WD", detail.vehicleClass)
+        assertEquals("Hybrid", detail.atvType)
+        assertEquals(ComparisonPowertrain.HYBRID, detail.inferredPowertrain)
 
-        assertEquals(5, acceptHeaders.size)
+        val mildHybridDetail = catalog.fetchLiveVehicleDetail("48000").getOrThrow()
+        assertNotNull(mildHybridDetail)
+        assertEquals("Mild Hybrid", mildHybridDetail!!.atvType)
+        assertEquals(ComparisonPowertrain.GAS, mildHybridDetail.inferredPowertrain)
+
+        assertEquals(6, acceptHeaders.size)
         assertTrue(acceptHeaders.all { it == "application/json" })
     }
 
@@ -255,11 +274,26 @@ class ComparisonVehicleCatalogTest {
         val escapeHybrid2024 = catalog.searchBundled("2024 Escape Hybrid")
         assertTrue(escapeHybrid2024.any { it.trim == "HEV FWD" && it.combinedMpg == 39.0f })
         assertTrue(escapeHybrid2024.any { it.trim == "HEV AWD" && it.combinedMpg == 39.0f })
+        assertTrue(escapeHybrid2024.all { it.inferredPowertrain == ComparisonPowertrain.HYBRID })
 
         val escapeGas2024 = catalog.searchBundled("2024 Ford Escape EcoBoost")
         assertTrue(escapeGas2024.isNotEmpty())
+        assertTrue(escapeGas2024.all { it.inferredPowertrain == ComparisonPowertrain.GAS })
 
         val odyssey2024 = catalog.searchBundled("2024 Honda Odyssey")
         assertTrue(odyssey2024.any { it.year == 2024 && it.combinedMpg == 22.0f })
+        assertTrue(odyssey2024.all { it.inferredPowertrain == ComparisonPowertrain.GAS })
+
+        val chevyGas = allPreview.filter {
+            it.make.equals("Chevrolet", ignoreCase = true) &&
+                !it.model.contains("hybrid", ignoreCase = true) &&
+                !it.trim.contains("hybrid", ignoreCase = true) &&
+                !it.trim.contains("eray", ignoreCase = true)
+        }
+        assertTrue(chevyGas.isNotEmpty())
+        assertTrue(chevyGas.all { it.inferredPowertrain == ComparisonPowertrain.GAS })
+
+        val mildHybrids = catalog.searchBundled("Mild Hybrid")
+        assertTrue(mildHybrids.all { it.inferredPowertrain == ComparisonPowertrain.GAS })
     }
 }

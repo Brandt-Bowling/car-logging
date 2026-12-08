@@ -75,3 +75,11 @@ val WorkIconContainerLight = Color(0xFFDFF7E8)
 val WorkIconContainerDark = Color(0xFF0A2E1A)
 val WorkIconTintLight = Color(0xFF15803D)
 val WorkIconTintDark = Color(0xFF4ADE80)
+
+// Semantic Winter Efficiency Tokens
+val WinterContainerLight = Color(0xFFD9EEFF)
+val WinterContainerDark = Color(0xFF0E344D)
+val WinterAccentLight = Color(0xFF005A8D)
+val WinterAccentDark = Color(0xFF8CCFFF)
+val WinterTextLight = Color(0xFF06273D)
+val WinterTextDark = Color(0xFFCDE9FF)

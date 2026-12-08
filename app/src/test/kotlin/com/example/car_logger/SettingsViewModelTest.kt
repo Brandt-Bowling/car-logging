@@ -376,6 +376,23 @@ class SettingsViewModelTest {
             }
             assertEquals(32.5f, updatedMpgState.localGasPrice.fallbackBaselineMpg, 0.001f)
             assertEquals(32.5f, prefs.getBaselineMpg(), 0.001f)
+
+            assertTrue(updatedMpgState.localGasPrice.winterMpgAdjustmentEnabled)
+            assertTrue(prefs.getWinterMpgAdjustmentEnabled())
+
+            vm.setWinterMpgAdjustmentEnabled(false)
+            val winterOffState = withTimeout(5_000) {
+                vm.uiState.first { !it.localGasPrice.winterMpgAdjustmentEnabled }
+            }
+            assertFalse(winterOffState.localGasPrice.winterMpgAdjustmentEnabled)
+            assertFalse(prefs.getWinterMpgAdjustmentEnabled())
+
+            vm.setWinterMpgAdjustmentEnabled(true)
+            val winterOnState = withTimeout(5_000) {
+                vm.uiState.first { it.localGasPrice.winterMpgAdjustmentEnabled }
+            }
+            assertTrue(winterOnState.localGasPrice.winterMpgAdjustmentEnabled)
+            assertTrue(prefs.getWinterMpgAdjustmentEnabled())
         } finally {
             collector.cancel()
             eventCollector.cancel()
@@ -410,36 +427,12 @@ class SettingsViewModelTest {
         }
     }
 
-    private class InMemoryCarDao(initial: List<CarEntity>) : CarDao {
+    private class InMemoryCarDao(initial: List<CarEntity>) : StubCarDao() {
         private val flow = MutableStateFlow(initial)
         override fun getAllCars(): Flow<List<CarEntity>> = flow
         override suspend fun getAllCarsList(): List<CarEntity> = flow.value
         override suspend fun getCarById(carId: String): CarEntity? = flow.value.find { it.id == carId }
         override fun observeCarById(carId: String): Flow<CarEntity?> = MutableStateFlow(flow.value.firstOrNull())
-        override suspend fun insertCar(car: CarEntity) = Unit
-        override suspend fun insertCars(cars: List<CarEntity>) = Unit
-        override suspend fun updateCar(car: CarEntity) = Unit
-        override suspend fun toggleArchive(carId: String) = Unit
-        override suspend fun updateOdometer(carId: String, odometer: Int) = Unit
-        override suspend fun updateOdometerFromTelemetry(
-            carId: String,
-            odometer: Int,
-            provider: String,
-            status: String,
-            syncTime: Long
-        ) = Unit
-        override suspend fun updateTelemetryStatus(carId: String, provider: String, status: String) = Unit
-        override suspend fun updateDriveFolder(carId: String, folderId: String?, folderName: String?) = Unit
-        override suspend fun updateComparisonVehicle(
-            carId: String,
-            name: String?,
-            mpg: Float?,
-            year: Int?,
-            source: String?
-        ) = Unit
-        override suspend fun deleteCar(car: CarEntity) = Unit
-        override suspend fun deleteCarById(carId: String) = Unit
-        override suspend fun deleteAllCars() = Unit
         override suspend fun getCarCount(): Int = flow.value.size
     }
 }

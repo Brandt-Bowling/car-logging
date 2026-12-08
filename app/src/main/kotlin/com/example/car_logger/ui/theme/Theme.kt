@@ -113,6 +113,21 @@ object ExpressiveThemeTokens {
         @Composable
         @ReadOnlyComposable
         get() = if (isDark) WorkIconTintDark else WorkIconTintLight
+
+    val winterContainer: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = if (isDark) WinterContainerDark else WinterContainerLight
+
+    val winterAccent: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = if (isDark) WinterAccentDark else WinterAccentLight
+
+    val winterText: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = if (isDark) WinterTextDark else WinterTextLight
 }
 
 @Composable

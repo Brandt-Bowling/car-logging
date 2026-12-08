@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.room.withTransaction
 import com.example.car_logger.BuildConfig
 import com.example.car_logger.data.gas.UsStateCatalog
+import com.example.car_logger.data.insights.ComparisonPowertrain
+import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
 import com.example.car_logger.data.local.AppDatabase
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.dao.CarDao
@@ -61,7 +63,8 @@ data class BackupPreferences(
     val wallConnectorGen3CarId: String? = null,
     val wallConnectorUniversalCarId: String? = null,
     val gasPriceStateCode: String? = null,
-    val useCustomGasPrice: Boolean? = null
+    val useCustomGasPrice: Boolean? = null,
+    val winterMpgAdjustmentEnabled: Boolean? = null
 )
 
 @Serializable
@@ -88,7 +91,9 @@ data class CarBackup(
     val comparisonVehicleName: String? = null,
     val comparisonVehicleMpg: Float? = null,
     val comparisonVehicleYear: Int? = null,
-    val comparisonVehicleSource: String? = null
+    val comparisonVehicleSource: String? = null,
+    val comparisonVehiclePowertrain: String? = null,
+    val comparisonVehicleWinterLossPct: Float? = null
 ) {
     fun toEntity(): CarEntity = CarEntity(
         id = id,
@@ -113,7 +118,9 @@ data class CarBackup(
         comparisonVehicleName = comparisonVehicleName,
         comparisonVehicleMpg = comparisonVehicleMpg,
         comparisonVehicleYear = comparisonVehicleYear,
-        comparisonVehicleSource = comparisonVehicleSource
+        comparisonVehicleSource = comparisonVehicleSource,
+        comparisonVehiclePowertrain = comparisonVehiclePowertrain,
+        comparisonVehicleWinterLossPct = comparisonVehicleWinterLossPct
     ).cleanNullStrings()
 
     companion object {
@@ -140,7 +147,9 @@ data class CarBackup(
             comparisonVehicleName = entity.comparisonVehicleName,
             comparisonVehicleMpg = entity.comparisonVehicleMpg,
             comparisonVehicleYear = entity.comparisonVehicleYear,
-            comparisonVehicleSource = entity.comparisonVehicleSource
+            comparisonVehicleSource = entity.comparisonVehicleSource,
+            comparisonVehiclePowertrain = entity.comparisonVehiclePowertrain,
+            comparisonVehicleWinterLossPct = entity.comparisonVehicleWinterLossPct
         )
     }
 }
@@ -524,7 +533,15 @@ object GarageBackupManager {
      * invalid gas price snapshots.
      */
     fun sanitizePayload(payload: GarageBackupPayload): GarageBackupPayload {
-        val validCarIds = payload.cars.map { it.id }.toSet()
+        val sanitizedCars = payload.cars.map { car ->
+            val validPowertrain = ComparisonPowertrain.fromStorageValue(car.comparisonVehiclePowertrain)?.storageValue
+            val validLossPct = WinterMpgDegradationCalculator.sanitizeCustomWinterLossPct(car.comparisonVehicleWinterLossPct)
+            car.copy(
+                comparisonVehiclePowertrain = validPowertrain,
+                comparisonVehicleWinterLossPct = validLossPct
+            )
+        }
+        val validCarIds = sanitizedCars.map { it.id }.toSet()
         val sanitizedSnapshots = payload.gasPriceSnapshots
             .mapNotNull { snapshot ->
                 val trimmedDate = snapshot.dateIso.trim()
@@ -545,6 +562,7 @@ object GarageBackupManager {
             }
             .distinctBy { it.dateIso }
         return payload.copy(
+            cars = sanitizedCars,
             maintenanceRecords = payload.maintenanceRecords.filter { it.carId in validCarIds },
             tires = payload.tires.filter { it.carId in validCarIds },
             gloveboxes = payload.gloveboxes.filter { it.carId in validCarIds },
@@ -617,7 +635,8 @@ object GarageBackupManager {
             wallConnectorGen3CarId = wallConnectorMapping.first,
             wallConnectorUniversalCarId = wallConnectorMapping.second,
             gasPriceStateCode = preferencesManager.getGasPriceStateCode(),
-            useCustomGasPrice = preferencesManager.getUseCustomGasPrice()
+            useCustomGasPrice = preferencesManager.getUseCustomGasPrice(),
+            winterMpgAdjustmentEnabled = preferencesManager.getWinterMpgAdjustmentEnabled()
         )
 
         return GarageBackupPayload(
@@ -698,6 +717,7 @@ object GarageBackupManager {
                 }
             }
             prefs.useCustomGasPrice?.let { preferencesManager.setUseCustomGasPrice(it) }
+            prefs.winterMpgAdjustmentEnabled?.let { preferencesManager.setWinterMpgAdjustmentEnabled(it) }
 
             val validCarIds = sanitized.cars.map { it.id }.toSet()
             val gen3Id = prefs.wallConnectorGen3CarId?.takeIf { it in validCarIds }

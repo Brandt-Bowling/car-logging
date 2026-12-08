@@ -1,10 +1,15 @@
 package com.example.car_logger.insights
 
+import com.example.car_logger.data.insights.ComparisonPowertrain
+import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.vehicle.ComparisonVehicleSource
 import com.example.car_logger.data.vehicle.EpaCatalogVehicle
 import com.example.car_logger.ui.screens.home.tabs.insights.comparisonSourceBadgeLabel
 import com.example.car_logger.ui.screens.home.tabs.insights.formatEditableMpg
+import com.example.car_logger.ui.screens.home.tabs.insights.formatEpaCatalogSubtitle
+import com.example.car_logger.ui.screens.home.tabs.insights.formatJanPreviewMpg
+import com.example.car_logger.ui.screens.home.tabs.insights.formatWinterSettingsSummary
 import com.example.car_logger.ui.screens.home.tabs.insights.isCatalogVehicleSelected
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -108,5 +113,133 @@ class ComparisonVehiclePickerHelpersTest {
         assertEquals("39", formatEditableMpg(39.0f))
         assertEquals("28.5", formatEditableMpg(28.5f))
         assertEquals("31.2", formatEditableMpg(31.24f))
+    }
+
+    @Test
+    fun winterSettingsFormattingHelpers_formatSummaryPreviewAndEditableLoss() {
+        assertEquals("28", WinterMpgDegradationCalculator.formatEditableLossPct(28f))
+        assertEquals("29", WinterMpgDegradationCalculator.formatEditableLossPct(28.99f))
+        assertEquals("18.3", WinterMpgDegradationCalculator.formatEditableLossPct(18.25f))
+        assertEquals("24.5", WinterMpgDegradationCalculator.formatEditableLossPct(24.5f))
+
+        assertEquals(
+            "Winter · Hybrid (-28% peak)",
+            formatWinterSettingsSummary(
+                powertrain = ComparisonPowertrain.HYBRID,
+                customPeakLossPct = null,
+                gasPriceStateCode = "MI",
+                winterAdjustmentEnabled = true
+            )
+        )
+        assertEquals(
+            "Winter · Gas · Custom (-20% peak)",
+            formatWinterSettingsSummary(
+                powertrain = ComparisonPowertrain.GAS,
+                customPeakLossPct = 20f,
+                gasPriceStateCode = "FL",
+                winterAdjustmentEnabled = true
+            )
+        )
+        assertEquals(
+            "Winter · Off globally (Hybrid)",
+            formatWinterSettingsSummary(
+                powertrain = ComparisonPowertrain.HYBRID,
+                customPeakLossPct = null,
+                gasPriceStateCode = "MI",
+                winterAdjustmentEnabled = false
+            )
+        )
+        assertEquals(
+            "Est. Jan MPG (MI · Cold winter): 28.1 MPG from 39 MPG",
+            formatJanPreviewMpg(
+                ratedMpg = 39f,
+                powertrain = ComparisonPowertrain.HYBRID,
+                gasPriceStateCode = "MI",
+                customPeakLossPct = null
+            )
+        )
+        assertEquals(
+            "Est. Jan MPG (FL · No winter): 39 MPG from 39 MPG",
+            formatJanPreviewMpg(
+                ratedMpg = 39f,
+                powertrain = ComparisonPowertrain.HYBRID,
+                gasPriceStateCode = "FL",
+                customPeakLossPct = null
+            )
+        )
+    }
+
+    @Test
+    fun formatEpaCatalogSubtitle_reflectsStateClimateToggleAndPowertrain() {
+        assertEquals(
+            "Hybrid · -28% winter",
+            formatEpaCatalogSubtitle(
+                vehicle = escapeHybrid,
+                gasPriceStateCode = "MI",
+                winterAdjustmentEnabled = true
+            )
+        )
+        assertEquals(
+            "Hybrid · -18.2% winter",
+            formatEpaCatalogSubtitle(
+                vehicle = escapeHybrid,
+                gasPriceStateCode = "VA",
+                winterAdjustmentEnabled = true
+            )
+        )
+        assertEquals(
+            "Hybrid",
+            formatEpaCatalogSubtitle(
+                vehicle = escapeHybrid,
+                gasPriceStateCode = "FL",
+                winterAdjustmentEnabled = true
+            )
+        )
+        assertEquals(
+            "Hybrid",
+            formatEpaCatalogSubtitle(
+                vehicle = escapeHybrid,
+                gasPriceStateCode = "MI",
+                winterAdjustmentEnabled = false
+            )
+        )
+        val priusHybrid = EpaCatalogVehicle(
+            year = 2025,
+            make = "Toyota",
+            model = "Prius",
+            trim = "AWD",
+            combinedMpg = 49f
+        )
+        assertEquals(
+            "AWD · Hybrid (-28% winter)",
+            formatEpaCatalogSubtitle(
+                vehicle = priusHybrid,
+                gasPriceStateCode = "MI",
+                winterAdjustmentEnabled = true
+            )
+        )
+        assertEquals(
+            "AWD · Hybrid",
+            formatEpaCatalogSubtitle(
+                vehicle = priusHybrid,
+                gasPriceStateCode = "FL",
+                winterAdjustmentEnabled = true
+            )
+        )
+        val gasCar = EpaCatalogVehicle(
+            year = 2025,
+            make = "Toyota",
+            model = "Camry",
+            trim = "SE",
+            combinedMpg = 32f
+        )
+        assertEquals(
+            "SE",
+            formatEpaCatalogSubtitle(
+                vehicle = gasCar,
+                gasPriceStateCode = "MI",
+                winterAdjustmentEnabled = true
+            )
+        )
     }
 }

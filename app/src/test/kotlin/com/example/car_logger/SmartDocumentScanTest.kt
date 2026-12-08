@@ -588,28 +588,17 @@ class SmartDocumentScanTest {
         override fun readBytes(uri: Uri): ByteArray? = bytesByUri[uri.toString()]
     }
 
-    private class MutableCarDao : CarDao {
+    private class MutableCarDao : StubCarDao() {
         val carsFlow = MutableStateFlow<List<CarEntity>>(emptyList())
         val updatedOdometers = mutableMapOf<String, Int>()
         override fun getAllCars(): Flow<List<CarEntity>> = carsFlow
         override suspend fun getAllCarsList(): List<CarEntity> = carsFlow.value
         override suspend fun getCarById(carId: String): CarEntity? = carsFlow.value.firstOrNull { it.id == carId }
         override fun observeCarById(carId: String): Flow<CarEntity?> = carsFlow.map { it.firstOrNull { c -> c.id == carId } }
-        override suspend fun insertCar(car: CarEntity) = Unit
-        override suspend fun insertCars(cars: List<CarEntity>) = Unit
-        override suspend fun updateCar(car: CarEntity) = Unit
-        override suspend fun toggleArchive(carId: String) = Unit
         override suspend fun updateOdometer(carId: String, odometer: Int) {
             updatedOdometers[carId] = odometer
             carsFlow.value = carsFlow.value.map { if (it.id == carId) it.copy(odometer = odometer) else it }
         }
-        override suspend fun updateOdometerFromTelemetry(carId: String, odometer: Int, provider: String, status: String, syncTime: Long) = Unit
-        override suspend fun updateTelemetryStatus(carId: String, provider: String, status: String) = Unit
-        override suspend fun updateDriveFolder(carId: String, folderId: String?, folderName: String?) = Unit
-        override suspend fun updateComparisonVehicle(carId: String, name: String?, mpg: Float?, year: Int?, source: String?) = Unit
-        override suspend fun deleteCar(car: CarEntity) = Unit
-        override suspend fun deleteCarById(carId: String) = Unit
-        override suspend fun deleteAllCars() = Unit
         override suspend fun getCarCount(): Int = carsFlow.value.size
     }
 

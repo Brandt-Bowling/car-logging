@@ -9,7 +9,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,13 +29,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.car_logger.data.insights.GasPriceResolver
 import com.example.car_logger.data.insights.InsightsTimeGranularity
+import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
+import com.example.car_logger.data.insights.formatBaselineMpgLabel
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleBentoPeriodMetrics
 import com.example.car_logger.ui.theme.AmberUrgent
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
+import com.example.car_logger.ui.theme.ExpressiveThemeTokens
 import com.example.car_logger.ui.theme.expressiveBounceClick
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 internal fun SavedVsGasBentoTile(
@@ -128,10 +136,13 @@ internal fun SavedVsGasDrawerContent(
     onSelectGranularity: (InsightsTimeGranularity) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val mpgStr = if (metrics.baselineMpg == metrics.baselineMpg.toInt().toFloat()) {
-        "${metrics.baselineMpg.toInt()} MPG"
+    val mpgStr = formatBaselineMpgLabel(metrics.baselineMpg)
+    val ratedMpgStr = formatBaselineMpgLabel(metrics.ratedBaselineMpg)
+    val isWinterAdjusted = metrics.winterMpgLossPct >= WinterMpgDegradationCalculator.ACTIVE_LOSS_DISPLAY_THRESHOLD_PCT
+    val effectiveMpgLabel = if (isWinterAdjusted) {
+        "$mpgStr, -${metrics.winterMpgLossPct.roundToInt()}% winter"
     } else {
-        "${String.format(Locale.US, "%.1f", metrics.baselineMpg)} MPG"
+        mpgStr
     }
     val netVal = metrics.netFuelSavings ?: (metrics.gasEquivalentCost - metrics.totalElectricityCost)
     val isPositive = netVal >= 0.0
@@ -147,9 +158,9 @@ internal fun SavedVsGasDrawerContent(
     val sourceSuffix = if (sourceParts.isNotEmpty()) " (${sourceParts.joinToString(" · ")})" else ""
     val priceStr = "$${String.format(Locale.US, "%.2f", metrics.effectiveGasPrice)}/gal"
     val subtitle = if (!metrics.comparisonVehicleLabel.isNullOrBlank()) {
-        "vs. ${metrics.comparisonVehicleLabel} ($mpgStr) @ $priceStr$sourceSuffix"
+        "vs. ${metrics.comparisonVehicleLabel} ($effectiveMpgLabel) @ $priceStr$sourceSuffix"
     } else {
-        "vs. $mpgStr fallback @ $priceStr$sourceSuffix"
+        "vs. $effectiveMpgLabel fallback @ $priceStr$sourceSuffix"
     }
 
     Column(
@@ -164,6 +175,37 @@ internal fun SavedVsGasDrawerContent(
                 granularity = granularity,
                 onSelectGranularity = onSelectGranularity
             )
+        }
+
+        if (isWinterAdjusted) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = ExpressiveThemeTokens.winterContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AcUnit,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                        tint = ExpressiveThemeTokens.winterAccent
+                    )
+                    Text(
+                        text = "Winter adjusted · ${metrics.comparisonPowertrain.displayLabel} -${metrics.winterMpgLossPct.roundToInt()}% (rated $ratedMpgStr)",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ExpressiveThemeTokens.winterText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
 
         Row(

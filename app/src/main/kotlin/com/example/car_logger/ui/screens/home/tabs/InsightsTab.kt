@@ -29,6 +29,7 @@ import com.example.car_logger.ui.screens.home.tabs.insights.EvElectricityCostCar
 import com.example.car_logger.ui.screens.home.tabs.insights.FleetShareCard
 import com.example.car_logger.ui.screens.home.tabs.insights.FuelEconomyInsightsCard
 import com.example.car_logger.ui.screens.home.tabs.insights.GasComparisonCard
+import com.example.car_logger.ui.screens.home.tabs.insights.GasComparisonCardCallbacks
 import com.example.car_logger.ui.screens.home.tabs.insights.GasComparisonDisplayFormatter
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsActions
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsElectricityImportState
@@ -155,7 +156,8 @@ private fun InsightsTabLazyContent(
                 GasComparisonSection(
                     state = state,
                     onOpenEditSheet = onOpenEditGasSheet,
-                    onOpenComparisonVehiclePicker = onOpenComparisonVehiclePicker
+                    onOpenComparisonVehiclePicker = onOpenComparisonVehiclePicker,
+                    onToggleWinterMpgAdjustment = actions.onSetWinterMpgAdjustmentEnabled
                 )
             }
             if (state.fuelInsights.hasGasVehicles || state.fuelInsights.hasAnyData) {
@@ -289,7 +291,8 @@ private fun ElectricityCostSection(
 private fun GasComparisonSection(
     state: InsightsUiState,
     onOpenEditSheet: () -> Unit,
-    onOpenComparisonVehiclePicker: (String) -> Unit
+    onOpenComparisonVehiclePicker: (String) -> Unit,
+    onToggleWinterMpgAdjustment: (Boolean) -> Unit
 ) {
     val gasPriceSubtitle = remember(
         state.gasPriceAreaLabel,
@@ -302,15 +305,25 @@ private fun GasComparisonSection(
             asOfDateIso = state.gasPriceAsOfDateIso
         )
     }
+    val callbacks = remember(
+        onOpenEditSheet,
+        onOpenComparisonVehiclePicker,
+        onToggleWinterMpgAdjustment
+    ) {
+        GasComparisonCardCallbacks(
+            onOpenEditSheet = onOpenEditSheet,
+            onOpenComparisonVehiclePicker = onOpenComparisonVehiclePicker,
+            onToggleWinterMpgAdjustment = onToggleWinterMpgAdjustment
+        )
+    }
     GasComparisonCard(
         gasComparison = state.gasComparison,
         gasPrice = state.effectiveGasPrice.toFloat(),
         selectedCarId = state.selectedCarId,
-        onOpenEditSheet = onOpenEditSheet,
+        callbacks = callbacks,
         car1Id = state.car1Id,
         car2Id = state.car2Id,
-        gasPriceSubtitle = gasPriceSubtitle,
-        onOpenComparisonVehiclePicker = onOpenComparisonVehiclePicker
+        gasPriceSubtitle = gasPriceSubtitle
     )
 }
 
@@ -378,14 +391,19 @@ private fun InsightsTabSheetsHost(
                         actions.onClearVehicleComparisonVehicle(targetCar.id)
                         sheetsCallbacks.onDismissComparisonVehiclePicker()
                     },
-                    onUpdateFallbackBaselineMpg = actions.onUpdateBaselineMpg
+                    onUpdateFallbackBaselineMpg = actions.onUpdateBaselineMpg,
+                    onUpdateVehicleWinterSettings = { powertrain, winterLossPct ->
+                        actions.onUpdateVehicleComparisonWinterSettings(targetCar.id, powertrain, winterLossPct)
+                    }
                 )
             }
             ComparisonVehiclePickerSheet(
                 car = targetCar,
                 fallbackBaselineMpg = state.baselineMpg,
                 pickerState = comparisonPickerState,
-                callbacks = pickerCallbacks
+                callbacks = pickerCallbacks,
+                gasPriceStateCode = state.gasPriceStateCode,
+                winterAdjustmentEnabled = state.winterMpgAdjustmentEnabled
             )
         }
     }

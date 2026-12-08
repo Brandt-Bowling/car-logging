@@ -95,6 +95,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.car_logger.data.insights.ComparisonPowertrain
+import com.example.car_logger.data.insights.CustomWinterLossParseResult
+import com.example.car_logger.data.insights.WinterDegradationConfig
+import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
 import com.example.car_logger.data.insights.formatBaselineMpgLabel
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.vehicle.ComparisonVehicleSelection
@@ -123,7 +127,9 @@ fun ComparisonVehiclePickerSheet(
     fallbackBaselineMpg: Float,
     pickerState: ComparisonVehiclePickerUiState,
     callbacks: ComparisonPickerCallbacks,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    gasPriceStateCode: String? = null,
+    winterAdjustmentEnabled: Boolean = true
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val topInset = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
@@ -141,7 +147,9 @@ fun ComparisonVehiclePickerSheet(
             car = car,
             fallbackBaselineMpg = fallbackBaselineMpg,
             pickerState = pickerState,
-            callbacks = callbacks
+            callbacks = callbacks,
+            gasPriceStateCode = gasPriceStateCode,
+            winterAdjustmentEnabled = winterAdjustmentEnabled
         )
     }
 }
@@ -152,7 +160,9 @@ internal fun ComparisonVehiclePickerContent(
     fallbackBaselineMpg: Float,
     pickerState: ComparisonVehiclePickerUiState,
     callbacks: ComparisonPickerCallbacks,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    gasPriceStateCode: String? = null,
+    winterAdjustmentEnabled: Boolean = true
 ) {
     var selectedMode by remember(car.id) {
         mutableStateOf(
@@ -187,6 +197,14 @@ internal fun ComparisonVehiclePickerContent(
             onResetToFallback = callbacks.onResetToFallback
         )
 
+        ComparisonWinterSettingsCard(
+            car = car,
+            fallbackBaselineMpg = fallbackBaselineMpg,
+            gasPriceStateCode = gasPriceStateCode,
+            winterAdjustmentEnabled = winterAdjustmentEnabled,
+            onSaveWinterSettings = callbacks.onUpdateVehicleWinterSettings
+        )
+
         ComparisonModeConnectedGroup(
             selectedMode = selectedMode,
             onSelectMode = { mode ->
@@ -216,6 +234,8 @@ internal fun ComparisonVehiclePickerContent(
                         car = car,
                         searchQuery = pickerState.searchQuery,
                         results = pickerState.searchResults,
+                        gasPriceStateCode = gasPriceStateCode,
+                        winterAdjustmentEnabled = winterAdjustmentEnabled,
                         onSearchQueryChange = callbacks.onSearchQueryChange,
                         onSelectVehicle = { vehicle ->
                             callbacks.onSaveSelection(
@@ -223,7 +243,8 @@ internal fun ComparisonVehiclePickerContent(
                                     name = vehicle.displayName,
                                     mpg = vehicle.combinedMpg,
                                     year = vehicle.year,
-                                    source = ComparisonVehicleSource.EPA_CATALOG
+                                    source = ComparisonVehicleSource.EPA_CATALOG,
+                                    powertrain = vehicle.inferredPowertrain
                                 )
                             )
                         },
@@ -243,6 +264,7 @@ internal fun ComparisonVehiclePickerContent(
                     ComparisonPickerMode.CUSTOM -> CustomMpgModeContent(
                         car = car,
                         fallbackBaselineMpg = fallbackBaselineMpg,
+                        gasPriceStateCode = gasPriceStateCode,
                         onSaveCustom = callbacks.onSaveSelection
                     )
                 }
@@ -370,7 +392,11 @@ private fun CurrentBaselineHeroCard(
                 verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 Text(
-                    text = if (hasAssignedVehicle) comparisonSourceBadgeLabel(source) else "ACTIVE BASELINE",
+                    text = if (hasAssignedVehicle) {
+                        "${comparisonSourceBadgeLabel(source)} · ${car.effectiveComparisonPowertrain.displayLabel.uppercase(Locale.US)}"
+                    } else {
+                        "ACTIVE BASELINE"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.6.sp,
@@ -536,6 +562,8 @@ private fun EpaCatalogModeContent(
     car: Car,
     searchQuery: String,
     results: List<EpaCatalogVehicle>,
+    gasPriceStateCode: String?,
+    winterAdjustmentEnabled: Boolean,
     onSearchQueryChange: (String) -> Unit,
     onSelectVehicle: (EpaCatalogVehicle) -> Unit,
     onSwitchToLiveLookup: () -> Unit,
@@ -654,6 +682,8 @@ private fun EpaCatalogModeContent(
                         isSelected = isCatalogVehicleSelected(car, vehicle),
                         index = index,
                         totalCount = results.size,
+                        gasPriceStateCode = gasPriceStateCode,
+                        winterAdjustmentEnabled = winterAdjustmentEnabled,
                         onClick = { onSelectVehicle(vehicle) }
                     )
                 }
@@ -668,6 +698,8 @@ private fun EpaCatalogVehicleRow(
     isSelected: Boolean,
     index: Int,
     totalCount: Int,
+    gasPriceStateCode: String?,
+    winterAdjustmentEnabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -744,9 +776,14 @@ private fun EpaCatalogVehicleRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (vehicle.trim.isNotBlank()) {
+                val subtitle = formatEpaCatalogSubtitle(
+                    vehicle = vehicle,
+                    gasPriceStateCode = gasPriceStateCode,
+                    winterAdjustmentEnabled = winterAdjustmentEnabled
+                )
+                if (subtitle.isNotEmpty()) {
                     Text(
-                        text = vehicle.trim,
+                        text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = subtitleColor,
                         maxLines = 1,
@@ -926,7 +963,8 @@ private fun LiveLookupModeContent(
                             name = detail.comparisonDisplayName(),
                             mpg = detail.combinedMpg,
                             year = detail.year.takeIf { it > 0 },
-                            source = ComparisonVehicleSource.FUELECONOMY_LIVE
+                            source = ComparisonVehicleSource.FUELECONOMY_LIVE,
+                            powertrain = detail.inferredPowertrain
                         )
                     )
                 }
@@ -1136,8 +1174,11 @@ private fun LiveResolvedVehicleCard(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
-                    val subtitle = listOfNotNull(detail.drive, detail.transmission)
-                        .joinToString(" • ")
+                    val subtitle = listOfNotNull(
+                        detail.inferredPowertrain.displayLabel,
+                        detail.drive,
+                        detail.transmission
+                    ).joinToString(" • ")
                     if (subtitle.isNotEmpty()) {
                         Text(
                             text = subtitle,
@@ -1183,6 +1224,7 @@ private fun LiveResolvedVehicleCard(
 private fun CustomMpgModeContent(
     car: Car,
     fallbackBaselineMpg: Float,
+    gasPriceStateCode: String?,
     onSaveCustom: (ComparisonVehicleSelection) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1195,10 +1237,23 @@ private fun CustomMpgModeContent(
     var mpgText by remember(car.id) {
         mutableStateOf(car.comparisonVehicleMpg?.let(::formatEditableMpg).orEmpty())
     }
+    var selectedPowertrain by remember(car.id, car.effectiveComparisonPowertrain) {
+        mutableStateOf(car.effectiveComparisonPowertrain)
+    }
+    var hasManualPowertrainOverride by remember(car.id, car.comparisonVehiclePowertrain, car.comparisonVehicleName) {
+        mutableStateOf(
+            car.comparisonVehiclePowertrain != null &&
+                car.effectiveComparisonPowertrain != ComparisonPowertrain.inferFromText(car.comparisonVehicleName)
+        )
+    }
+    var winterLossText by remember(car.id, car.effectiveCustomWinterLossPct) {
+        mutableStateOf(car.effectiveCustomWinterLossPct?.let(WinterMpgDegradationCalculator::formatEditableLossPct).orEmpty())
+    }
 
     var nameError by remember { mutableStateOf<String?>(null) }
     var yearError by remember { mutableStateOf<String?>(null) }
     var mpgError by remember { mutableStateOf<String?>(null) }
+    var winterLossError by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = modifier
@@ -1222,6 +1277,9 @@ private fun CustomMpgModeContent(
                     onValueChange = {
                         nameText = it
                         nameError = null
+                        if (!hasManualPowertrainOverride && it.isNotBlank()) {
+                            selectedPowertrain = ComparisonPowertrain.inferFromText(it)
+                        }
                     },
                     label = { Text("Comparison vehicle name") },
                     placeholder = { Text("e.g. Toyota Camry") },
@@ -1283,6 +1341,39 @@ private fun CustomMpgModeContent(
                         modifier = Modifier.weight(1.3f)
                     )
                 }
+
+                PowertrainToggleRow(
+                    selectedPowertrain = selectedPowertrain,
+                    gasPriceStateCode = gasPriceStateCode,
+                    onSelect = {
+                        selectedPowertrain = it
+                        hasManualPowertrainOverride = true
+                    }
+                )
+
+                val autoPeakPct = WinterMpgDegradationCalculator.resolvePeakLossPct(
+                    WinterDegradationConfig(
+                        powertrain = selectedPowertrain,
+                        stateCode = gasPriceStateCode
+                    )
+                )
+                OutlinedTextField(
+                    value = winterLossText,
+                    onValueChange = {
+                        winterLossText = it
+                        winterLossError = null
+                    },
+                    label = { Text("Peak winter loss % (optional)") },
+                    placeholder = {
+                        Text("Auto (${WinterMpgDegradationCalculator.formatEditableLossPct(autoPeakPct)}%)")
+                    },
+                    isError = winterLossError != null,
+                    supportingText = winterLossError?.let { { Text(it) } },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
 
@@ -1292,6 +1383,7 @@ private fun CustomMpgModeContent(
                 val parsedMpg = mpgText.trim().toFloatOrNull()
                 val trimmedYear = yearText.trim()
                 val parsedYear = if (trimmedYear.isEmpty()) null else trimmedYear.toIntOrNull()
+                val winterLossParse = WinterMpgDegradationCalculator.parseCustomWinterLossInput(winterLossText)
 
                 var valid = true
                 if (trimmedName.isEmpty()) {
@@ -1306,13 +1398,24 @@ private fun CustomMpgModeContent(
                     mpgError = "Enter MPG above 0"
                     valid = false
                 }
+                val parsedWinterLoss = when (winterLossParse) {
+                    CustomWinterLossParseResult.Empty -> null
+                    is CustomWinterLossParseResult.Valid -> winterLossParse.value
+                    is CustomWinterLossParseResult.Invalid -> {
+                        winterLossError = winterLossParse.message
+                        valid = false
+                        null
+                    }
+                }
                 if (valid && parsedMpg != null) {
                     onSaveCustom(
                         ComparisonVehicleSelection(
                             name = trimmedName,
                             mpg = parsedMpg,
                             year = parsedYear,
-                            source = ComparisonVehicleSource.CUSTOM
+                            source = ComparisonVehicleSource.CUSTOM,
+                            powertrain = selectedPowertrain,
+                            winterLossPct = parsedWinterLoss
                         )
                     )
                 }
@@ -1512,6 +1615,35 @@ internal fun comparisonSourceBadgeLabel(source: ComparisonVehicleSource?): Strin
     ComparisonVehicleSource.CUSTOM -> "CUSTOM BASELINE"
     null -> "ACTIVE BASELINE"
 }
+
+internal fun formatEpaCatalogSubtitle(
+    vehicle: EpaCatalogVehicle,
+    gasPriceStateCode: String?,
+    winterAdjustmentEnabled: Boolean
+): String = buildList {
+    val trim = vehicle.trim.trim()
+    if (trim.isNotEmpty()) add(trim)
+    if (vehicle.inferredPowertrain == ComparisonPowertrain.HYBRID) {
+        val trimAlreadyMentionsHybrid = trim.contains("hybrid", ignoreCase = true) ||
+            trim.contains("hev", ignoreCase = true) ||
+            trim.contains("phev", ignoreCase = true)
+        val hybridPeak = WinterMpgDegradationCalculator.resolvePeakLossPct(
+            WinterDegradationConfig(
+                powertrain = ComparisonPowertrain.HYBRID,
+                stateCode = gasPriceStateCode
+            )
+        )
+        val hasActiveWinterLoss = winterAdjustmentEnabled &&
+            hybridPeak >= WinterMpgDegradationCalculator.ACTIVE_LOSS_DISPLAY_THRESHOLD_PCT
+        val peakText = "-${WinterMpgDegradationCalculator.formatEditableLossPct(hybridPeak)}% winter"
+        when {
+            trimAlreadyMentionsHybrid && hasActiveWinterLoss -> add(peakText)
+            trimAlreadyMentionsHybrid -> Unit
+            hasActiveWinterLoss -> add("Hybrid ($peakText)")
+            else -> add("Hybrid")
+        }
+    }
+}.joinToString(" · ")
 
 internal fun formatEditableMpg(mpg: Float): String =
     if (mpg == mpg.toInt().toFloat()) {

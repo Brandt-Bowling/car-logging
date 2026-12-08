@@ -1,8 +1,8 @@
 package com.example.car_logger.telemetry
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.example.car_logger.StubCarDao
 import com.example.car_logger.data.local.PreferencesManager
-import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.ChargingSessionDao
 import com.example.car_logger.data.local.dao.OdometerLogDao
 import com.example.car_logger.data.local.entity.CarEntity
@@ -58,17 +58,14 @@ internal object TelemetryTestFixtures {
             .build()
     }
 
-    class FakeCarDao : CarDao {
+    class FakeCarDao : StubCarDao() {
         val cars = mutableMapOf<String, CarEntity>()
 
-        override fun getAllCars(): Flow<List<CarEntity>> = emptyFlow()
         override suspend fun getAllCarsList(): List<CarEntity> = cars.values.toList()
         override suspend fun getCarById(carId: String): CarEntity? = cars[carId]
-        override fun observeCarById(carId: String): Flow<CarEntity?> = emptyFlow()
         override suspend fun insertCar(car: CarEntity) { cars[car.id] = car }
         override suspend fun insertCars(cars: List<CarEntity>) { cars.forEach { this.cars[it.id] = it } }
         override suspend fun updateCar(car: CarEntity) { cars[car.id] = car }
-        override suspend fun toggleArchive(carId: String) {}
         override suspend fun updateOdometer(carId: String, odometer: Int) {
             cars[carId]?.let { cars[carId] = it.copy(odometer = odometer) }
         }
@@ -88,21 +85,35 @@ internal object TelemetryTestFixtures {
                 )
             }
         }
-        override suspend fun updateTelemetryStatus(carId: String, provider: String, status: String) {}
-        override suspend fun updateDriveFolder(carId: String, folderId: String?, folderName: String?) {}
         override suspend fun updateComparisonVehicle(
             carId: String,
             name: String?,
             mpg: Float?,
             year: Int?,
-            source: String?
+            source: String?,
+            powertrain: String?,
+            winterLossPct: Float?
         ) {
             cars[carId]?.let {
                 cars[carId] = it.copy(
                     comparisonVehicleName = name,
                     comparisonVehicleMpg = mpg,
                     comparisonVehicleYear = year,
-                    comparisonVehicleSource = source
+                    comparisonVehicleSource = source,
+                    comparisonVehiclePowertrain = powertrain,
+                    comparisonVehicleWinterLossPct = winterLossPct
+                )
+            }
+        }
+        override suspend fun updateComparisonWinterSettings(
+            carId: String,
+            powertrain: String?,
+            winterLossPct: Float?
+        ) {
+            cars[carId]?.let {
+                cars[carId] = it.copy(
+                    comparisonVehiclePowertrain = powertrain,
+                    comparisonVehicleWinterLossPct = winterLossPct
                 )
             }
         }

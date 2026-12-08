@@ -166,6 +166,12 @@ class SettingsViewModel(
         }
     }
 
+    fun setWinterMpgAdjustmentEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesManager.setWinterMpgAdjustmentEnabled(enabled)
+        }
+    }
+
     fun syncLocalGasPriceNow() {
         val syncService = gasPriceSyncService ?: return
         if (_isGasPriceSyncing.value) return

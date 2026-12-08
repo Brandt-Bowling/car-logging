@@ -55,14 +55,28 @@ interface CarDao {
 
     @Query(
         "UPDATE cars SET comparisonVehicleName = :name, comparisonVehicleMpg = :mpg, " +
-            "comparisonVehicleYear = :year, comparisonVehicleSource = :source WHERE id = :carId"
+            "comparisonVehicleYear = :year, comparisonVehicleSource = :source, " +
+            "comparisonVehiclePowertrain = :powertrain, " +
+            "comparisonVehicleWinterLossPct = :winterLossPct WHERE id = :carId"
     )
     suspend fun updateComparisonVehicle(
         carId: String,
         name: String?,
         mpg: Float?,
         year: Int?,
-        source: String?
+        source: String?,
+        powertrain: String? = null,
+        winterLossPct: Float? = null
+    )
+
+    @Query(
+        "UPDATE cars SET comparisonVehiclePowertrain = :powertrain, " +
+            "comparisonVehicleWinterLossPct = :winterLossPct WHERE id = :carId"
+    )
+    suspend fun updateComparisonWinterSettings(
+        carId: String,
+        powertrain: String?,
+        winterLossPct: Float?
     )
 
     @Delete

@@ -1,5 +1,7 @@
 package com.example.car_logger.ui.screens.vehicledetails.components
 
+import androidx.compose.runtime.Immutable
+import com.example.car_logger.data.insights.ComparisonPowertrain
 import com.example.car_logger.data.insights.DrivingActivityBar
 import com.example.car_logger.data.insights.InsightsCalculationEngine
 import com.example.car_logger.data.insights.InsightsTimeGranularity
@@ -21,6 +23,7 @@ enum class VehicleBentoTile {
     TCO
 }
 
+@Immutable
 data class VehicleBentoPeriodMetrics(
     val granularity: InsightsTimeGranularity,
     val periodLabel: String,
@@ -56,9 +59,14 @@ data class VehicleBentoPeriodMetrics(
     val gasPriceIsStale: Boolean = false,
     val gasPriceAsOfDateIso: String? = null,
     val baselineMpg: Float = 28.0f,
-    val comparisonVehicleLabel: String? = null
+    val comparisonVehicleLabel: String? = null,
+    val ratedBaselineMpg: Float = baselineMpg,
+    val winterMpgLossPct: Float = 0f,
+    val winterAdjustmentEnabled: Boolean = false,
+    val comparisonPowertrain: ComparisonPowertrain = ComparisonPowertrain.GAS
 )
 
+@Immutable
 data class VehicleInsightsBentoState(
     val weekly: VehicleBentoPeriodMetrics = VehicleBentoPeriodMetrics(
         granularity = InsightsTimeGranularity.WEEKLY,
@@ -90,6 +98,23 @@ data class VehicleInsightsBentoState(
 
 object VehicleInsightsBentoCalculator {
 
+    private data class BentoCalculationInput(
+        val targetCar: Car,
+        val cars: List<Car>,
+        val allLogs: List<OdometerLogEntity>,
+        val utilityBills: List<UtilityBillEntity>,
+        val chargingSessions: List<ChargingSessionEntity>,
+        val gasPrice: Float,
+        val baselineMpg: Float,
+        val defaultElectricityRate: Float,
+        val useCustomElectricityRate: Boolean,
+        val nowMs: Long,
+        val gasPriceSnapshots: List<GasPriceSnapshotEntity>,
+        val useCustomGasPrice: Boolean,
+        val gasPriceStateCode: String?,
+        val winterMpgAdjustmentEnabled: Boolean
+    )
+
     fun compute(
         targetCar: Car?,
         allCars: List<Car>,
@@ -105,7 +130,8 @@ object VehicleInsightsBentoCalculator {
         nowMs: Long = System.currentTimeMillis(),
         gasPriceSnapshots: List<GasPriceSnapshotEntity> = emptyList(),
         useCustomGasPrice: Boolean = false,
-        gasPriceStateCode: String? = null
+        gasPriceStateCode: String? = null,
+        winterMpgAdjustmentEnabled: Boolean = false
     ): VehicleInsightsBentoState {
         if (targetCar == null) return VehicleInsightsBentoState()
 
@@ -115,13 +141,10 @@ object VehicleInsightsBentoCalculator {
         } else {
             listOf(targetCar) + activeCars
         }
-
-        val weeklyPeriod = computePeriodMetrics(
+        val periodInput = BentoCalculationInput(
             targetCar = targetCar,
             cars = carsWithTarget,
             allLogs = allLogs,
-            granularity = InsightsTimeGranularity.WEEKLY,
-            periodLabel = "7D",
             utilityBills = utilityBills,
             chargingSessions = chargingSessions,
             gasPrice = gasPrice,
@@ -131,25 +154,20 @@ object VehicleInsightsBentoCalculator {
             nowMs = nowMs,
             gasPriceSnapshots = gasPriceSnapshots,
             useCustomGasPrice = useCustomGasPrice,
-            gasPriceStateCode = gasPriceStateCode
+            gasPriceStateCode = gasPriceStateCode,
+            winterMpgAdjustmentEnabled = winterMpgAdjustmentEnabled
+        )
+
+        val weeklyPeriod = computePeriodMetrics(
+            input = periodInput,
+            granularity = InsightsTimeGranularity.WEEKLY,
+            periodLabel = "7D"
         )
 
         val monthlyPeriod = computePeriodMetrics(
-            targetCar = targetCar,
-            cars = carsWithTarget,
-            allLogs = allLogs,
+            input = periodInput,
             granularity = InsightsTimeGranularity.MONTHLY,
-            periodLabel = "30D",
-            utilityBills = utilityBills,
-            chargingSessions = chargingSessions,
-            gasPrice = gasPrice,
-            baselineMpg = baselineMpg,
-            defaultElectricityRate = defaultElectricityRate,
-            useCustomElectricityRate = useCustomElectricityRate,
-            nowMs = nowMs,
-            gasPriceSnapshots = gasPriceSnapshots,
-            useCustomGasPrice = useCustomGasPrice,
-            gasPriceStateCode = gasPriceStateCode
+            periodLabel = "30D"
         )
 
         val lifetimeMaintCost = costHistory.lifetimeTotalCost
@@ -220,39 +238,30 @@ object VehicleInsightsBentoCalculator {
     }
 
     private fun computePeriodMetrics(
-        targetCar: Car,
-        cars: List<Car>,
-        allLogs: List<OdometerLogEntity>,
+        input: BentoCalculationInput,
         granularity: InsightsTimeGranularity,
-        periodLabel: String,
-        utilityBills: List<UtilityBillEntity>,
-        chargingSessions: List<ChargingSessionEntity>,
-        gasPrice: Float,
-        baselineMpg: Float,
-        defaultElectricityRate: Float,
-        useCustomElectricityRate: Boolean,
-        nowMs: Long,
-        gasPriceSnapshots: List<GasPriceSnapshotEntity>,
-        useCustomGasPrice: Boolean,
-        gasPriceStateCode: String?
+        periodLabel: String
     ): VehicleBentoPeriodMetrics {
+        val targetCar = input.targetCar
+        val cars = input.cars
         // Car-scoped insights state (selectedCarId = targetCar.id)
         val carState = InsightsCalculationEngine.computeUiState(
             cars = cars,
-            allLogs = allLogs,
+            allLogs = input.allLogs,
             granularity = granularity,
             selectedCarId = targetCar.id,
-            gasPrice = gasPrice,
-            baselineMpg = baselineMpg,
+            gasPrice = input.gasPrice,
+            baselineMpg = input.baselineMpg,
             periodOffset = 0,
-            nowMs = nowMs,
-            utilityBills = utilityBills,
-            chargingSessions = chargingSessions,
-            defaultElectricityRate = defaultElectricityRate,
-            useCustomElectricityRate = useCustomElectricityRate,
-            gasPriceSnapshots = gasPriceSnapshots,
-            useCustomGasPrice = useCustomGasPrice,
-            gasPriceStateCode = gasPriceStateCode
+            nowMs = input.nowMs,
+            utilityBills = input.utilityBills,
+            chargingSessions = input.chargingSessions,
+            defaultElectricityRate = input.defaultElectricityRate,
+            useCustomElectricityRate = input.useCustomElectricityRate,
+            gasPriceSnapshots = input.gasPriceSnapshots,
+            useCustomGasPrice = input.useCustomGasPrice,
+            gasPriceStateCode = input.gasPriceStateCode,
+            winterMpgAdjustmentEnabled = input.winterMpgAdjustmentEnabled
         )
 
         // Fleet-wide insights state to compute this vehicle's true share of garage miles in the period
@@ -262,20 +271,21 @@ object VehicleInsightsBentoCalculator {
             } else {
                 InsightsCalculationEngine.computeUiState(
                     cars = cars,
-                    allLogs = allLogs,
+                    allLogs = input.allLogs,
                     granularity = granularity,
                     selectedCarId = car.id,
-                    gasPrice = gasPrice,
-                    baselineMpg = baselineMpg,
+                    gasPrice = input.gasPrice,
+                    baselineMpg = input.baselineMpg,
                     periodOffset = 0,
-                    nowMs = nowMs,
-                    utilityBills = utilityBills,
-                    chargingSessions = chargingSessions,
-                    defaultElectricityRate = defaultElectricityRate,
-                    useCustomElectricityRate = useCustomElectricityRate,
-                    gasPriceSnapshots = gasPriceSnapshots,
-                    useCustomGasPrice = useCustomGasPrice,
-                    gasPriceStateCode = gasPriceStateCode
+                    nowMs = input.nowMs,
+                    utilityBills = input.utilityBills,
+                    chargingSessions = input.chargingSessions,
+                    defaultElectricityRate = input.defaultElectricityRate,
+                    useCustomElectricityRate = input.useCustomElectricityRate,
+                    gasPriceSnapshots = input.gasPriceSnapshots,
+                    useCustomGasPrice = input.useCustomGasPrice,
+                    gasPriceStateCode = input.gasPriceStateCode,
+                    winterMpgAdjustmentEnabled = input.winterMpgAdjustmentEnabled
                 ).totalMiles
             }
         }
@@ -305,7 +315,9 @@ object VehicleInsightsBentoCalculator {
             Triple(0, 0, 0)
         }
 
-        val today = Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault()).toLocalDate()
+        val today = Instant.ofEpochMilli(input.nowMs).atZone(ZoneId.systemDefault()).toLocalDate()
+        val carComparisonItem = carState.gasComparison.vehicleItems.firstOrNull { it.carId == targetCar.id }
+        val ratedBaselineMpg = carComparisonItem?.ratedBaselineMpg ?: targetCar.effectiveBaselineMpg(input.baselineMpg)
         return VehicleBentoPeriodMetrics(
             granularity = granularity,
             periodLabel = periodLabel,
@@ -340,8 +352,12 @@ object VehicleInsightsBentoCalculator {
             gasPriceSourceLabel = carState.gasPriceAreaLabel,
             gasPriceIsStale = carState.gasPriceIsStale,
             gasPriceAsOfDateIso = carState.gasPriceAsOfDateIso,
-            baselineMpg = targetCar.effectiveBaselineMpg(baselineMpg),
-            comparisonVehicleLabel = targetCar.effectiveComparisonVehicleDisplay
+            baselineMpg = carComparisonItem?.effectiveBaselineMpg ?: ratedBaselineMpg,
+            comparisonVehicleLabel = targetCar.effectiveComparisonVehicleDisplay,
+            ratedBaselineMpg = ratedBaselineMpg,
+            winterMpgLossPct = carComparisonItem?.winterMpgLossPct ?: 0f,
+            winterAdjustmentEnabled = input.winterMpgAdjustmentEnabled,
+            comparisonPowertrain = targetCar.effectiveComparisonPowertrain
         )
     }
 

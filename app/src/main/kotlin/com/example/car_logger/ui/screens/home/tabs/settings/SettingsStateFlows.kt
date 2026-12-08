@@ -33,7 +33,8 @@ private data class LocalGasPriceConfigSnapshot(
 private data class LocalGasPriceSyncSnapshot(
     val latestSnapshot: GasPriceSnapshotEntity?,
     val lastSyncTimeMs: Long,
-    val lastSyncStatus: String?
+    val lastSyncStatus: String?,
+    val winterMpgAdjustmentEnabled: Boolean
 )
 
 private data class GeneralBackupPrimarySnapshot(
@@ -191,12 +192,14 @@ private fun buildLocalGasPriceFlow(
         combine(
             latestSnapshotFlow,
             preferencesManager.lastGasPriceSyncTimeMsFlow,
-            preferencesManager.lastGasPriceSyncStatusFlow
-        ) { latestSnapshot, lastSyncTimeMs, lastSyncStatus ->
+            preferencesManager.lastGasPriceSyncStatusFlow,
+            preferencesManager.winterMpgAdjustmentEnabledFlow
+        ) { latestSnapshot, lastSyncTimeMs, lastSyncStatus, winterEnabled ->
             LocalGasPriceSyncSnapshot(
                 latestSnapshot = latestSnapshot,
                 lastSyncTimeMs = lastSyncTimeMs,
-                lastSyncStatus = lastSyncStatus
+                lastSyncStatus = lastSyncStatus,
+                winterMpgAdjustmentEnabled = winterEnabled
             )
         }
     ) { config, sync ->
@@ -209,7 +212,8 @@ private fun buildLocalGasPriceFlow(
             lastSyncTimeMs = sync.lastSyncTimeMs,
             lastSyncStatus = sync.lastSyncStatus,
             useCustomGasPrice = config.useCustomGasPrice,
-            isSyncing = config.isSyncing
+            isSyncing = config.isSyncing,
+            winterMpgAdjustmentEnabled = sync.winterMpgAdjustmentEnabled
         )
     }
 }

@@ -28,7 +28,9 @@ data class CarEntity(
     val comparisonVehicleName: String? = null,
     val comparisonVehicleMpg: Float? = null,
     val comparisonVehicleYear: Int? = null,
-    val comparisonVehicleSource: String? = null
+    val comparisonVehicleSource: String? = null,
+    val comparisonVehiclePowertrain: String? = null,
+    val comparisonVehicleWinterLossPct: Float? = null
 ) {
     fun toModel(): Car = Car(
         id = id,
@@ -53,7 +55,9 @@ data class CarEntity(
         comparisonVehicleName = cleanString(comparisonVehicleName),
         comparisonVehicleMpg = comparisonVehicleMpg,
         comparisonVehicleYear = comparisonVehicleYear,
-        comparisonVehicleSource = cleanString(comparisonVehicleSource)
+        comparisonVehicleSource = cleanString(comparisonVehicleSource),
+        comparisonVehiclePowertrain = cleanString(comparisonVehiclePowertrain),
+        comparisonVehicleWinterLossPct = comparisonVehicleWinterLossPct
     )
 
     fun cleanNullStrings(): CarEntity = copy(
@@ -68,7 +72,8 @@ data class CarEntity(
         driveFolderId = cleanString(driveFolderId),
         driveFolderName = cleanString(driveFolderName),
         comparisonVehicleName = cleanString(comparisonVehicleName),
-        comparisonVehicleSource = cleanString(comparisonVehicleSource)
+        comparisonVehicleSource = cleanString(comparisonVehicleSource),
+        comparisonVehiclePowertrain = cleanString(comparisonVehiclePowertrain)
     )
 
     companion object {
@@ -98,7 +103,9 @@ data class CarEntity(
             comparisonVehicleName = car.comparisonVehicleName,
             comparisonVehicleMpg = car.comparisonVehicleMpg,
             comparisonVehicleYear = car.comparisonVehicleYear,
-            comparisonVehicleSource = car.comparisonVehicleSource
+            comparisonVehicleSource = car.comparisonVehicleSource,
+            comparisonVehiclePowertrain = car.comparisonVehiclePowertrain,
+            comparisonVehicleWinterLossPct = car.comparisonVehicleWinterLossPct
         )
     }
 }

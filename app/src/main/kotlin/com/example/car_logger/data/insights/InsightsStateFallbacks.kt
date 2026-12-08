@@ -121,6 +121,10 @@ internal object InsightsStateFallbacks {
             baselineMpg = input.baselineMpg,
             hasOdometerData = false,
             observationWindowText = observationWindowText,
+            gasComparison = GasComparisonData.empty(
+                winterAdjustmentEnabled = input.winterMpgAdjustmentEnabled,
+                gasPriceStateCode = input.gasPriceStateCode
+            ),
             canGoPrevious = earliestHistoryMs != null &&
                 input.intervals.isNotEmpty() &&
                 earliestHistoryMs < input.intervals.first().startMs,
@@ -140,7 +144,8 @@ internal object InsightsStateFallbacks {
             recentGasPriceSnapshots = gasMeta.recentSnapshots,
             gasPricePeriodHistory = gasMeta.periodHistory,
             fuelInsights = fuelInsights,
-            fuelFillUps = input.fuelFillUps
+            fuelFillUps = input.fuelFillUps,
+            winterMpgAdjustmentEnabled = input.winterMpgAdjustmentEnabled
         )
     }
 }
