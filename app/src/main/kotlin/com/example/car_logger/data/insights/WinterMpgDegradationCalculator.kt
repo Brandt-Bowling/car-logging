@@ -13,7 +13,7 @@ enum class ComparisonPowertrain(
     val defaultPeakWinterLossPct: Float
 ) {
     GAS("GAS", "Gas", 12f),
-    HYBRID("HYBRID", "Hybrid", 28f);
+    HYBRID("HYBRID", "Hybrid", 20f);
 
     companion object {
         private val TOKEN_SPLIT_REGEX = Regex("[^a-z0-9]+")

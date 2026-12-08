@@ -123,7 +123,7 @@ class ComparisonVehiclePickerHelpersTest {
         assertEquals("24.5", WinterMpgDegradationCalculator.formatEditableLossPct(24.5f))
 
         assertEquals(
-            "Winter · Hybrid (-28% peak)",
+            "Winter · Hybrid (-20% peak)",
             formatWinterSettingsSummary(
                 powertrain = ComparisonPowertrain.HYBRID,
                 customPeakLossPct = null,
@@ -150,7 +150,7 @@ class ComparisonVehiclePickerHelpersTest {
             )
         )
         assertEquals(
-            "Est. Jan MPG (MI · Cold winter): 28.1 MPG from 39 MPG",
+            "Est. Jan MPG (MI · Cold winter): 31.2 MPG from 39 MPG",
             formatJanPreviewMpg(
                 ratedMpg = 39f,
                 powertrain = ComparisonPowertrain.HYBRID,
@@ -172,7 +172,7 @@ class ComparisonVehiclePickerHelpersTest {
     @Test
     fun formatEpaCatalogSubtitle_reflectsStateClimateToggleAndPowertrain() {
         assertEquals(
-            "Hybrid · -28% winter",
+            "Hybrid · -20% winter",
             formatEpaCatalogSubtitle(
                 vehicle = escapeHybrid,
                 gasPriceStateCode = "MI",
@@ -180,7 +180,7 @@ class ComparisonVehiclePickerHelpersTest {
             )
         )
         assertEquals(
-            "Hybrid · -18.2% winter",
+            "Hybrid · -13% winter",
             formatEpaCatalogSubtitle(
                 vehicle = escapeHybrid,
                 gasPriceStateCode = "VA",
@@ -211,7 +211,7 @@ class ComparisonVehiclePickerHelpersTest {
             combinedMpg = 49f
         )
         assertEquals(
-            "AWD · Hybrid (-28% winter)",
+            "AWD · Hybrid (-20% winter)",
             formatEpaCatalogSubtitle(
                 vehicle = priusHybrid,
                 gasPriceStateCode = "MI",

@@ -121,11 +121,11 @@ class WinterMpgDegradationTest {
         assertEquals(0.40, WinterMpgDegradationCalculator.seasonalFactor(Month.NOVEMBER), 0.0001)
         assertEquals(0.85, WinterMpgDegradationCalculator.seasonalFactor(Month.DECEMBER), 0.0001)
 
-        // Equal miles in Jan (28.08 MPG) and Jul (39.0 MPG): harmonic mean = 2 / (1/28.08 + 1/39.0) = 32.65116...
-        val avgMpgSingleDayEach = (2.0 / ((1.0 / 28.08) + (1.0 / 39.0)))
-        assertEquals(32.65116, avgMpgSingleDayEach, 0.001)
+        // Equal miles in Jan (31.2 MPG) and Jul (39.0 MPG): harmonic mean = 2 / (1/31.2 + 1/39.0) = 34.66667...
+        val avgMpgSingleDayEach = (2.0 / ((1.0 / 31.2) + (1.0 / 39.0)))
+        assertEquals(34.66667, avgMpgSingleDayEach, 0.001)
 
-        // Jan 31 (28.08 MPG) + Feb 1 (39 * (1 - 0.28 * 0.90) = 29.172 MPG)
+        // Jan 31 (31.2 MPG) + Feb 1 (39 * (1 - 0.20 * 0.90) = 31.98 MPG)
         val janFebTransitionMpg = WinterMpgDegradationCalculator.effectiveMpgForDateRange(
             ratedMpg = 39f,
             startDate = LocalDate.of(2026, 1, 31),
@@ -135,7 +135,7 @@ class WinterMpgDegradationTest {
                 stateCode = "MI"
             )
         )
-        assertEquals(2.0 / ((1.0 / 28.08) + (1.0 / 29.172)), janFebTransitionMpg, 0.001)
+        assertEquals(2.0 / ((1.0 / 31.2) + (1.0 / 31.98)), janFebTransitionMpg, 0.001)
 
         val rangeMpg = WinterMpgDegradationCalculator.effectiveMpgForDateRange(
             ratedMpg = 39f,
@@ -146,7 +146,7 @@ class WinterMpgDegradationTest {
                 stateCode = "MI"
             )
         )
-        assertEquals(28.08, rangeMpg, 0.001)
+        assertEquals(31.2, rangeMpg, 0.001)
 
         assertNull(WinterMpgDegradationCalculator.sanitizeCustomWinterLossPct(Float.NaN))
         assertNull(WinterMpgDegradationCalculator.sanitizeCustomWinterLossPct(Float.POSITIVE_INFINITY))
@@ -205,16 +205,16 @@ class WinterMpgDegradationTest {
         assertTrue(janMiState.gasComparison.winterAdjustmentEnabled)
         assertTrue(janMiState.gasComparison.isWinterAdjustmentActive)
         assertEquals("MI · Cold winter", janMiState.gasComparison.winterClimateLabel)
-        assertEquals(20.0f, janMiState.gasComparison.averageWinterLossPct, 0.1f)
+        assertEquals(16.0f, janMiState.gasComparison.averageWinterLossPct, 0.1f)
 
         val hybridItem = janMiState.gasComparison.vehicleItems.first { it.carId == "ev_hybrid" }
         assertEquals(ComparisonPowertrain.HYBRID, hybridItem.comparisonPowertrain)
         assertEquals(39.0f, hybridItem.ratedBaselineMpg, 0.001f)
-        assertEquals(28.08f, hybridItem.effectiveBaselineMpg, 0.01f)
-        assertEquals(28.0f, hybridItem.winterMpgLossPct, 0.1f)
+        assertEquals(31.2f, hybridItem.effectiveBaselineMpg, 0.01f)
+        assertEquals(20.0f, hybridItem.winterMpgLossPct, 0.1f)
         assertTrue(hybridItem.isWinterAdjusted)
-        assertEquals(100.0 / 28.08, hybridItem.gasGallons, 0.01)
-        assertEquals((100.0 / 28.08) * 4.00, hybridItem.gasEquivalentCost, 0.02)
+        assertEquals(100.0 / 31.2, hybridItem.gasGallons, 0.01)
+        assertEquals((100.0 / 31.2) * 4.00, hybridItem.gasEquivalentCost, 0.02)
 
         val gasItem = janMiState.gasComparison.vehicleItems.first { it.carId == "ev_gas" }
         assertEquals(ComparisonPowertrain.GAS, gasItem.comparisonPowertrain)
@@ -374,8 +374,8 @@ class WinterMpgDegradationTest {
         )
         val miAutoItem = miState.gasComparison.vehicleItems.first { it.carId == "ev_auto" }
         val miZeroItem = miState.gasComparison.vehicleItems.first { it.carId == "ev_custom" }
-        assertEquals(28.08f, miAutoItem.effectiveBaselineMpg, 0.01f)
-        assertEquals(28.0f, miAutoItem.winterMpgLossPct, 0.1f)
+        assertEquals(31.2f, miAutoItem.effectiveBaselineMpg, 0.01f)
+        assertEquals(20.0f, miAutoItem.winterMpgLossPct, 0.1f)
         assertEquals(39.0f, miZeroItem.effectiveBaselineMpg, 0.001f)
         assertEquals(0.0f, miZeroItem.winterMpgLossPct, 0.001f)
         assertFalse(miZeroItem.isWinterAdjusted)
@@ -396,7 +396,7 @@ class WinterMpgDegradationTest {
             comparisonVehiclePowertrain = "HYBRID"
         )
 
-        // Two isolated same-day segments: 100 mi on Jan 15 (28.08 MPG @ $3.00) and 100 mi on Jul 15 (39.0 MPG @ $4.00)
+        // Two isolated same-day segments: 100 mi on Jan 15 (31.2 MPG @ $3.00) and 100 mi on Jul 15 (39.0 MPG @ $4.00)
         val ytdLogs = listOf(
             OdometerLogEntity("a1", "ev1", 1000, tsAtHour("2026-01-15", 8), "TELEMETRY"),
             OdometerLogEntity("a2", "ev1", 1100, tsAtHour("2026-01-15", 18), "TELEMETRY"),
@@ -433,9 +433,9 @@ class WinterMpgDegradationTest {
             winterMpgAdjustmentEnabled = true
         )
 
-        val expectedGallons = (100.0 / 28.08) + (100.0 / 39.0)
+        val expectedGallons = (100.0 / 31.2) + (100.0 / 39.0)
         val expectedHarmonicMpg = (200.0 / expectedGallons).toFloat()
-        val expectedGasCost = ((100.0 / 28.08) * 3.00) + ((100.0 / 39.0) * 4.00)
+        val expectedGasCost = ((100.0 / 31.2) * 3.00) + ((100.0 / 39.0) * 4.00)
         val expectedBlendedLossPct = ((39.0f - expectedHarmonicMpg) / 39.0f) * 100f
 
         val item = ytdState.gasComparison.vehicleItems.single()
@@ -499,9 +499,9 @@ class WinterMpgDegradationTest {
             winterMpgAdjustmentEnabled = true
         )
 
-        assertEquals(28.08f, bentoState.weekly.baselineMpg, 0.01f)
+        assertEquals(31.2f, bentoState.weekly.baselineMpg, 0.01f)
         assertEquals(39.0f, bentoState.weekly.ratedBaselineMpg, 0.001f)
-        assertEquals(28.0f, bentoState.weekly.winterMpgLossPct, 0.1f)
+        assertEquals(20.0f, bentoState.weekly.winterMpgLossPct, 0.1f)
         assertTrue(bentoState.weekly.winterAdjustmentEnabled)
         assertEquals(ComparisonPowertrain.HYBRID, bentoState.weekly.comparisonPowertrain)
         assertEquals(engineWeekly.gasComparison.totalCost, bentoState.weekly.gasEquivalentCost, 0.001)
@@ -575,15 +575,15 @@ class WinterMpgDegradationTest {
     @Test
     fun formatSettingsSubtitle_coversAllClimateTiersNullFallbackAndDisabled() {
         assertEquals(
-            "On (Nov–Mar) · MI · Cold winter · Hybrid -28% / Gas -12% peak",
+            "On (Nov–Mar) · MI · Cold winter · Hybrid -20% / Gas -12% peak",
             WinterMpgDegradationCalculator.formatSettingsSubtitle(enabled = true, stateCode = "MI")
         )
         assertEquals(
-            "On (Nov–Mar) · VA · Moderate winter · Hybrid -18.2% / Gas -7.8% peak",
+            "On (Nov–Mar) · VA · Moderate winter · Hybrid -13% / Gas -7.8% peak",
             WinterMpgDegradationCalculator.formatSettingsSubtitle(enabled = true, stateCode = "VA")
         )
         assertEquals(
-            "On (Nov–Mar) · CA · Mild winter · Hybrid -8.4% / Gas -3.6% peak",
+            "On (Nov–Mar) · CA · Mild winter · Hybrid -6% / Gas -3.6% peak",
             WinterMpgDegradationCalculator.formatSettingsSubtitle(enabled = true, stateCode = "CA")
         )
         assertEquals(
@@ -591,7 +591,7 @@ class WinterMpgDegradationTest {
             WinterMpgDegradationCalculator.formatSettingsSubtitle(enabled = true, stateCode = "FL")
         )
         assertEquals(
-            "On (Nov–Mar) · Standard winter · Hybrid -28% / Gas -12% peak",
+            "On (Nov–Mar) · Standard winter · Hybrid -20% / Gas -12% peak",
             WinterMpgDegradationCalculator.formatSettingsSubtitle(enabled = true, stateCode = null)
         )
         assertEquals(

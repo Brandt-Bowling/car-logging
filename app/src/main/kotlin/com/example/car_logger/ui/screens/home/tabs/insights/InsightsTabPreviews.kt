@@ -579,16 +579,16 @@ private fun GasComparisonWinterAdjustedPreview() {
         winterAdjustmentEnabled = true,
         isWinterAdjustmentActive = true,
         winterClimateLabel = "MI · Cold winter",
-        averageWinterLossPct = 22.0f,
+        averageWinterLossPct = 17.0f,
         vehicleItems = listOf(
             VehicleGasComparisonItem(
                 carId = "car_blazer",
                 carName = "Blazer EV",
                 isEv = true,
-                miles = 281,
+                miles = 312,
                 comparisonVehicleLabel = "2025 Ford Escape HEV FWD",
                 hasAssignedComparisonVehicle = true,
-                effectiveBaselineMpg = 28.1f,
+                effectiveBaselineMpg = 31.2f,
                 gasEquivalentCost = 36.00,
                 gasGallons = 10.0,
                 chargingCost = 9.20,
@@ -596,7 +596,7 @@ private fun GasComparisonWinterAdjustedPreview() {
                 hasChargingData = true,
                 ratedBaselineMpg = 39.0f,
                 comparisonPowertrain = com.example.car_logger.data.insights.ComparisonPowertrain.HYBRID,
-                winterMpgLossPct = 28.0f
+                winterMpgLossPct = 20.0f
             ),
             VehicleGasComparisonItem(
                 carId = "car_m3",
