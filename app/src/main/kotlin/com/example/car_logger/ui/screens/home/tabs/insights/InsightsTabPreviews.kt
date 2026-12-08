@@ -2,6 +2,7 @@ package com.example.car_logger.ui.screens.home.tabs.insights
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -12,12 +13,16 @@ import androidx.compose.ui.unit.dp
 import com.example.car_logger.data.insights.DrivingActivityBar
 import com.example.car_logger.data.insights.ElectricityCostData
 import com.example.car_logger.data.insights.GasComparisonData
+import com.example.car_logger.data.insights.InsightsCalculationEngine
 import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.insights.InsightsUiState
+import com.example.car_logger.data.insights.ObservationWindowDisplayLabel
 import com.example.car_logger.data.insights.VehicleGasComparisonItem
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.ui.components.GarageNavigationTab
 import com.example.car_logger.ui.screens.home.tabs.InsightsTab
 import com.example.car_logger.ui.theme.CarLoggerTheme
+import com.example.car_logger.ui.theme.ExpressiveThemeTokens
 
 private val sampleCars = listOf(
     Car(
@@ -204,6 +209,28 @@ private fun InsightsTabSingleVehiclePreview() {
     }
 }
 
+@Preview(name = "Mileage Split Card - Display Only", showBackground = true)
+@Composable
+private fun FleetShareCardPreview() {
+    CarLoggerTheme {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            FleetShareCard(
+                totalMiles = sampleUiState.fleetTotalMiles,
+                car1Name = sampleUiState.car1Name,
+                car1Miles = sampleUiState.car1Miles,
+                car1SharePct = sampleUiState.car1SharePct,
+                car1DailyRate = sampleUiState.car1DailyRate,
+                hasTwoCars = true,
+                car2Name = sampleUiState.car2Name,
+                car2Miles = sampleUiState.car2Miles,
+                car2SharePct = sampleUiState.car2SharePct,
+                car2DailyRate = sampleUiState.car2DailyRate,
+                modifier = Modifier.padding(16.dp)
+            )
+        }
+    }
+}
+
 @Preview(name = "Driving Activity Card - Google Health Style", showBackground = true)
 @Composable
 private fun DrivingActivityCardGoogleHealthPreview() {
@@ -213,17 +240,10 @@ private fun DrivingActivityCardGoogleHealthPreview() {
             color = MaterialTheme.colorScheme.surface
         ) {
             DrivingActivityCard(
-                granularity = InsightsTimeGranularity.WEEKLY,
                 activityBars = sampleUiState.activityBars,
                 observationWindowText = "Oct 21 – Oct 27",
                 totalMiles = sampleUiState.totalMiles,
                 dailyRate = sampleUiState.car1DailyRate + sampleUiState.car2DailyRate,
-                canGoPrevious = true,
-                canGoNext = false,
-                onSelectGranularity = {},
-                onPreviousPeriod = {},
-                onNextPeriod = {},
-                onResetPeriod = {},
                 car1Name = "Model 3",
                 car2Name = "Bolt EUV",
                 selectedCarId = null,
@@ -608,6 +628,240 @@ private fun GasComparisonWinterAdjustedPreview() {
                 car1Id = "car_blazer",
                 car2Id = "car_m3",
                 gasPriceSubtitle = "MI · Week"
+            )
+        }
+    }
+}
+
+private val threeSampleCars = sampleCars + listOf(
+    Car(
+        id = "car_4",
+        year = 2021,
+        make = "Honda",
+        model = "Civic",
+        trim = "Touring",
+        odometer = 41200,
+        isEv = false,
+        isArchived = false
+    )
+)
+
+private val multiSampleCars = sampleCars + listOf(
+    Car(
+        id = "car_3",
+        year = 2024,
+        make = "Hyundai",
+        model = "Ioniq 5",
+        trim = "Limited AWD",
+        odometer = 9400,
+        isEv = true,
+        isArchived = false
+    ),
+    Car(
+        id = "car_4",
+        year = 2021,
+        make = "Honda",
+        model = "Civic",
+        trim = "Touring",
+        odometer = 41200,
+        isEv = false,
+        isArchived = false
+    )
+)
+
+@Composable
+private fun ScopeStripPreviewSurface(
+    cars: List<Car>,
+    selectedCarId: String?,
+    granularity: InsightsTimeGranularity,
+    observationWindowLabel: String,
+    modifier: Modifier = Modifier,
+    displayLabel: ObservationWindowDisplayLabel = ObservationWindowDisplayLabel(observationWindowLabel),
+    darkTheme: Boolean = false,
+    hasOdometerData: Boolean = true,
+    hasChargingData: Boolean = true,
+    canGoPrevious: Boolean = true,
+    canGoNext: Boolean = false
+) {
+    val headerState = InsightsScopeHeaderResolver.resolve(
+        currentTab = GarageNavigationTab.INSIGHTS,
+        cars = cars,
+        hasOdometerData = hasOdometerData,
+        hasChargingData = hasChargingData,
+        selectedCarId = selectedCarId,
+        canGoNext = canGoNext
+    )
+    CarLoggerTheme(darkTheme = darkTheme) {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            color = ExpressiveThemeTokens.shellColor
+        ) {
+            InsightsOuterShellScopeStrip(
+                headerState = headerState,
+                activeCars = InsightsCalculationEngine.resolveActiveCars(cars),
+                selectedCarId = selectedCarId,
+                observationWindowState = InsightsObservationWindowStripState(
+                    granularity = granularity,
+                    observationWindowLabel = observationWindowLabel,
+                    displayLabel = displayLabel,
+                    canGoPrevious = canGoPrevious,
+                    canGoNext = canGoNext,
+                    showResetAffordance = headerState.showResetAffordance
+                ),
+                callbacks = InsightsScopeStripCallbacks(),
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+    }
+}
+
+@Preview(name = "Scope Strip - 2 Vehicles Connected Light", showBackground = true)
+@Composable
+private fun InsightsOuterShellScopeStripTwoVehiclesLightPreview() {
+    ScopeStripPreviewSurface(
+        cars = sampleCars,
+        selectedCarId = "car_1",
+        granularity = InsightsTimeGranularity.WEEKLY,
+        observationWindowLabel = "Dec 7 – Dec 13",
+        displayLabel = ObservationWindowDisplayLabel("Dec 7 – 13")
+    )
+}
+
+@Preview(name = "Scope Strip - 3 Vehicles Connected Light", showBackground = true)
+@Composable
+private fun InsightsOuterShellScopeStripThreeVehiclesLightPreview() {
+    ScopeStripPreviewSurface(
+        cars = threeSampleCars,
+        selectedCarId = null,
+        granularity = InsightsTimeGranularity.WEEKLY,
+        observationWindowLabel = "Dec 7 – Dec 13",
+        displayLabel = ObservationWindowDisplayLabel("Dec 7 – 13")
+    )
+}
+
+@Preview(
+    name = "Scope Strip - 3 Vehicles Connected Dark",
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    showBackground = true
+)
+@Composable
+private fun InsightsOuterShellScopeStripThreeVehiclesDarkPreview() {
+    ScopeStripPreviewSurface(
+        cars = threeSampleCars,
+        selectedCarId = "car_4",
+        granularity = InsightsTimeGranularity.WEEKLY,
+        observationWindowLabel = "Dec 7 – Dec 13",
+        displayLabel = ObservationWindowDisplayLabel("Dec 7 – 13"),
+        darkTheme = true
+    )
+}
+
+@Preview(name = "Scope Strip - 4+ Vehicles Scrollable Connected Light", showBackground = true)
+@Composable
+private fun InsightsOuterShellScopeStripMultiVehicleConnectedLightPreview() {
+    ScopeStripPreviewSurface(
+        cars = multiSampleCars,
+        selectedCarId = "car_3",
+        granularity = InsightsTimeGranularity.MONTHLY,
+        observationWindowLabel = "December"
+    )
+}
+
+@Preview(
+    name = "Scope Strip - 4+ Vehicles Scrollable Connected Dark",
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    showBackground = true
+)
+@Composable
+private fun InsightsOuterShellScopeStripMultiVehicleConnectedDarkPreview() {
+    ScopeStripPreviewSurface(
+        cars = multiSampleCars,
+        selectedCarId = null,
+        granularity = InsightsTimeGranularity.YTD,
+        observationWindowLabel = "2026",
+        darkTheme = true
+    )
+}
+
+@Preview(name = "Scope Strip - 3 Months Rolling Light", widthDp = 360, showBackground = true)
+@Composable
+private fun InsightsOuterShellScopeStripThreeMonthsLightPreview() {
+    ScopeStripPreviewSurface(
+        cars = threeSampleCars,
+        selectedCarId = null,
+        granularity = InsightsTimeGranularity.THREE_MONTHS,
+        observationWindowLabel = "Oct – Dec"
+    )
+}
+
+@Preview(
+    name = "Scope Strip - Narrow 360dp 3M Cross-Year Dark",
+    widthDp = 360,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    showBackground = true
+)
+@Composable
+private fun InsightsOuterShellScopeStripThreeMonthsCrossYearDarkPreview() {
+    ScopeStripPreviewSurface(
+        cars = threeSampleCars,
+        selectedCarId = null,
+        granularity = InsightsTimeGranularity.THREE_MONTHS,
+        observationWindowLabel = "Nov 2025 – Jan 2026",
+        displayLabel = ObservationWindowDisplayLabel("Nov – Jan", "2025 – 2026"),
+        darkTheme = true,
+        canGoNext = true
+    )
+}
+
+@Preview(
+    name = "Scope Strip - Narrow 360dp Week Cross-Year",
+    widthDp = 360,
+    showBackground = true
+)
+@Composable
+private fun InsightsOuterShellScopeStripNarrowCrossYearPreview() {
+    ScopeStripPreviewSurface(
+        cars = threeSampleCars,
+        selectedCarId = null,
+        granularity = InsightsTimeGranularity.WEEKLY,
+        observationWindowLabel = "Dec 29, 2025 – Jan 4, 2026",
+        displayLabel = ObservationWindowDisplayLabel("Dec 29 – Jan 4", "2025 – 2026"),
+        hasChargingData = false,
+        canGoNext = true
+    )
+}
+
+@Preview(name = "Driving Activity Card - 3 Months Weekly Bars", widthDp = 360, showBackground = true)
+@Composable
+private fun DrivingActivityCardThreeMonthsPreview() {
+    val weeklyBars = listOf(
+        DrivingActivityBar("Oct 1 – Oct 7", "Oct", 120, 80, 200, 0, 0),
+        DrivingActivityBar("Oct 8 – Oct 14", "", 150, 95, 245, 0, 0),
+        DrivingActivityBar("Oct 15 – Oct 21", "", 95, 60, 155, 0, 0),
+        DrivingActivityBar("Oct 22 – Oct 28", "", 180, 110, 290, 0, 0),
+        DrivingActivityBar("Oct 29 – Nov 4", "", 140, 85, 225, 0, 0),
+        DrivingActivityBar("Nov 5 – Nov 11", "Nov", 110, 75, 185, 0, 0),
+        DrivingActivityBar("Nov 12 – Nov 18", "", 165, 90, 255, 0, 0),
+        DrivingActivityBar("Nov 19 – Nov 25", "", 130, 105, 235, 0, 0),
+        DrivingActivityBar("Nov 26 – Dec 2", "", 145, 80, 225, 0, 0),
+        DrivingActivityBar("Dec 3 – Dec 9", "Dec", 175, 115, 290, 0, 0),
+        DrivingActivityBar("Dec 10 – Dec 16", "", 125, 70, 195, 0, 0),
+        DrivingActivityBar("Dec 17 – Dec 23", "", 155, 95, 250, 0, 0),
+        DrivingActivityBar("Dec 24 – Dec 31", "", 90, 60, 150, 0, 0)
+    )
+    CarLoggerTheme {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            DrivingActivityCard(
+                activityBars = weeklyBars,
+                observationWindowText = "Oct – Dec",
+                totalMiles = 2800,
+                dailyRate = 30.4f,
+                car1Name = "Model 3",
+                car2Name = "Bolt EUV",
+                selectedCarId = null,
+                car1Id = "car_1",
+                car2Id = "car_2",
+                modifier = Modifier.padding(16.dp)
             )
         }
     }

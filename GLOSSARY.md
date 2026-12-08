@@ -62,8 +62,12 @@ _Avoid_: Unallocated kWh, fleet pool
 
 ### Comparative Insights
 
+**Observation Window**:
+The selected calendar time span (Week, Month, 3 Months, or Year, optionally offset into the past) that scopes all metrics on the Insights tab.
+_Avoid_: Date filter, reporting bucket, time frame
+
 **Gas Equivalent Cost**:
-The estimated fuel cost if the telemetry miles driven by an EV during an observation window had instead been driven in a baseline gasoline or hybrid vehicle (Miles ÷ Effective Baseline MPG × Gas Price). When **Winter MPG Degradation** is active, the baseline MPG is seasonally adjusted per day rather than held flat at the EPA rated MPG.
+The estimated fuel cost if the telemetry miles driven by an EV during an **Observation Window** had instead been driven in a baseline gasoline or hybrid vehicle (Miles ÷ Effective Baseline MPG × Gas Price). When **Winter MPG Degradation** is active, the baseline MPG is seasonally adjusted per day rather than held flat at the EPA rated MPG.
 _Avoid_: Avoided gas cost, hypothetical fuel spend
 
 **Winter MPG Degradation**:
@@ -71,5 +75,5 @@ Seasonal cold-weather efficiency loss applied to a comparison vehicle's EPA rate
 _Avoid_: Cold-weather penalty, winter range cut
 
 **Net Fuel Savings**:
-The net financial savings from driving electric during an observation window, defined as Gas Equivalent Cost minus (Home Charging Cost + Public Charging Cost).
+The net financial savings from driving electric during an **Observation Window**, defined as Gas Equivalent Cost minus (Home Charging Cost + Public Charging Cost).
 _Avoid_: Gross gas savings, EV profit

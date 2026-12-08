@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import com.example.car_logger.data.insights.ChargingVenue
+import com.example.car_logger.data.insights.InsightsCalculationEngine
 import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.local.LocalReceiptAttachmentRepository
 import com.example.car_logger.data.local.PreferencesManager
@@ -45,6 +46,7 @@ import com.example.car_logger.ui.components.GarageNavigationTab
 import com.example.car_logger.ui.components.VehicleSubView
 import com.example.car_logger.ui.screens.addcar.AddCarViewModel
 import com.example.car_logger.ui.screens.home.HomeViewModel
+import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScopeHeaderResolver
 import com.example.car_logger.ui.screens.vehicledetails.VehicleDetailsViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -77,8 +79,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ViewModelUdfStateTest {
@@ -822,6 +826,457 @@ class ViewModelUdfStateTest {
         }
     }
 
+    @Test
+    fun homeViewModelInsightsVehicleFilterSessionScopedAndPreservedAcrossTabs() = kotlinx.coroutines.runBlocking {
+        val prefs = createPrefs("home_vehicle_filter")
+        val carDao = MutableCarDao()
+        carDao.carsFlow.value = listOf(
+            CarEntity(id = "car-1", make = "Tesla", model = "Model 3", year = 2024, odometer = 10_120, isEv = true),
+            CarEntity(id = "car-2", make = "Chevrolet", model = "Bolt EUV", year = 2023, odometer = 5_080, isEv = true)
+        )
+        val weekStart = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val zoneId = ZoneId.systemDefault()
+        val morningMs = weekStart.atTime(10, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val eveningMs = weekStart.atTime(18, 0).atZone(zoneId).toInstant().toEpochMilli()
+
+        val odometerLogDao = MutableOdometerLogDao()
+        odometerLogDao.logsFlow.value = listOf(
+            OdometerLogEntity("log-1a", "car-1", 10_000, morningMs, "TESLA"),
+            OdometerLogEntity("log-1b", "car-1", 10_120, eveningMs, "TESLA"),
+            OdometerLogEntity("log-2a", "car-2", 5_000, morningMs, "SMARTCAR"),
+            OdometerLogEntity("log-2b", "car-2", 5_080, eveningMs, "SMARTCAR")
+        )
+
+        val vm1 = registerInStore("home_vehicle_filter_1", HomeViewModel::class.java) {
+            createHomeViewModel(
+                prefs = prefs,
+                carDao = carDao,
+                recordDao = MutableRecordDao(),
+                odometerLogDao = odometerLogDao,
+                chargingSessionDao = NoOpChargingSessionDao(),
+                uriContentReader = NoOpUriContentReader(),
+                imagesFolderName = "home_vehicle_filter_images_1"
+            )
+        }
+
+        val collector1 = launch(start = CoroutineStart.UNDISPATCHED) { vm1.insightsUiState.collect {} }
+        try {
+            assertNull(vm1.insightsVehicleFilter.value)
+            val initialInsights = withTimeout(5_000) {
+                vm1.insightsUiState.first { it.hasOdometerData && it.totalMiles == 200 }
+            }
+            assertNull(initialInsights.selectedCarId)
+            assertEquals(200, initialInsights.totalMiles)
+
+            vm1.setTab(GarageNavigationTab.INSIGHTS)
+            vm1.setInsightsVehicleFilter("car-1")
+            assertEquals("car-1", vm1.insightsVehicleFilter.value)
+            val car1Insights = withTimeout(5_000) {
+                vm1.insightsUiState.first { it.selectedCarId == "car-1" && it.totalMiles == 120 }
+            }
+            assertEquals("car-1", car1Insights.selectedCarId)
+            assertEquals(120, car1Insights.totalMiles)
+
+            // Preserved across INSIGHTS -> GARAGE -> ACTIVITY -> SETTINGS -> INSIGHTS
+            vm1.setTab(GarageNavigationTab.GARAGE)
+            assertEquals("car-1", vm1.insightsVehicleFilter.value)
+            assertEquals("car-1", vm1.insightsUiState.value.selectedCarId)
+
+            vm1.setTab(GarageNavigationTab.ACTIVITY)
+            assertEquals("car-1", vm1.insightsVehicleFilter.value)
+            assertEquals("car-1", vm1.insightsUiState.value.selectedCarId)
+
+            vm1.setTab(GarageNavigationTab.SETTINGS)
+            assertEquals("car-1", vm1.insightsVehicleFilter.value)
+            assertEquals("car-1", vm1.insightsUiState.value.selectedCarId)
+
+            vm1.setTab(GarageNavigationTab.INSIGHTS)
+            assertEquals("car-1", vm1.insightsVehicleFilter.value)
+            assertEquals("car-1", vm1.insightsUiState.value.selectedCarId)
+            assertEquals(120, vm1.insightsUiState.value.totalMiles)
+
+            // Switching to second vehicle and back to All updates filtered totalMiles
+            vm1.setInsightsVehicleFilter("car-2")
+            val car2Insights = withTimeout(5_000) {
+                vm1.insightsUiState.first { it.selectedCarId == "car-2" && it.totalMiles == 80 }
+            }
+            assertEquals(80, car2Insights.totalMiles)
+
+            vm1.setInsightsVehicleFilter(null)
+            val allInsights = withTimeout(5_000) {
+                vm1.insightsUiState.first { it.selectedCarId == null && it.totalMiles == 200 }
+            }
+            assertEquals(200, allInsights.totalMiles)
+
+            // Leave vm1 on a non-null vehicle filter before cold-launch check
+            vm1.setInsightsVehicleFilter("car-2")
+            withTimeout(5_000) {
+                vm1.insightsUiState.first { it.selectedCarId == "car-2" }
+            }
+        } finally {
+            collector1.cancel()
+        }
+
+        // Fresh HomeViewModel sharing the same PreferencesManager must reset vehicle filter to null (All)
+        val vm2 = registerInStore("home_vehicle_filter_2", HomeViewModel::class.java) {
+            createHomeViewModel(
+                prefs = prefs,
+                carDao = carDao,
+                recordDao = MutableRecordDao(),
+                odometerLogDao = odometerLogDao,
+                chargingSessionDao = NoOpChargingSessionDao(),
+                uriContentReader = NoOpUriContentReader(),
+                imagesFolderName = "home_vehicle_filter_images_2"
+            )
+        }
+        assertNull(vm2.insightsVehicleFilter.value)
+
+        val collector2 = launch(start = CoroutineStart.UNDISPATCHED) { vm2.insightsUiState.collect {} }
+        try {
+            val freshInsights = withTimeout(5_000) {
+                vm2.insightsUiState.first { it.hasOdometerData && it.totalMiles == 200 }
+            }
+            assertNull(freshInsights.selectedCarId)
+            assertEquals(200, freshInsights.totalMiles)
+        } finally {
+            collector2.cancel()
+        }
+    }
+
+    @Test
+    fun homeViewModelObservationWindowTransitionsDriveOdometerInsightsAndPersistAcrossTabs() = kotlinx.coroutines.runBlocking {
+        val prefs = createPrefs("home_obs_window_odo")
+        val carDao = MutableCarDao()
+        carDao.carsFlow.value = listOf(
+            CarEntity(id = "car-1", make = "Tesla", model = "Model 3", year = 2024, odometer = 9_420, isEv = true),
+            CarEntity(id = "car-2", make = "Chevrolet", model = "Bolt EUV", year = 2023, odometer = 5_080, isEv = true)
+        )
+
+        val today = LocalDate.now()
+        val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val prevWeekDay = weekStart.minusDays(4)
+        val prevMonthDay = today.withDayOfMonth(1).minusDays(10)
+        val prevYearDay = today.withDayOfYear(1).minusDays(5)
+        val zoneId = ZoneId.systemDefault()
+        fun ms(date: LocalDate, hour: Int) = date.atTime(hour, 0).atZone(zoneId).toInstant().toEpochMilli()
+
+        val odometerLogDao = MutableOdometerLogDao()
+        odometerLogDao.logsFlow.value = listOf(
+            OdometerLogEntity("y1", "car-1", 9_000, ms(prevYearDay, 10), "TESLA"),
+            OdometerLogEntity("y2", "car-1", 9_150, ms(prevYearDay, 18), "TESLA"),
+            OdometerLogEntity("m1", "car-1", 9_150, ms(prevMonthDay, 10), "TESLA"),
+            OdometerLogEntity("m2", "car-1", 9_210, ms(prevMonthDay, 18), "TESLA"),
+            OdometerLogEntity("pw1", "car-1", 9_210, ms(prevWeekDay, 10), "TESLA"),
+            OdometerLogEntity("pw2", "car-1", 9_300, ms(prevWeekDay, 18), "TESLA"),
+            OdometerLogEntity("cw1a", "car-1", 9_300, ms(weekStart, 10), "TESLA"),
+            OdometerLogEntity("cw1b", "car-1", 9_420, ms(weekStart, 18), "TESLA"),
+            OdometerLogEntity("cw2a", "car-2", 5_000, ms(weekStart, 10), "SMARTCAR"),
+            OdometerLogEntity("cw2b", "car-2", 5_080, ms(weekStart, 18), "SMARTCAR")
+        )
+
+        val vm1 = registerInStore("home_obs_window_odo_1", HomeViewModel::class.java) {
+            createHomeViewModel(
+                prefs = prefs,
+                carDao = carDao,
+                recordDao = MutableRecordDao(),
+                odometerLogDao = odometerLogDao,
+                chargingSessionDao = NoOpChargingSessionDao(),
+                uriContentReader = NoOpUriContentReader(),
+                imagesFolderName = "home_obs_odo_images_1"
+            )
+        }
+
+        val collector1 = launch(start = CoroutineStart.UNDISPATCHED) { vm1.insightsUiState.collect {} }
+        try {
+            vm1.setTab(GarageNavigationTab.INSIGHTS)
+            val initial = withTimeout(5_000) {
+                vm1.insightsUiState.first { it.hasOdometerData && it.totalMiles == 200 }
+            }
+            assertEquals(InsightsTimeGranularity.WEEKLY, initial.granularity)
+            assertEquals(0, initial.periodOffset)
+            assertTrue(initial.canGoPrevious)
+            assertFalse(initial.canGoNext)
+            val currentWeekLabel = InsightsCalculationEngine.formatObservationWindowText(InsightsTimeGranularity.WEEKLY, 0, today)
+            assertEquals(currentWeekLabel, initial.observationWindowText)
+
+            // Navigate to previous week -> past window activates reset affordance
+            vm1.navigateInsightsPreviousPeriod()
+            val prevWeek = withTimeout(5_000) {
+                vm1.insightsUiState.first { it.periodOffset == -1 && it.totalMiles == 90 }
+            }
+            assertTrue(prevWeek.canGoNext)
+            val prevWeekLabel = InsightsCalculationEngine.formatObservationWindowText(InsightsTimeGranularity.WEEKLY, -1, today)
+            assertEquals(prevWeekLabel, prevWeek.observationWindowText)
+            assertEquals(prevWeekLabel, InsightsCalculationEngine.resolveObservationWindowLabel(prevWeek))
+            val prevHeader = InsightsScopeHeaderResolver.resolve(
+                currentTab = vm1.currentTab.value,
+                cars = vm1.cars.value,
+                hasOdometerData = prevWeek.hasOdometerData,
+                hasChargingData = prevWeek.electricityCost.hasAnyData,
+                selectedCarId = prevWeek.selectedCarId,
+                canGoNext = prevWeek.canGoNext
+            )
+            assertTrue(prevHeader.showObservationWindowRow)
+            assertTrue(prevHeader.showResetAffordance)
+
+            // Session-scoped Observation Window persists across tab switches
+            vm1.setTab(GarageNavigationTab.GARAGE)
+            vm1.setTab(GarageNavigationTab.ACTIVITY)
+            vm1.setTab(GarageNavigationTab.SETTINGS)
+            vm1.setTab(GarageNavigationTab.INSIGHTS)
+            assertEquals(InsightsTimeGranularity.WEEKLY, vm1.insightsUiState.value.granularity)
+            assertEquals(-1, vm1.insightsUiState.value.periodOffset)
+            assertTrue(vm1.insightsUiState.value.canGoNext)
+            assertEquals(90, vm1.insightsUiState.value.totalMiles)
+
+            // Navigate next returns to current week
+            vm1.navigateInsightsNextPeriod()
+            val backToCurrWeek = withTimeout(5_000) {
+                vm1.insightsUiState.first { it.periodOffset == 0 && it.totalMiles == 200 }
+            }
+            assertFalse(backToCurrWeek.canGoNext)
+
+            // Reset jumps directly from past week to current week
+            vm1.navigateInsightsPreviousPeriod()
+            withTimeout(5_000) { vm1.insightsUiState.first { it.periodOffset == -1 } }
+            vm1.resetInsightsPeriod()
+            val resetWeek = withTimeout(5_000) {
+                vm1.insightsUiState.first { it.periodOffset == 0 && !it.canGoNext }
+            }
+            assertEquals(200, resetWeek.totalMiles)
+
+            // Switching granularity resets periodOffset to 0; YTD navigates into previous year
+            vm1.navigateInsightsPreviousPeriod()
+            withTimeout(5_000) { vm1.insightsUiState.first { it.periodOffset == -1 } }
+            vm1.setInsightsGranularity(InsightsTimeGranularity.MONTHLY)
+            val monthlyCurr = withTimeout(5_000) {
+                vm1.insightsUiState.first { it.granularity == InsightsTimeGranularity.MONTHLY && it.periodOffset == 0 }
+            }
+            assertFalse(monthlyCurr.canGoNext)
+            assertTrue(monthlyCurr.canGoPrevious)
+
+            vm1.navigateInsightsPreviousPeriod()
+            val monthlyPrev = withTimeout(5_000) {
+                vm1.insightsUiState.first { it.granularity == InsightsTimeGranularity.MONTHLY && it.periodOffset == -1 }
+            }
+            assertTrue(monthlyPrev.canGoNext)
+
+            vm1.setInsightsGranularity(InsightsTimeGranularity.YTD)
+            val ytdCurr = withTimeout(5_000) {
+                vm1.insightsUiState.first { it.granularity == InsightsTimeGranularity.YTD && it.periodOffset == 0 }
+            }
+            assertFalse(ytdCurr.canGoNext)
+            assertEquals(today.year.toString(), ytdCurr.observationWindowText)
+
+            vm1.navigateInsightsPreviousPeriod()
+            val ytdPrev = withTimeout(5_000) {
+                vm1.insightsUiState.first { it.granularity == InsightsTimeGranularity.YTD && it.periodOffset == -1 && it.totalMiles == 150 }
+            }
+            assertTrue(ytdPrev.canGoNext)
+            assertEquals((today.year - 1).toString(), ytdPrev.observationWindowText)
+
+            vm1.resetInsightsPeriod()
+            withTimeout(5_000) {
+                vm1.insightsUiState.first { it.granularity == InsightsTimeGranularity.YTD && it.periodOffset == 0 && !it.canGoNext }
+            }
+
+            vm1.navigateInsightsPreviousPeriod()
+            withTimeout(5_000) { vm1.insightsUiState.first { it.periodOffset == -1 } }
+            vm1.setInsightsGranularity(InsightsTimeGranularity.THREE_MONTHS)
+            val threeMonthsCurr = withTimeout(5_000) {
+                vm1.insightsUiState.first {
+                    it.granularity == InsightsTimeGranularity.THREE_MONTHS && it.periodOffset == 0
+                }
+            }
+            assertFalse(threeMonthsCurr.canGoNext)
+            assertTrue(threeMonthsCurr.canGoPrevious)
+            assertEquals(13, threeMonthsCurr.activityBars.size)
+
+            vm1.navigateInsightsPreviousPeriod()
+            val threeMonthsPrev = withTimeout(5_000) {
+                vm1.insightsUiState.first {
+                    it.granularity == InsightsTimeGranularity.THREE_MONTHS && it.periodOffset == -1
+                }
+            }
+            assertTrue(threeMonthsPrev.canGoNext)
+
+            vm1.resetInsightsPeriod()
+            withTimeout(5_000) {
+                vm1.insightsUiState.first {
+                    it.granularity == InsightsTimeGranularity.THREE_MONTHS && it.periodOffset == 0 && !it.canGoNext
+                }
+            }
+        } finally {
+            collector1.cancel()
+        }
+
+        // Fresh HomeViewModel does not persist Observation Window across cold restart
+        val vm2 = registerInStore("home_obs_window_odo_2", HomeViewModel::class.java) {
+            createHomeViewModel(
+                prefs = prefs,
+                carDao = carDao,
+                recordDao = MutableRecordDao(),
+                odometerLogDao = odometerLogDao,
+                chargingSessionDao = NoOpChargingSessionDao(),
+                uriContentReader = NoOpUriContentReader(),
+                imagesFolderName = "home_obs_odo_images_2"
+            )
+        }
+        val collector2 = launch(start = CoroutineStart.UNDISPATCHED) { vm2.insightsUiState.collect {} }
+        try {
+            val fresh = withTimeout(5_000) {
+                vm2.insightsUiState.first { it.hasOdometerData && it.totalMiles == 200 }
+            }
+            assertEquals(InsightsTimeGranularity.WEEKLY, fresh.granularity)
+            assertEquals(0, fresh.periodOffset)
+            assertFalse(fresh.canGoNext)
+        } finally {
+            collector2.cancel()
+        }
+    }
+
+    @Test
+    fun homeViewModelObservationWindowTransitionsDriveChargingOnlyInsightsState() = kotlinx.coroutines.runBlocking {
+        val prefs = createPrefs("home_obs_window_charging")
+        val carDao = MutableCarDao()
+        carDao.carsFlow.value = listOf(
+            CarEntity(id = "ev-1", make = "Tesla", model = "Model 3", year = 2024, odometer = 10_000, isEv = true)
+        )
+
+        val today = LocalDate.now()
+        val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val prevWeekDay = weekStart.minusDays(4)
+        val prevYearDay = today.withDayOfYear(1).minusDays(5)
+        val zoneId = ZoneId.systemDefault()
+        fun ms(date: LocalDate, hour: Int) = date.atTime(hour, 0).atZone(zoneId).toInstant().toEpochMilli()
+
+        val chargingSessionDao = MutableChargingSessionDao()
+        chargingSessionDao.sessionsFlow.value = listOf(
+            ChargingSessionEntity(
+                id = "cs-prev-year",
+                carId = "ev-1",
+                startDateMs = ms(prevYearDay, 12),
+                endDateMs = ms(prevYearDay, 14),
+                kwh = 12.0,
+                venue = "HOME",
+                fingerprint = "fp-prev-year"
+            ),
+            ChargingSessionEntity(
+                id = "cs-prev-week",
+                carId = "ev-1",
+                startDateMs = ms(prevWeekDay, 12),
+                endDateMs = ms(prevWeekDay, 14),
+                kwh = 18.5,
+                venue = "HOME",
+                fingerprint = "fp-prev-week"
+            ),
+            ChargingSessionEntity(
+                id = "cs-curr-week",
+                carId = "ev-1",
+                startDateMs = ms(weekStart, 12),
+                endDateMs = ms(weekStart, 14),
+                kwh = 24.0,
+                venue = "HOME",
+                fingerprint = "fp-curr-week"
+            )
+        )
+
+        val vm = registerInStore("home_obs_window_charging", HomeViewModel::class.java) {
+            createHomeViewModel(
+                prefs = prefs,
+                carDao = carDao,
+                recordDao = MutableRecordDao(),
+                odometerLogDao = NoOpOdometerLogDao(),
+                chargingSessionDao = chargingSessionDao,
+                uriContentReader = NoOpUriContentReader(),
+                imagesFolderName = "home_obs_charging_images"
+            )
+        }
+
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { vm.insightsUiState.collect {} }
+        try {
+            vm.setTab(GarageNavigationTab.INSIGHTS)
+            val initial = withTimeout(5_000) {
+                vm.insightsUiState.first { it.electricityCost.hasAnyData && it.electricityCost.homeTotalKwh > 20.0 }
+            }
+            assertFalse(initial.hasOdometerData)
+            assertTrue(initial.observationWindowText.contains("No odometer readings"))
+            assertEquals(24.0, initial.electricityCost.homeTotalKwh, 0.01)
+            assertTrue(initial.canGoPrevious)
+            assertFalse(initial.canGoNext)
+            val currWeekLabel = InsightsCalculationEngine.formatObservationWindowText(InsightsTimeGranularity.WEEKLY, 0, today)
+            assertEquals(currWeekLabel, InsightsCalculationEngine.resolveObservationWindowLabel(initial))
+
+            // Navigate to previous week in charging-only mode
+            vm.navigateInsightsPreviousPeriod()
+            val prevWeek = withTimeout(5_000) {
+                vm.insightsUiState.first { it.periodOffset == -1 && kotlin.math.abs(it.electricityCost.homeTotalKwh - 18.5) < 0.01 }
+            }
+            assertTrue(prevWeek.canGoNext)
+            val prevWeekLabel = InsightsCalculationEngine.formatObservationWindowText(InsightsTimeGranularity.WEEKLY, -1, today)
+            assertEquals(prevWeekLabel, InsightsCalculationEngine.resolveObservationWindowLabel(prevWeek))
+            val prevHeader = InsightsScopeHeaderResolver.resolve(
+                currentTab = vm.currentTab.value,
+                cars = vm.cars.value,
+                hasOdometerData = prevWeek.hasOdometerData,
+                hasChargingData = prevWeek.electricityCost.hasAnyData,
+                selectedCarId = prevWeek.selectedCarId,
+                canGoNext = prevWeek.canGoNext
+            )
+            assertTrue(prevHeader.showObservationWindowRow)
+            assertTrue(prevHeader.showResetAffordance)
+
+            // Preserved across tab switches
+            vm.setTab(GarageNavigationTab.GARAGE)
+            vm.setTab(GarageNavigationTab.INSIGHTS)
+            assertEquals(-1, vm.insightsUiState.value.periodOffset)
+            assertTrue(vm.insightsUiState.value.canGoNext)
+
+            // Next returns to current week
+            vm.navigateInsightsNextPeriod()
+            val nextCurr = withTimeout(5_000) {
+                vm.insightsUiState.first { it.periodOffset == 0 && kotlin.math.abs(it.electricityCost.homeTotalKwh - 24.0) < 0.01 }
+            }
+            assertFalse(nextCurr.canGoNext)
+
+            // Granularity switch resets offset, YTD navigates to previous year and resets cleanly
+            vm.navigateInsightsPreviousPeriod()
+            withTimeout(5_000) { vm.insightsUiState.first { it.periodOffset == -1 } }
+            vm.setInsightsGranularity(InsightsTimeGranularity.MONTHLY)
+            val monthlyCurr = withTimeout(5_000) {
+                vm.insightsUiState.first { it.granularity == InsightsTimeGranularity.MONTHLY && it.periodOffset == 0 }
+            }
+            assertFalse(monthlyCurr.canGoNext)
+            assertEquals(
+                InsightsCalculationEngine.formatObservationWindowText(InsightsTimeGranularity.MONTHLY, 0, today),
+                InsightsCalculationEngine.resolveObservationWindowLabel(monthlyCurr)
+            )
+
+            vm.setInsightsGranularity(InsightsTimeGranularity.YTD)
+            withTimeout(5_000) {
+                vm.insightsUiState.first { it.granularity == InsightsTimeGranularity.YTD && it.periodOffset == 0 }
+            }
+            vm.navigateInsightsPreviousPeriod()
+            val prevYear = withTimeout(5_000) {
+                vm.insightsUiState.first {
+                    it.granularity == InsightsTimeGranularity.YTD &&
+                        it.periodOffset == -1 &&
+                        kotlin.math.abs(it.electricityCost.homeTotalKwh - 12.0) < 0.01
+                }
+            }
+            assertTrue(prevYear.canGoNext)
+            assertEquals((today.year - 1).toString(), InsightsCalculationEngine.resolveObservationWindowLabel(prevYear))
+
+            vm.resetInsightsPeriod()
+            val resetYtd = withTimeout(5_000) {
+                vm.insightsUiState.first { it.granularity == InsightsTimeGranularity.YTD && it.periodOffset == 0 && !it.canGoNext }
+            }
+            assertEquals(today.year.toString(), InsightsCalculationEngine.resolveObservationWindowLabel(resetYtd))
+        } finally {
+            collector.cancel()
+        }
+    }
+
     private fun createHomeViewModel(
         prefs: PreferencesManager,
         carDao: CarDao,
@@ -1004,6 +1459,29 @@ class ViewModelUdfStateTest {
         override suspend fun deleteAllLogs() = Unit
     }
 
+    private class MutableOdometerLogDao : OdometerLogDao {
+        val logsFlow = MutableStateFlow<List<OdometerLogEntity>>(emptyList())
+        override fun getAllLogs(): Flow<List<OdometerLogEntity>> = logsFlow
+        override suspend fun getAllLogsList(): List<OdometerLogEntity> = logsFlow.value
+        override fun getLogsForCar(carId: String): Flow<List<OdometerLogEntity>> =
+            logsFlow.map { list -> list.filter { it.carId == carId } }
+        override suspend fun getLogsForCarList(carId: String): List<OdometerLogEntity> =
+            logsFlow.value.filter { it.carId == carId }
+        override suspend fun getLatestLogForCar(carId: String): OdometerLogEntity? =
+            logsFlow.value.lastOrNull { it.carId == carId }
+        override suspend fun deleteNonTelemetryLogs() = Unit
+        override suspend fun getLogCount(): Int = logsFlow.value.size
+        override suspend fun insertLog(log: OdometerLogEntity) { logsFlow.value = logsFlow.value + log }
+        override suspend fun insertLogs(logs: List<OdometerLogEntity>) { logsFlow.value = logsFlow.value + logs }
+        override suspend fun deleteLogById(id: String) {
+            logsFlow.value = logsFlow.value.filterNot { it.id == id }
+        }
+        override suspend fun deleteLogsForCar(carId: String) {
+            logsFlow.value = logsFlow.value.filterNot { it.carId == carId }
+        }
+        override suspend fun deleteAllLogs() { logsFlow.value = emptyList() }
+    }
+
     private class NoOpUtilityBillDao : UtilityBillDao {
         override fun getAllBills(): Flow<List<UtilityBillEntity>> = flowOf(emptyList())
         override suspend fun getAllBillsList(): List<UtilityBillEntity> = emptyList()
@@ -1025,6 +1503,32 @@ class ViewModelUdfStateTest {
         override suspend fun deleteSessionsByIds(ids: List<String>) = Unit
         override suspend fun deleteSessionsByBatchId(batchId: String) = Unit
         override suspend fun deleteAllSessions() = Unit
+    }
+
+    private class MutableChargingSessionDao : ChargingSessionDao {
+        val sessionsFlow = MutableStateFlow<List<ChargingSessionEntity>>(emptyList())
+        override fun getAllSessions(): Flow<List<ChargingSessionEntity>> = sessionsFlow
+        override suspend fun getAllSessionsList(): List<ChargingSessionEntity> = sessionsFlow.value
+        override suspend fun getAllFingerprints(): List<String> = sessionsFlow.value.map { it.fingerprint }
+        override suspend fun insertSessions(sessions: List<ChargingSessionEntity>) {
+            sessionsFlow.value = sessionsFlow.value + sessions
+        }
+        override suspend fun insertSession(session: ChargingSessionEntity) {
+            sessionsFlow.value = sessionsFlow.value + session
+        }
+        override suspend fun replaceSessions(sessions: List<ChargingSessionEntity>) {
+            sessionsFlow.value = sessions
+        }
+        override suspend fun deleteSessionById(id: String) {
+            sessionsFlow.value = sessionsFlow.value.filterNot { it.id == id }
+        }
+        override suspend fun deleteSessionsByIds(ids: List<String>) {
+            sessionsFlow.value = sessionsFlow.value.filterNot { it.id in ids }
+        }
+        override suspend fun deleteSessionsByBatchId(batchId: String) {
+            sessionsFlow.value = sessionsFlow.value.filterNot { it.uploadBatchId == batchId }
+        }
+        override suspend fun deleteAllSessions() { sessionsFlow.value = emptyList() }
     }
 
     private class NoOpUriContentReader : UriContentReader {
