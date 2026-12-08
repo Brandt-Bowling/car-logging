@@ -11,12 +11,16 @@ import java.time.LocalDate
 import java.time.Year
 import java.time.YearMonth
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.roundToInt
 
 object InsightsCalculationEngine {
 
     private val zoneId = ZoneId.systemDefault()
+
+    fun resolveActiveCars(cars: List<Car>): List<Car> =
+        cars.filter { !it.isArchived }.ifEmpty { cars }
 
     fun computeUiState(
         cars: List<Car>,
@@ -36,7 +40,7 @@ object InsightsCalculationEngine {
         gasPriceStateCode: String? = null,
         fuelFillUps: List<FuelFillUpEntity> = emptyList()
     ): InsightsUiState {
-        val activeCars = cars.filter { !it.isArchived }.ifEmpty { cars }
+        val activeCars = resolveActiveCars(cars)
         val fuelFillUpModels = fuelFillUps.map { it.toModel() }.sortedByDescending { it.timestampMs }
         val input = InsightsCalculationInput(
             activeCars = activeCars,
@@ -333,6 +337,16 @@ object InsightsCalculationEngine {
             val targetYm = YearMonth.from(now).plusMonths(periodOffset.toLong())
             if (periodOffset == 0) now.dayOfMonth.toDouble().coerceAtLeast(1.0) else targetYm.lengthOfMonth().toDouble()
         }
+        InsightsTimeGranularity.THREE_MONTHS -> {
+            val (startYm, endYm) = InsightsDateIntervals.resolveThreeMonthBounds(periodOffset, now)
+            val startDate = startYm.atDay(1)
+            val endDate = endYm.atEndOfMonth()
+            if (periodOffset == 0) {
+                (ChronoUnit.DAYS.between(startDate, now) + 1L).coerceAtLeast(1L).toDouble()
+            } else {
+                (ChronoUnit.DAYS.between(startDate, endDate) + 1L).toDouble()
+            }
+        }
         InsightsTimeGranularity.YTD -> {
             val targetYear = now.year + periodOffset
             if (periodOffset == 0) now.dayOfYear.toDouble().coerceAtLeast(1.0) else Year.of(targetYear).length().toDouble()
@@ -499,6 +513,22 @@ object InsightsCalculationEngine {
         periodOffset: Int,
         now: LocalDate = LocalDate.now(zoneId)
     ): String = InsightsDateIntervals.formatObservationWindowText(granularity, periodOffset, now)
+
+    fun formatCompactObservationWindowLabel(
+        granularity: InsightsTimeGranularity,
+        periodOffset: Int,
+        now: LocalDate = LocalDate.now(zoneId)
+    ): ObservationWindowDisplayLabel =
+        InsightsDateIntervals.formatCompactObservationWindowLabel(granularity, periodOffset, now)
+
+    fun resolveObservationWindowLabel(
+        state: InsightsUiState,
+        now: LocalDate = LocalDate.now(zoneId)
+    ): String = when {
+        state.hasOdometerData && state.observationWindowText.isNotBlank() -> state.observationWindowText
+        state.gasPricePeriodHistory.windowLabel.isNotBlank() -> state.gasPricePeriodHistory.windowLabel
+        else -> formatObservationWindowText(state.granularity, state.periodOffset, now)
+    }
 
     fun resolvePeriodBounds(
         granularity: InsightsTimeGranularity,

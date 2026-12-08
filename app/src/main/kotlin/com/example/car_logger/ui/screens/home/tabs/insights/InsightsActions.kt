@@ -3,7 +3,6 @@ package com.example.car_logger.ui.screens.home.tabs.insights
 import android.net.Uri
 import androidx.compose.runtime.Immutable
 import com.example.car_logger.data.insights.ChargingVenue
-import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.vehicle.ComparisonVehicleSelection
 import com.example.car_logger.data.vehicle.EpaCatalogVehicle
@@ -63,11 +62,8 @@ data class InsightsElectricityImportState(
 
 @Immutable
 data class InsightsActions(
-    val onSelectVehicle: (String?) -> Unit = {},
-    val onSelectGranularity: (InsightsTimeGranularity) -> Unit = {},
     val onPreviousPeriod: () -> Unit = {},
     val onNextPeriod: () -> Unit = {},
-    val onResetPeriod: () -> Unit = {},
     val onUpdateGasPrice: (Float) -> Unit = {},
     val onSetGasPriceStateCode: (String) -> Unit = {},
     val onSetUseCustomGasPrice: (Boolean) -> Unit = {},

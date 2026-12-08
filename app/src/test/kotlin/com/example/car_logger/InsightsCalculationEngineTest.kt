@@ -1,13 +1,18 @@
 package com.example.car_logger
 
+import com.example.car_logger.data.insights.GasPricePeriodHistory
+import com.example.car_logger.data.insights.GasPriceResolver
 import com.example.car_logger.data.insights.InsightsCalculationEngine
 import com.example.car_logger.data.insights.InsightsTimeGranularity
+import com.example.car_logger.data.insights.InsightsUiState
+import com.example.car_logger.data.insights.ObservationWindowDisplayLabel
 import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.model.Car
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -594,4 +599,238 @@ class InsightsCalculationEngineTest {
         assertEquals("Tuesday already had its 11 PM snapshot, so 0 miles on Tuesday", 0, state.activityBars[1].car1Miles)
         assertEquals("Wednesday gets all 18 miles driven after Tuesday 11 PM", 18, state.activityBars[2].car1Miles)
     }
+
+    @Test
+    fun resolveActiveCars_filtersArchivedAndFallsBackWhenAllArchived() {
+        assertEquals(emptyList<Car>(), InsightsCalculationEngine.resolveActiveCars(emptyList()))
+
+        val archivedCar = car2.copy(id = "arch_1", isArchived = true)
+        assertEquals(
+            listOf("car_1"),
+            InsightsCalculationEngine.resolveActiveCars(listOf(car1, archivedCar)).map { it.id }
+        )
+
+        val allArchived = listOf(
+            car1.copy(id = "arch_1", isArchived = true),
+            car2.copy(id = "arch_2", isArchived = true)
+        )
+        assertEquals(
+            listOf("arch_1", "arch_2"),
+            InsightsCalculationEngine.resolveActiveCars(allArchived).map { it.id }
+        )
+    }
+
+    @Test
+    fun resolveObservationWindowLabel_prefersOdometerTextThenGasHistoryThenFormattedFallback() {
+        val odometerPresent = InsightsUiState(
+            hasOdometerData = true,
+            granularity = InsightsTimeGranularity.WEEKLY,
+            observationWindowText = "Dec 29, 2025 – Jan 4, 2026",
+            gasPricePeriodHistory = GasPricePeriodHistory(windowLabel = "Ignored label")
+        )
+        assertEquals(
+            "Dec 29, 2025 – Jan 4, 2026",
+            InsightsCalculationEngine.resolveObservationWindowLabel(odometerPresent)
+        )
+
+        val chargingOnlyWithStatusCopy = InsightsUiState(
+            hasOdometerData = false,
+            granularity = InsightsTimeGranularity.WEEKLY,
+            periodOffset = -1,
+            observationWindowText = "No odometer readings logged yet",
+            gasPricePeriodHistory = GasPricePeriodHistory(windowLabel = "Oct 14 – Oct 20")
+        )
+        assertEquals(
+            "Oct 14 – Oct 20",
+            InsightsCalculationEngine.resolveObservationWindowLabel(chargingOnlyWithStatusCopy)
+        )
+
+        val singleOdometerSyncWithCharging = InsightsUiState(
+            hasOdometerData = false,
+            granularity = InsightsTimeGranularity.MONTHLY,
+            observationWindowText = "Initial sync logged on Oct 29 (more readings needed to compute driving activity)",
+            gasPricePeriodHistory = GasPricePeriodHistory(windowLabel = "October")
+        )
+        assertEquals(
+            "October",
+            InsightsCalculationEngine.resolveObservationWindowLabel(singleOdometerSyncWithCharging)
+        )
+
+        val blankFallback = InsightsUiState(
+            hasOdometerData = false,
+            granularity = InsightsTimeGranularity.YTD,
+            periodOffset = -1,
+            observationWindowText = "No odometer readings logged yet",
+            gasPricePeriodHistory = GasPricePeriodHistory(windowLabel = "")
+        )
+        assertEquals(
+            "2025",
+            InsightsCalculationEngine.resolveObservationWindowLabel(
+                state = blankFallback,
+                now = LocalDate.of(2026, 6, 15)
+            )
+        )
+    }
+
+    @Test
+    fun threeMonths_rollingBoundsAndWeeklyBars_areContiguousAndLabeledByMonth() {
+        val nowDecMs = LocalDate.of(2026, 12, 7).atTime(18, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val jul1Ms = LocalDate.of(2026, 7, 1).atTime(12, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val jul6Ms = LocalDate.of(2026, 7, 6).atTime(18, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val sep10Ms = LocalDate.of(2026, 9, 10).atTime(12, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val sep14Ms = LocalDate.of(2026, 9, 14).atTime(18, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val oct2Ms = LocalDate.of(2026, 10, 2).atTime(12, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val oct6Ms = LocalDate.of(2026, 10, 6).atTime(18, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val dec4Ms = LocalDate.of(2026, 12, 4).atTime(12, 0).atZone(zoneId).toInstant().toEpochMilli()
+
+        val logs = listOf(
+            OdometerLogEntity("l1", "car_1", 10_000, jul1Ms, "sync"),
+            OdometerLogEntity("l2", "car_1", 10_460, jul6Ms, "sync"),
+            OdometerLogEntity("l3", "car_1", 10_460, sep10Ms, "sync"),
+            OdometerLogEntity("l4", "car_1", 10_920, sep14Ms, "sync"),
+            OdometerLogEntity("l5", "car_1", 10_920, oct2Ms, "sync"),
+            OdometerLogEntity("l6", "car_1", 11_300, oct6Ms, "sync"),
+            OdometerLogEntity("l7", "car_1", 11_300, dec4Ms, "sync"),
+            OdometerLogEntity("l8", "car_1", 11_600, nowDecMs, "sync")
+        )
+
+        val currentState = InsightsCalculationEngine.computeUiState(
+            cars = listOf(car1),
+            allLogs = logs,
+            granularity = InsightsTimeGranularity.THREE_MONTHS,
+            selectedCarId = "car_1",
+            gasPrice = 3.50f,
+            baselineMpg = 25.0f,
+            periodOffset = 0,
+            nowMs = nowDecMs
+        )
+
+        assertEquals("Oct – Dec", currentState.observationWindowText)
+        assertEquals(680, currentState.totalMiles)
+        // Oct 1 .. Dec 7 = 68 elapsed days -> 680 / 68 = 10.0 mi/day
+        assertEquals(10.0f, currentState.car1DailyRate, 0.05f)
+        assertEquals(13, currentState.activityBars.size)
+        assertEquals(listOf("Oct", "Nov", "Dec"), currentState.activityBars.map { it.shortLabel }.filter { it.isNotEmpty() })
+        for (i in 0 until currentState.activityBars.lastIndex) {
+            assertEquals(currentState.activityBars[i].endDateMs + 1L, currentState.activityBars[i + 1].startDateMs)
+        }
+
+        val (startBoundMs, endBoundMs) = InsightsCalculationEngine.resolvePeriodBounds(
+            granularity = InsightsTimeGranularity.THREE_MONTHS,
+            periodOffset = 0,
+            nowMs = nowDecMs,
+            zoneId = zoneId
+        )
+        assertEquals(startBoundMs, currentState.activityBars.first().startDateMs)
+        assertEquals(endBoundMs, currentState.activityBars.last().endDateMs)
+        assertEquals(LocalDate.of(2026, 10, 1), Instant.ofEpochMilli(startBoundMs).atZone(zoneId).toLocalDate())
+        assertEquals(LocalDate.of(2026, 12, 31), Instant.ofEpochMilli(endBoundMs).atZone(zoneId).toLocalDate())
+
+        val prevState = InsightsCalculationEngine.computeUiState(
+            cars = listOf(car1),
+            allLogs = logs,
+            granularity = InsightsTimeGranularity.THREE_MONTHS,
+            selectedCarId = "car_1",
+            gasPrice = 3.50f,
+            baselineMpg = 25.0f,
+            periodOffset = -1,
+            nowMs = nowDecMs
+        )
+        assertEquals("Jul – Sep", prevState.observationWindowText)
+        assertEquals(920, prevState.totalMiles)
+        // Jul 1 .. Sep 30 = 92 full days -> 920 / 92 = 10.0 mi/day
+        assertEquals(10.0f, prevState.car1DailyRate, 0.05f)
+        assertEquals(listOf("Jul", "Aug", "Sep"), prevState.activityBars.map { it.shortLabel }.filter { it.isNotEmpty() })
+
+        // Cross-year rolling 3 months (Jan 15, 2026 -> Nov 2025 – Jan 2026)
+        val jan15Ms = LocalDate.of(2026, 1, 15).atTime(18, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val nov1Ms = LocalDate.of(2025, 11, 1).atTime(14, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val crossYearState = InsightsCalculationEngine.computeUiState(
+            cars = listOf(car1),
+            allLogs = listOf(
+                OdometerLogEntity("cy1", "car_1", 1_000, nov1Ms, "sync"),
+                OdometerLogEntity("cy2", "car_1", 1_500, jan15Ms, "sync")
+            ),
+            granularity = InsightsTimeGranularity.THREE_MONTHS,
+            selectedCarId = "car_1",
+            gasPrice = 3.50f,
+            baselineMpg = 25.0f,
+            periodOffset = 0,
+            nowMs = jan15Ms
+        )
+        assertEquals("Nov 2025 – Jan 2026", crossYearState.observationWindowText)
+        assertEquals(13, crossYearState.activityBars.size)
+        assertEquals(listOf("Nov", "Dec", "Jan"), crossYearState.activityBars.map { it.shortLabel }.filter { it.isNotEmpty() })
+        assertEquals("3M", GasPriceResolver.periodLabel(InsightsTimeGranularity.THREE_MONTHS))
+    }
+
+    @Test
+    fun formatCompactObservationWindowLabel_formatsCurrentPastSameYearAndCrossYear() {
+        val nowDec7 = LocalDate.of(2026, 12, 7)
+
+        // Same-month current week
+        assertEquals(
+            ObservationWindowDisplayLabel(primaryRange = "Dec 7 – 13", yearSublabel = null),
+            InsightsCalculationEngine.formatCompactObservationWindowLabel(InsightsTimeGranularity.WEEKLY, 0, nowDec7)
+        )
+        // Cross-month current-year week
+        assertEquals(
+            ObservationWindowDisplayLabel(primaryRange = "Nov 30 – Dec 6", yearSublabel = null),
+            InsightsCalculationEngine.formatCompactObservationWindowLabel(InsightsTimeGranularity.WEEKLY, -1, nowDec7)
+        )
+        // Past same-year week (Nov 10 – Nov 16, 2025)
+        assertEquals(
+            ObservationWindowDisplayLabel(primaryRange = "Nov 10 – 16", yearSublabel = "2025"),
+            InsightsCalculationEngine.formatCompactObservationWindowLabel(InsightsTimeGranularity.WEEKLY, -56, nowDec7)
+        )
+        assertEquals(
+            "Nov 10 – Nov 16, 2025",
+            InsightsCalculationEngine.formatObservationWindowText(InsightsTimeGranularity.WEEKLY, -56, nowDec7)
+        )
+        // Cross-year week (Dec 29, 2025 – Jan 4, 2026)
+        assertEquals(
+            ObservationWindowDisplayLabel(primaryRange = "Dec 29 – Jan 4", yearSublabel = "2025 – 2026"),
+            InsightsCalculationEngine.formatCompactObservationWindowLabel(InsightsTimeGranularity.WEEKLY, -49, nowDec7)
+        )
+        assertEquals(
+            "Dec 29, 2025 – Jan 4, 2026",
+            InsightsCalculationEngine.formatObservationWindowText(InsightsTimeGranularity.WEEKLY, -49, nowDec7)
+        )
+
+        // Month current & past year
+        assertEquals(
+            ObservationWindowDisplayLabel(primaryRange = "December", yearSublabel = null),
+            InsightsCalculationEngine.formatCompactObservationWindowLabel(InsightsTimeGranularity.MONTHLY, 0, nowDec7)
+        )
+        assertEquals(
+            ObservationWindowDisplayLabel(primaryRange = "December", yearSublabel = "2025"),
+            InsightsCalculationEngine.formatCompactObservationWindowLabel(InsightsTimeGranularity.MONTHLY, -12, nowDec7)
+        )
+
+        // 3 Months current, past year, and cross-year
+        assertEquals(
+            ObservationWindowDisplayLabel(primaryRange = "Oct – Dec", yearSublabel = null),
+            InsightsCalculationEngine.formatCompactObservationWindowLabel(InsightsTimeGranularity.THREE_MONTHS, 0, nowDec7)
+        )
+        assertEquals(
+            ObservationWindowDisplayLabel(primaryRange = "Oct – Dec", yearSublabel = "2025"),
+            InsightsCalculationEngine.formatCompactObservationWindowLabel(InsightsTimeGranularity.THREE_MONTHS, -4, nowDec7)
+        )
+        val nowJan15 = LocalDate.of(2026, 1, 15)
+        assertEquals(
+            ObservationWindowDisplayLabel(primaryRange = "Nov – Jan", yearSublabel = "2025 – 2026"),
+            InsightsCalculationEngine.formatCompactObservationWindowLabel(InsightsTimeGranularity.THREE_MONTHS, 0, nowJan15)
+        )
+
+        // Year current & past
+        assertEquals(
+            ObservationWindowDisplayLabel(primaryRange = "2026", yearSublabel = null),
+            InsightsCalculationEngine.formatCompactObservationWindowLabel(InsightsTimeGranularity.YTD, 0, nowDec7)
+        )
+        assertEquals(
+            ObservationWindowDisplayLabel(primaryRange = "2025", yearSublabel = null),
+            InsightsCalculationEngine.formatCompactObservationWindowLabel(InsightsTimeGranularity.YTD, -1, nowDec7)
+        )
+    }
 }
+

@@ -6,12 +6,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.car_logger.data.insights.ChargingVenue
@@ -20,7 +25,6 @@ import com.example.car_logger.data.insights.InsightsUiState
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.ElectricityImportParser
-import com.example.car_logger.ui.screens.home.tabs.insights.CompactElectricityPeriodBar
 import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonPickerCallbacks
 import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerUiState
@@ -32,12 +36,19 @@ import com.example.car_logger.ui.screens.home.tabs.insights.GasComparisonCard
 import com.example.car_logger.ui.screens.home.tabs.insights.GasComparisonDisplayFormatter
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsActions
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsElectricityImportState
-import com.example.car_logger.ui.screens.home.tabs.insights.InsightsVehicleFilterRow
+import com.example.car_logger.ui.screens.home.tabs.insights.InsightsListKeys
+import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScrollAnchorResolver
+import com.example.car_logger.ui.screens.home.tabs.insights.InsightsVisibleAnchorSnapshot
 import com.example.car_logger.ui.screens.home.tabs.insights.LocalGasPriceSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.ManageElectricityDataSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.NoVehiclesInsightsEmptyState
 import com.example.car_logger.ui.screens.home.tabs.insights.PeriodChargingLogsSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.WaitingForMileageCard
+
+private class InsightsScrollAnchorTracker(
+    var keys: List<String>,
+    var anchor: InsightsVisibleAnchorSnapshot = InsightsVisibleAnchorSnapshot()
+)
 
 @Composable
 fun InsightsTab(
@@ -45,6 +56,7 @@ fun InsightsTab(
     cars: List<Car>,
     actions: InsightsActions,
     modifier: Modifier = Modifier,
+    showMileageSplitCard: Boolean = state.hasOdometerData && state.selectedCarId == null,
     importState: InsightsElectricityImportState = InsightsElectricityImportState(),
     comparisonPickerState: ComparisonVehiclePickerUiState = ComparisonVehiclePickerUiState()
 ) {
@@ -59,14 +71,14 @@ fun InsightsTab(
     var openManageSessionsDirectly by remember { mutableStateOf(false) }
     var periodLogsVenue by remember { mutableStateOf<ChargingVenue?>(null) }
 
-    val activeCars = remember(cars) { cars.filter { !it.isArchived }.ifEmpty { cars } }
+    val activeCars = remember(cars) { InsightsCalculationEngine.resolveActiveCars(cars) }
     val lastUploadBatch = remember(state.chargingSessions) {
         ElectricityImportParser.resolveLastUploadBatch(state.chargingSessions)
     }
 
     InsightsTabLazyContent(
         state = state,
-        activeCars = activeCars,
+        showMileageSplitCard = showMileageSplitCard,
         importState = importState,
         actions = actions,
         onLaunchChargerPicker = actions.onLaunchChargerPicker,
@@ -113,7 +125,7 @@ fun InsightsTab(
 @Composable
 private fun InsightsTabLazyContent(
     state: InsightsUiState,
-    activeCars: List<Car>,
+    showMileageSplitCard: Boolean,
     importState: InsightsElectricityImportState,
     actions: InsightsActions,
     onLaunchChargerPicker: () -> Unit,
@@ -123,26 +135,70 @@ private fun InsightsTabLazyContent(
     onOpenPeriodLogs: (ChargingVenue) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val listState = rememberLazyListState()
+    val showFuelEconomyCard = state.fuelInsights.hasGasVehicles || state.fuelInsights.hasAnyData
+    val itemKeys = remember(state.hasOdometerData, showMileageSplitCard, showFuelEconomyCard) {
+        InsightsScrollAnchorResolver.buildItemKeys(
+            hasOdometerData = state.hasOdometerData,
+            showMileageSplitCard = showMileageSplitCard,
+            showFuelEconomyCard = showFuelEconomyCard
+        )
+    }
+    val anchorTracker = remember { InsightsScrollAnchorTracker(keys = itemKeys) }
+    val currentKeysState = rememberUpdatedState(itemKeys)
+
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val firstIndex = listState.firstVisibleItemIndex
+            val firstKey = InsightsScrollAnchorResolver.resolveVisibleAnchorKey(
+                visibleItems = listState.layoutInfo.visibleItemsInfo.map { item ->
+                    item.index to (item.key as? String)
+                },
+                firstVisibleIndex = firstIndex
+            )
+            InsightsVisibleAnchorSnapshot(
+                index = firstIndex,
+                key = firstKey,
+                scrollOffset = listState.firstVisibleItemScrollOffset
+            )
+        }.collect { snapshot ->
+            if (anchorTracker.keys == currentKeysState.value) {
+                anchorTracker.anchor = snapshot
+            }
+        }
+    }
+
+    LaunchedEffect(itemKeys) {
+        val previousKeys = anchorTracker.keys
+        if (previousKeys != itemKeys) {
+            val target = InsightsScrollAnchorResolver.resolveTarget(
+                previousKeys = previousKeys,
+                nextKeys = itemKeys,
+                anchor = anchorTracker.anchor
+            )
+            if (target != null) {
+                listState.scrollToItem(target.index, target.scrollOffset)
+                anchorTracker.anchor = InsightsVisibleAnchorSnapshot(
+                    index = target.index,
+                    key = itemKeys.getOrNull(target.index),
+                    scrollOffset = target.scrollOffset
+                )
+            }
+            anchorTracker.keys = itemKeys
+        }
+    }
+
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        if (activeCars.size > 1) {
-            item {
-                InsightsVehicleFilterRow(
-                    activeCars = activeCars,
-                    selectedCarId = state.selectedCarId,
-                    onSelectVehicle = actions.onSelectVehicle
-                )
-            }
-        }
-
-        if (state.hasOdometerData) {
-            item { FleetShareSection(state = state, onSelectVehicle = actions.onSelectVehicle) }
-            item { DrivingActivitySection(state = state, actions = actions) }
-            item {
-                ElectricityCostSection(
+        items(items = itemKeys, key = { it }) { itemKey ->
+            when (itemKey) {
+                InsightsListKeys.FLEET -> FleetShareSection(state = state)
+                InsightsListKeys.ACTIVITY -> DrivingActivitySection(state = state)
+                InsightsListKeys.ELECTRICITY -> ElectricityCostSection(
                     state = state,
                     importState = importState,
                     actions = actions,
@@ -150,100 +206,50 @@ private fun InsightsTabLazyContent(
                     onOpenManageElectricity = onOpenManageElectricity,
                     onOpenPeriodLogs = onOpenPeriodLogs
                 )
-            }
-            item {
-                GasComparisonSection(
+                InsightsListKeys.GAS -> GasComparisonSection(
                     state = state,
                     onOpenEditSheet = onOpenEditGasSheet,
                     onOpenComparisonVehiclePicker = onOpenComparisonVehiclePicker
                 )
-            }
-            if (state.fuelInsights.hasGasVehicles || state.fuelInsights.hasAnyData) {
-                item {
-                    FuelEconomyInsightsCard(
-                        data = state.fuelInsights,
-                        onOpenLogFuel = actions.onOpenLogFuel
-                    )
-                }
-            }
-        } else {
-            if (state.electricityCost.hasAnyData || state.fuelInsights.hasAnyData) {
-                item {
-                    CompactElectricityPeriodBar(
-                        granularity = state.granularity,
-                        periodText = InsightsCalculationEngine.formatObservationWindowText(state.granularity, state.periodOffset),
-                        canGoPrevious = state.canGoPrevious,
-                        canGoNext = state.canGoNext,
-                        onSelectGranularity = actions.onSelectGranularity,
-                        onPreviousPeriod = actions.onPreviousPeriod,
-                        onNextPeriod = actions.onNextPeriod
-                    )
-                }
-            }
-            if (state.fuelInsights.hasGasVehicles || state.fuelInsights.hasAnyData) {
-                item {
-                    FuelEconomyInsightsCard(
-                        data = state.fuelInsights,
-                        onOpenLogFuel = actions.onOpenLogFuel
-                    )
-                }
-            }
-            item {
-                ElectricityCostSection(
-                    state = state,
-                    importState = importState,
-                    actions = actions,
-                    onLaunchChargerPicker = onLaunchChargerPicker,
-                    onOpenManageElectricity = onOpenManageElectricity,
-                    onOpenPeriodLogs = onOpenPeriodLogs
+                InsightsListKeys.FUEL_ECONOMY -> FuelEconomyInsightsCard(
+                    data = state.fuelInsights,
+                    onOpenLogFuel = actions.onOpenLogFuel
                 )
+                InsightsListKeys.WAITING -> WaitingForMileageCard()
+                InsightsListKeys.BOTTOM_SPACER -> Spacer(modifier = Modifier.height(88.dp))
             }
-            item { WaitingForMileageCard() }
         }
-
-        item { Spacer(modifier = Modifier.height(88.dp)) }
     }
 }
 
 @Composable
-private fun FleetShareSection(state: InsightsUiState, onSelectVehicle: (String?) -> Unit) {
+private fun FleetShareSection(state: InsightsUiState) {
     FleetShareCard(
         totalMiles = state.fleetTotalMiles,
-        car1Id = state.car1Id,
         car1Name = state.car1Name,
         car1Miles = state.car1Miles,
         car1SharePct = state.car1SharePct,
         car1DailyRate = state.car1DailyRate,
-        car2Id = state.car2Id,
+        hasTwoCars = !state.car2Id.isNullOrBlank(),
         car2Name = state.car2Name,
         car2Miles = state.car2Miles,
         car2SharePct = state.car2SharePct,
-        car2DailyRate = state.car2DailyRate,
-        selectedCarId = state.selectedCarId,
-        onSelectVehicle = onSelectVehicle
+        car2DailyRate = state.car2DailyRate
     )
 }
 
 @Composable
-private fun DrivingActivitySection(state: InsightsUiState, actions: InsightsActions) {
+private fun DrivingActivitySection(state: InsightsUiState) {
     val activeDailyRate = when (state.selectedCarId) {
         state.car1Id -> state.car1DailyRate
         state.car2Id -> state.car2DailyRate
         else -> state.car1DailyRate + state.car2DailyRate
     }
     DrivingActivityCard(
-        granularity = state.granularity,
         activityBars = state.activityBars,
         observationWindowText = state.observationWindowText,
         totalMiles = state.totalMiles,
         dailyRate = activeDailyRate,
-        canGoPrevious = state.canGoPrevious,
-        canGoNext = state.canGoNext,
-        canReset = state.canGoNext,
-        onSelectGranularity = actions.onSelectGranularity,
-        onPreviousPeriod = actions.onPreviousPeriod,
-        onNextPeriod = actions.onNextPeriod,
-        onResetPeriod = actions.onResetPeriod,
         car1Name = state.car1Name,
         car2Name = state.car2Name,
         selectedCarId = state.selectedCarId,

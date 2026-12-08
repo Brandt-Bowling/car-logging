@@ -545,7 +545,8 @@ private fun GasPriceSnapshotsChartCard(
                 if (history.buckets.isNotEmpty()) {
                     SnapshotBucketsRow(
                         buckets = history.buckets,
-                        isCompactMonthLetters = history.granularity == InsightsTimeGranularity.YTD,
+                        isCompactMonthLetters = history.granularity == InsightsTimeGranularity.YTD ||
+                            history.granularity == InsightsTimeGranularity.THREE_MONTHS,
                         inspectedBucketIndex = inspectedBucketIndex,
                         onSelectBucket = { idx ->
                             inspectedPointIndex = null
@@ -607,7 +608,9 @@ private fun SnapshotBucketsRow(
                         else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                     },
                     textAlign = TextAlign.Center,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = !isCompactMonthLetters,
+                    overflow = if (isCompactMonthLetters) TextOverflow.Visible else TextOverflow.Clip
                 )
             }
         }

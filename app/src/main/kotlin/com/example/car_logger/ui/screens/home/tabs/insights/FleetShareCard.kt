@@ -2,18 +2,15 @@ package com.example.car_logger.ui.screens.home.tabs.insights
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -30,29 +27,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
-import com.example.car_logger.ui.theme.expressiveBounceClick
 import java.text.NumberFormat
 import java.util.Locale
 
 @Composable
 fun FleetShareCard(
     totalMiles: Int,
-    car1Id: String?,
     car1Name: String,
     car1Miles: Int,
     car1SharePct: Int,
     car1DailyRate: Float,
-    car2Id: String?,
+    hasTwoCars: Boolean,
     car2Name: String,
     car2Miles: Int,
     car2SharePct: Int,
     car2DailyRate: Float,
-    selectedCarId: String?,
-    onSelectVehicle: (String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val numberFormat = NumberFormat.getNumberInstance(Locale.US)
-    val hasTwoCars = !car2Id.isNullOrBlank()
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -147,25 +139,11 @@ fun FleetShareCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Car 1 Tonal Card (Primary Container)
-                val isCar1Selected = selectedCarId == car1Id
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = if (isCar1Selected || selectedCarId == null) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainer
-                    },
-                    contentColor = if (isCar1Selected || selectedCarId == null) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(20.dp))
-                        .expressiveBounceClick(pressedScale = 0.96f) {
-                            if (isCar1Selected) onSelectVehicle(null) else onSelectVehicle(car1Id)
-                        }
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.weight(1f)
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -206,25 +184,11 @@ fun FleetShareCard(
 
                 // Car 2 Tonal Card (Tertiary Container)
                 if (hasTwoCars) {
-                    val isCar2Selected = selectedCarId == car2Id
                     Surface(
                         shape = RoundedCornerShape(20.dp),
-                        color = if (isCar2Selected || selectedCarId == null) {
-                            MaterialTheme.colorScheme.tertiaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainer
-                        },
-                        contentColor = if (isCar2Selected || selectedCarId == null) {
-                            MaterialTheme.colorScheme.onTertiaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(20.dp))
-                            .expressiveBounceClick(pressedScale = 0.96f) {
-                                if (isCar2Selected) onSelectVehicle(null) else onSelectVehicle(car2Id)
-                            }
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.weight(1f)
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
