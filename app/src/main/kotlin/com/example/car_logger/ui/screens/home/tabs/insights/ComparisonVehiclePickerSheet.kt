@@ -202,6 +202,7 @@ internal fun ComparisonVehiclePickerContent(
             fallbackBaselineMpg = fallbackBaselineMpg,
             gasPriceStateCode = gasPriceStateCode,
             winterAdjustmentEnabled = winterAdjustmentEnabled,
+            onToggleWinterAdjustment = callbacks.onToggleWinterMpgAdjustment,
             onSaveWinterSettings = callbacks.onUpdateVehicleWinterSettings
         )
 

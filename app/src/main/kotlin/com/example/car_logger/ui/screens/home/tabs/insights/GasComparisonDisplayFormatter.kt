@@ -1,10 +1,7 @@
 package com.example.car_logger.ui.screens.home.tabs.insights
 
-import com.example.car_logger.data.insights.GasComparisonData
 import com.example.car_logger.data.insights.GasPriceResolver
 import com.example.car_logger.data.insights.VehicleGasComparisonItem
-import com.example.car_logger.data.insights.WinterClimateTier
-import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
 import com.example.car_logger.data.insights.formatBaselineMpgLabel
 import com.example.car_logger.data.local.PreferencesManager
 import java.util.Locale
@@ -58,45 +55,6 @@ internal object GasComparisonDisplayFormatter {
 
     fun formatWinterLossPercent(lossPct: Float): String =
         "${lossPct.roundToInt()}%"
-
-    fun formatWinterChipTitle(gasComparison: GasComparisonData): String =
-        if (gasComparison.isWinterAdjustmentActive) "Winter MPG active" else "Winter MPG"
-
-    fun formatWinterChipSubtitle(
-        gasComparison: GasComparisonData,
-        selectedItem: VehicleGasComparisonItem?
-    ): String {
-        if (!gasComparison.winterAdjustmentEnabled) {
-            return "Off · Using rated EPA MPG"
-        }
-        val climate = gasComparison.winterClimateLabel ?: "Standard winter"
-        if (gasComparison.isWinterAdjustmentActive) {
-            if (selectedItem != null && selectedItem.isWinterAdjusted) {
-                return "${selectedItem.comparisonPowertrain.displayLabel} · -${formatWinterLossPercent(selectedItem.winterMpgLossPct)} · $climate"
-            }
-            val avgLabel = if (gasComparison.averageWinterLossPct >= WinterMpgDegradationCalculator.ACTIVE_LOSS_DISPLAY_THRESHOLD_PCT) {
-                "-${formatWinterLossPercent(gasComparison.averageWinterLossPct)} avg"
-            } else {
-                "<1% avg"
-            }
-            return "$climate · $avgLabel"
-        }
-        val isCustomZeroOverride = if (selectedItem != null) {
-            selectedItem.customWinterLossPct != null &&
-                selectedItem.customWinterLossPct < WinterMpgDegradationCalculator.ACTIVE_LOSS_DISPLAY_THRESHOLD_PCT
-        } else {
-            val scoped = gasComparison.vehicleItems.filter { it.miles > 0 }.ifEmpty { gasComparison.vehicleItems }
-            scoped.isNotEmpty() && scoped.all {
-                it.customWinterLossPct != null &&
-                    it.customWinterLossPct < WinterMpgDegradationCalculator.ACTIVE_LOSS_DISPLAY_THRESHOLD_PCT
-            }
-        }
-        return when {
-            isCustomZeroOverride -> "Custom 0% override · Using rated MPG"
-            gasComparison.winterClimateTier == WinterClimateTier.TROPICAL -> "$climate · 0% adjustment"
-            else -> "Auto (Nov–Mar) · 0% this period"
-        }
-    }
 
     fun formatAllVehiclesComparisonLabel(item: VehicleGasComparisonItem): String {
         val base = if (item.hasAssignedComparisonVehicle || !item.comparisonVehicleLabel.contains("MPG")) {

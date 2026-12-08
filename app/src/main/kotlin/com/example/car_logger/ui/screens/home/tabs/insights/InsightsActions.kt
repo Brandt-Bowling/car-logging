@@ -49,6 +49,7 @@ data class ComparisonPickerCallbacks(
     val onSaveSelection: (ComparisonVehicleSelection) -> Unit = {},
     val onResetToFallback: () -> Unit = {},
     val onUpdateFallbackBaselineMpg: (Float) -> Unit = {},
+    val onToggleWinterMpgAdjustment: (Boolean) -> Unit = {},
     val onUpdateVehicleWinterSettings: (powertrain: ComparisonPowertrain, winterLossPct: Float?) -> Unit = { _, _ -> }
 )
 

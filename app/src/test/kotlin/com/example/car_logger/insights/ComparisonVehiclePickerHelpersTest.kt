@@ -123,7 +123,7 @@ class ComparisonVehiclePickerHelpersTest {
         assertEquals("24.5", WinterMpgDegradationCalculator.formatEditableLossPct(24.5f))
 
         assertEquals(
-            "Winter · Hybrid (-20% peak)",
+            "Hybrid (-20% peak)",
             formatWinterSettingsSummary(
                 powertrain = ComparisonPowertrain.HYBRID,
                 customPeakLossPct = null,
@@ -132,7 +132,7 @@ class ComparisonVehiclePickerHelpersTest {
             )
         )
         assertEquals(
-            "Winter · Gas · Custom (-20% peak)",
+            "Gas · Custom (-20% peak)",
             formatWinterSettingsSummary(
                 powertrain = ComparisonPowertrain.GAS,
                 customPeakLossPct = 20f,
@@ -141,7 +141,7 @@ class ComparisonVehiclePickerHelpersTest {
             )
         )
         assertEquals(
-            "Winter · Off globally (Hybrid)",
+            "Off · Using rated EPA MPG",
             formatWinterSettingsSummary(
                 powertrain = ComparisonPowertrain.HYBRID,
                 customPeakLossPct = null,

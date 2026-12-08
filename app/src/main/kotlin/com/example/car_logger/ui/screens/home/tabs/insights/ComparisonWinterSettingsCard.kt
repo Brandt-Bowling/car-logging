@@ -24,6 +24,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +60,7 @@ internal fun ComparisonWinterSettingsCard(
     fallbackBaselineMpg: Float,
     gasPriceStateCode: String?,
     winterAdjustmentEnabled: Boolean,
+    onToggleWinterAdjustment: (Boolean) -> Unit,
     onSaveWinterSettings: (powertrain: ComparisonPowertrain, winterLossPct: Float?) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -113,48 +116,81 @@ internal fun ComparisonWinterSettingsCard(
                         },
                         modifier = Modifier.size(16.dp)
                     )
-                    Text(
-                        text = summaryText,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            text = "Winter MPG",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = summaryText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
-                Surface(
-                    shape = CircleShape,
-                    color = if (isExpanded) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHighest
-                    },
-                    contentColor = if (isExpanded) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .expressiveBounceClick(pressedScale = 0.94f) {
-                            selectedPowertrain = initialPowertrain
-                            customLossText = initialCustomLoss?.let(WinterMpgDegradationCalculator::formatEditableLossPct).orEmpty()
-                            customLossError = null
-                            isExpanded = !isExpanded
-                        }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = if (isExpanded) "Close" else "Edit",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    if (winterAdjustmentEnabled) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isExpanded) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            },
+                            contentColor = if (isExpanded) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .expressiveBounceClick(pressedScale = 0.94f) {
+                                    selectedPowertrain = initialPowertrain
+                                    customLossText = initialCustomLoss?.let(WinterMpgDegradationCalculator::formatEditableLossPct).orEmpty()
+                                    customLossError = null
+                                    isExpanded = !isExpanded
+                                }
+                        ) {
+                            Text(
+                                text = if (isExpanded) "Close" else "Edit",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+
+                    Switch(
+                        checked = winterAdjustmentEnabled,
+                        onCheckedChange = { enabled ->
+                            if (!enabled) {
+                                isExpanded = false
+                                customLossError = null
+                            }
+                            onToggleWinterAdjustment(enabled)
+                        },
+                        colors = if (winterAdjustmentEnabled) {
+                            SwitchDefaults.colors(
+                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                checkedTrackColor = ExpressiveThemeTokens.winterAccent
+                            )
+                        } else {
+                            SwitchDefaults.colors()
+                        }
                     )
                 }
             }
 
             AnimatedVisibility(
-                visible = isExpanded,
+                visible = winterAdjustmentEnabled && isExpanded,
                 enter = expandVertically(animationSpec = ExpressiveMotionTokens.SpatialSizeSpring) + fadeIn(),
                 exit = shrinkVertically(animationSpec = ExpressiveMotionTokens.SnappySizeSpring) + fadeOut()
             ) {
@@ -202,16 +238,12 @@ internal fun ComparisonWinterSettingsCard(
                     )
 
                     val ratedMpg = car.effectiveBaselineMpg(fallbackBaselineMpg)
-                    val previewCaption = if (winterAdjustmentEnabled) {
-                        formatJanPreviewMpg(
-                            ratedMpg = ratedMpg,
-                            powertrain = selectedPowertrain,
-                            gasPriceStateCode = gasPriceStateCode,
-                            customPeakLossPct = parsedDraftLoss
-                        )
-                    } else {
-                        "Global winter MPG adjustment is currently off."
-                    }
+                    val previewCaption = formatJanPreviewMpg(
+                        ratedMpg = ratedMpg,
+                        powertrain = selectedPowertrain,
+                        gasPriceStateCode = gasPriceStateCode,
+                        customPeakLossPct = parsedDraftLoss
+                    )
                     Text(
                         text = previewCaption,
                         style = MaterialTheme.typography.bodySmall,
@@ -413,7 +445,7 @@ internal fun formatWinterSettingsSummary(
     winterAdjustmentEnabled: Boolean
 ): String {
     if (!winterAdjustmentEnabled) {
-        return "Winter · Off globally (${powertrain.displayLabel})"
+        return "Off · Using rated EPA MPG"
     }
     val effectivePeakPct = WinterMpgDegradationCalculator.resolvePeakLossPct(
         WinterDegradationConfig(
@@ -424,9 +456,9 @@ internal fun formatWinterSettingsSummary(
     )
     val pctStr = WinterMpgDegradationCalculator.formatEditableLossPct(effectivePeakPct)
     return if (customPeakLossPct != null) {
-        "Winter · ${powertrain.displayLabel} · Custom (-$pctStr% peak)"
+        "${powertrain.displayLabel} · Custom (-$pctStr% peak)"
     } else {
-        "Winter · ${powertrain.displayLabel} (-$pctStr% peak)"
+        "${powertrain.displayLabel} (-$pctStr% peak)"
     }
 }
 

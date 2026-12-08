@@ -210,8 +210,7 @@ private fun InsightsTabLazyContent(
                 InsightsListKeys.GAS -> GasComparisonSection(
                     state = state,
                     onOpenEditSheet = onOpenEditGasSheet,
-                    onOpenComparisonVehiclePicker = onOpenComparisonVehiclePicker,
-                    onToggleWinterMpgAdjustment = actions.onSetWinterMpgAdjustmentEnabled
+                    onOpenComparisonVehiclePicker = onOpenComparisonVehiclePicker
                 )
                 InsightsListKeys.FUEL_ECONOMY -> FuelEconomyInsightsCard(
                     data = state.fuelInsights,
@@ -297,8 +296,7 @@ private fun ElectricityCostSection(
 private fun GasComparisonSection(
     state: InsightsUiState,
     onOpenEditSheet: () -> Unit,
-    onOpenComparisonVehiclePicker: (String) -> Unit,
-    onToggleWinterMpgAdjustment: (Boolean) -> Unit
+    onOpenComparisonVehiclePicker: (String) -> Unit
 ) {
     val gasPriceSubtitle = remember(
         state.gasPriceAreaLabel,
@@ -313,13 +311,11 @@ private fun GasComparisonSection(
     }
     val callbacks = remember(
         onOpenEditSheet,
-        onOpenComparisonVehiclePicker,
-        onToggleWinterMpgAdjustment
+        onOpenComparisonVehiclePicker
     ) {
         GasComparisonCardCallbacks(
             onOpenEditSheet = onOpenEditSheet,
-            onOpenComparisonVehiclePicker = onOpenComparisonVehiclePicker,
-            onToggleWinterMpgAdjustment = onToggleWinterMpgAdjustment
+            onOpenComparisonVehiclePicker = onOpenComparisonVehiclePicker
         )
     }
     GasComparisonCard(
@@ -398,6 +394,7 @@ private fun InsightsTabSheetsHost(
                         sheetsCallbacks.onDismissComparisonVehiclePicker()
                     },
                     onUpdateFallbackBaselineMpg = actions.onUpdateBaselineMpg,
+                    onToggleWinterMpgAdjustment = actions.onSetWinterMpgAdjustmentEnabled,
                     onUpdateVehicleWinterSettings = { powertrain, winterLossPct ->
                         actions.onUpdateVehicleComparisonWinterSettings(targetCar.id, powertrain, winterLossPct)
                     }

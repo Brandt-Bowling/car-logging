@@ -1,9 +1,7 @@
 package com.example.car_logger.insights
 
 import com.example.car_logger.data.insights.ComparisonPowertrain
-import com.example.car_logger.data.insights.GasComparisonData
 import com.example.car_logger.data.insights.VehicleGasComparisonItem
-import com.example.car_logger.data.insights.WinterClimateTier
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.ui.screens.home.tabs.insights.GasComparisonDisplayFormatter
 import org.junit.Assert.assertEquals
@@ -135,8 +133,8 @@ class GasComparisonDisplayFormatterTest {
     }
 
     @Test
-    fun formatWinterDisplayStrings_coverEnabledDisabledActiveStatesAndVehicleSuffixes() {
-        assertEquals("28%", GasComparisonDisplayFormatter.formatWinterLossPercent(28.0f))
+    fun formatWinterDisplayStrings_coverVehicleSuffixesAndPercentFormatting() {
+        assertEquals("20%", GasComparisonDisplayFormatter.formatWinterLossPercent(20.0f))
         assertEquals("12%", GasComparisonDisplayFormatter.formatWinterLossPercent(12.4f))
         assertEquals("13%", GasComparisonDisplayFormatter.formatWinterLossPercent(12.6f))
 
@@ -144,10 +142,10 @@ class GasComparisonDisplayFormatterTest {
             carId = "ev1",
             carName = "Blazer EV",
             isEv = true,
-            miles = 281,
+            miles = 312,
             comparisonVehicleLabel = "2025 Ford Escape HEV FWD",
             hasAssignedComparisonVehicle = true,
-            effectiveBaselineMpg = 28.1f,
+            effectiveBaselineMpg = 31.2f,
             gasEquivalentCost = 36.00,
             gasGallons = 10.0,
             chargingCost = 9.20,
@@ -155,111 +153,29 @@ class GasComparisonDisplayFormatterTest {
             hasChargingData = true,
             ratedBaselineMpg = 39.0f,
             comparisonPowertrain = ComparisonPowertrain.HYBRID,
-            winterMpgLossPct = 28.0f
+            winterMpgLossPct = 20.0f
         )
         assertEquals(
-            "vs. 2025 Ford Escape HEV FWD · 28.1 MPG (-28%)",
+            "vs. 2025 Ford Escape HEV FWD · 31.2 MPG (-20%)",
             GasComparisonDisplayFormatter.formatAllVehiclesComparisonLabel(hybridWinterItem)
         )
         assertEquals(
-            "10.0 gal · 28.1 MPG (-28%)",
+            "10.0 gal · 31.2 MPG (-20%)",
             GasComparisonDisplayFormatter.formatSingleVehicleComparisonSubtitle(hybridWinterItem)
         )
 
-        val activeComparison = GasComparisonData(
-            totalCost = 57.60,
-            totalGallons = 16.0,
-            co2Lbs = 314,
-            car1Cost = 36.00,
-            car1Gallons = 10.0,
-            car2Cost = 21.60,
-            car2Gallons = 6.0,
-            winterAdjustmentEnabled = true,
-            isWinterAdjustmentActive = true,
-            winterClimateLabel = "MI · Cold winter",
-            averageWinterLossPct = 22.0f,
-            vehicleItems = listOf(hybridWinterItem)
-        )
-        assertEquals("Winter MPG active", GasComparisonDisplayFormatter.formatWinterChipTitle(activeComparison))
-        assertEquals(
-            "Hybrid · -28% · MI · Cold winter",
-            GasComparisonDisplayFormatter.formatWinterChipSubtitle(activeComparison, hybridWinterItem)
+        val unadjustedItem = hybridWinterItem.copy(
+            miles = 390,
+            effectiveBaselineMpg = 39.0f,
+            winterMpgLossPct = 0f
         )
         assertEquals(
-            "MI · Cold winter · -22% avg",
-            GasComparisonDisplayFormatter.formatWinterChipSubtitle(activeComparison, null)
-        )
-
-        val disabledComparison = activeComparison.copy(
-            winterAdjustmentEnabled = false,
-            isWinterAdjustmentActive = false
-        )
-        assertEquals("Winter MPG", GasComparisonDisplayFormatter.formatWinterChipTitle(disabledComparison))
-        assertEquals(
-            "Off · Using rated EPA MPG",
-            GasComparisonDisplayFormatter.formatWinterChipSubtitle(disabledComparison, hybridWinterItem)
-        )
-
-        val tropicalComparison = activeComparison.copy(
-            winterAdjustmentEnabled = true,
-            isWinterAdjustmentActive = false,
-            winterClimateLabel = "FL · No winter",
-            winterClimateTier = WinterClimateTier.TROPICAL,
-            averageWinterLossPct = 0f
+            "vs. 2025 Ford Escape HEV FWD · 39 MPG",
+            GasComparisonDisplayFormatter.formatAllVehiclesComparisonLabel(unadjustedItem)
         )
         assertEquals(
-            "FL · No winter · 0% adjustment",
-            GasComparisonDisplayFormatter.formatWinterChipSubtitle(tropicalComparison, null)
-        )
-
-        val summerComparison = activeComparison.copy(
-            winterAdjustmentEnabled = true,
-            isWinterAdjustmentActive = false,
-            winterClimateLabel = "MI · Cold winter",
-            averageWinterLossPct = 0f
-        )
-        assertEquals(
-            "Auto (Nov–Mar) · 0% this period",
-            GasComparisonDisplayFormatter.formatWinterChipSubtitle(summerComparison, null)
-        )
-
-        val customZeroSingle = activeComparison.copy(
-            winterAdjustmentEnabled = true,
-            isWinterAdjustmentActive = false,
-            winterClimateLabel = "MI · Cold winter",
-            winterClimateTier = WinterClimateTier.SEVERE,
-            averageWinterLossPct = 0f,
-            vehicleItems = listOf(hybridWinterItem.copy(customWinterLossPct = 0f, winterMpgLossPct = 0f))
-        )
-        assertEquals(
-            "Custom 0% override · Using rated MPG",
-            GasComparisonDisplayFormatter.formatWinterChipSubtitle(
-                customZeroSingle,
-                customZeroSingle.vehicleItems.single()
-            )
-        )
-
-        val customZeroFleet = customZeroSingle.copy(
-            vehicleItems = listOf(
-                hybridWinterItem.copy(carId = "c1", customWinterLossPct = 0f, winterMpgLossPct = 0f),
-                hybridWinterItem.copy(carId = "c2", customWinterLossPct = 0f, winterMpgLossPct = 0f)
-            )
-        )
-        assertEquals(
-            "Custom 0% override · Using rated MPG",
-            GasComparisonDisplayFormatter.formatWinterChipSubtitle(customZeroFleet, null)
-        )
-
-        val tinyActiveAvgComparison = activeComparison.copy(
-            winterAdjustmentEnabled = true,
-            isWinterAdjustmentActive = true,
-            winterClimateLabel = "MI · Cold winter",
-            winterClimateTier = WinterClimateTier.SEVERE,
-            averageWinterLossPct = 0.2f
-        )
-        assertEquals(
-            "MI · Cold winter · <1% avg",
-            GasComparisonDisplayFormatter.formatWinterChipSubtitle(tinyActiveAvgComparison, null)
+            "10.0 gal · 39 MPG",
+            GasComparisonDisplayFormatter.formatSingleVehicleComparisonSubtitle(unadjustedItem)
         )
     }
 

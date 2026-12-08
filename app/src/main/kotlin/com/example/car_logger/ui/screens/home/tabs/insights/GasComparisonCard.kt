@@ -28,8 +28,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -58,8 +56,7 @@ import kotlin.math.abs
 @Immutable
 data class GasComparisonCardCallbacks(
     val onOpenEditSheet: () -> Unit = {},
-    val onOpenComparisonVehiclePicker: (carId: String) -> Unit = {},
-    val onToggleWinterMpgAdjustment: (Boolean) -> Unit = {}
+    val onOpenComparisonVehiclePicker: (carId: String) -> Unit = {}
 )
 
 @Composable
@@ -75,9 +72,6 @@ fun GasComparisonCard(
 ) {
     val numberFormat = remember { NumberFormat.getNumberInstance(Locale.US) }
     val items = gasComparison.vehicleItems
-    val selectedItem = remember(items, selectedCarId) {
-        selectedCarId?.let { id -> items.firstOrNull { it.carId == id } }
-    }
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -115,12 +109,6 @@ fun GasComparisonCard(
                 gasPrice = gasPrice,
                 gasPriceSubtitle = gasPriceSubtitle,
                 onClick = callbacks.onOpenEditSheet
-            )
-
-            WinterMpgAdjustmentChip(
-                gasComparison = gasComparison,
-                selectedItem = selectedItem,
-                onToggle = callbacks.onToggleWinterMpgAdjustment
             )
 
             if (items.isNotEmpty()) {
@@ -353,95 +341,6 @@ private fun LocalGasPriceChip(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun WinterMpgAdjustmentChip(
-    gasComparison: GasComparisonData,
-    selectedItem: VehicleGasComparisonItem?,
-    onToggle: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val isActive = gasComparison.isWinterAdjustmentActive
-    val containerColor = if (isActive) {
-        ExpressiveThemeTokens.winterContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainer
-    }
-    val accentColor = if (isActive) {
-        ExpressiveThemeTokens.winterAccent
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val subtitleColor = if (isActive) {
-        ExpressiveThemeTokens.winterText.copy(alpha = 0.85f)
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val title = GasComparisonDisplayFormatter.formatWinterChipTitle(gasComparison)
-    val subtitle = GasComparisonDisplayFormatter.formatWinterChipSubtitle(gasComparison, selectedItem)
-
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = containerColor,
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .expressiveBounceClick(pressedScale = 0.98f) {
-                onToggle(!gasComparison.winterAdjustmentEnabled)
-            }
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 9.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.AcUnit,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = accentColor
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = accentColor
-                    )
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = subtitleColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Switch(
-                checked = gasComparison.winterAdjustmentEnabled,
-                onCheckedChange = onToggle,
-                colors = if (isActive) {
-                    SwitchDefaults.colors(
-                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                        checkedTrackColor = ExpressiveThemeTokens.winterAccent
-                    )
-                } else {
-                    SwitchDefaults.colors()
-                }
-            )
         }
     }
 }
