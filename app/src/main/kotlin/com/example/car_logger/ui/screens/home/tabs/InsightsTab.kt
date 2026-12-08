@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -193,13 +194,11 @@ private fun InsightsTabLazyContent(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        if (state.hasOdometerData) {
-            if (showMileageSplitCard) {
-                item(key = InsightsListKeys.FLEET) { FleetShareSection(state = state) }
-            }
-            item(key = InsightsListKeys.ACTIVITY) { DrivingActivitySection(state = state) }
-            item(key = InsightsListKeys.ELECTRICITY) {
-                ElectricityCostSection(
+        items(items = itemKeys, key = { it }) { itemKey ->
+            when (itemKey) {
+                InsightsListKeys.FLEET -> FleetShareSection(state = state)
+                InsightsListKeys.ACTIVITY -> DrivingActivitySection(state = state)
+                InsightsListKeys.ELECTRICITY -> ElectricityCostSection(
                     state = state,
                     importState = importState,
                     actions = actions,
@@ -207,45 +206,19 @@ private fun InsightsTabLazyContent(
                     onOpenManageElectricity = onOpenManageElectricity,
                     onOpenPeriodLogs = onOpenPeriodLogs
                 )
-            }
-            item(key = InsightsListKeys.GAS) {
-                GasComparisonSection(
+                InsightsListKeys.GAS -> GasComparisonSection(
                     state = state,
                     onOpenEditSheet = onOpenEditGasSheet,
                     onOpenComparisonVehiclePicker = onOpenComparisonVehiclePicker
                 )
-            }
-            if (showFuelEconomyCard) {
-                item(key = InsightsListKeys.FUEL_ECONOMY) {
-                    FuelEconomyInsightsCard(
-                        data = state.fuelInsights,
-                        onOpenLogFuel = actions.onOpenLogFuel
-                    )
-                }
-            }
-        } else {
-            if (showFuelEconomyCard) {
-                item(key = InsightsListKeys.FUEL_ECONOMY) {
-                    FuelEconomyInsightsCard(
-                        data = state.fuelInsights,
-                        onOpenLogFuel = actions.onOpenLogFuel
-                    )
-                }
-            }
-            item(key = InsightsListKeys.ELECTRICITY) {
-                ElectricityCostSection(
-                    state = state,
-                    importState = importState,
-                    actions = actions,
-                    onLaunchChargerPicker = onLaunchChargerPicker,
-                    onOpenManageElectricity = onOpenManageElectricity,
-                    onOpenPeriodLogs = onOpenPeriodLogs
+                InsightsListKeys.FUEL_ECONOMY -> FuelEconomyInsightsCard(
+                    data = state.fuelInsights,
+                    onOpenLogFuel = actions.onOpenLogFuel
                 )
+                InsightsListKeys.WAITING -> WaitingForMileageCard()
+                InsightsListKeys.BOTTOM_SPACER -> Spacer(modifier = Modifier.height(88.dp))
             }
-            item(key = InsightsListKeys.WAITING) { WaitingForMileageCard() }
         }
-
-        item(key = InsightsListKeys.BOTTOM_SPACER) { Spacer(modifier = Modifier.height(88.dp)) }
     }
 }
 

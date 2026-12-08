@@ -18,10 +18,7 @@ data class InsightsScopeHeaderState(
     val showObservationWindowRow: Boolean,
     val showResetAffordance: Boolean,
     val showMileageSplitCard: Boolean
-) {
-    val showVehicleFilterRow: Boolean
-        get() = vehicleFilterMode != InsightsVehicleFilterMode.HIDDEN
-}
+)
 
 object InsightsScopeHeaderResolver {
 
@@ -41,6 +38,7 @@ object InsightsScopeHeaderResolver {
             activeCars.size <= 3 -> InsightsVehicleFilterMode.CONNECTED_BUTTON_GROUP
             else -> InsightsVehicleFilterMode.SCROLLABLE_CONNECTED_BUTTON_GROUP
         }
+        // Include hasFuelData so fuel-only ICE garages retain Observation Window controls after removing the in-list bar.
         val showObservationWindowRow =
             isInsightsWithCars && (hasOdometerData || hasChargingData || hasFuelData)
         val showOuterStrip =

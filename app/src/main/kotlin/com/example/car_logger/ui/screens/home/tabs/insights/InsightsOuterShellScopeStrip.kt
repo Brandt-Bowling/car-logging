@@ -10,7 +10,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,6 +63,9 @@ import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.insights.ObservationWindowDisplayLabel
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
+
+private val VEHICLE_PILL_OUTER_RADIUS = 20.dp
+private val VEHICLE_PILL_INNER_RADIUS = 8.dp
 
 @Immutable
 data class InsightsObservationWindowStripState(
@@ -185,20 +187,15 @@ private fun VehicleScopeConnectedButtonGroup(
                     Modifier.weight(segmentWeight)
                 }
 
-                ExpressiveConnectedSegmentPill(
+                VehicleScopeSegmentPill(
                     text = option.label,
                     selected = isSelected,
                     isFirst = index == 0,
                     isLast = index == options.lastIndex,
-                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     animationKey = "scope_veh_$index",
+                    horizontalPadding = if (isScrollable) 14.dp else 8.dp,
                     onClick = { onSelectVehicle(option.carId) },
-                    modifier = itemModifier,
-                    outerCornerRadius = 20.dp,
-                    innerCornerRadius = 8.dp,
-                    contentPadding = PaddingValues(horizontal = if (isScrollable) 14.dp else 8.dp),
-                    showSelectedCheck = !isScrollable && options.size <= 3
+                    modifier = itemModifier
                 )
             }
         }
@@ -236,14 +233,7 @@ private fun ObservationWindowGranularityTrigger(
     modifier: Modifier = Modifier
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.96f else 1f,
-        animationSpec = ExpressiveMotionTokens.SnappySpring,
-        label = "gran_trigger_scale"
-    )
+    val pressedScale = rememberPressedScale(pressedScale = 0.96f, label = "gran_trigger_scale")
     val bg by animateColorAsState(
         targetValue = if (menuExpanded) {
             MaterialTheme.colorScheme.primaryContainer
@@ -273,12 +263,12 @@ private fun ObservationWindowGranularityTrigger(
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
             Surface(
                 onClick = { menuExpanded = !menuExpanded },
-                interactionSource = interactionSource,
+                interactionSource = pressedScale.interactionSource,
                 shape = CircleShape,
                 color = bg,
                 contentColor = fg,
                 modifier = Modifier
-                    .scale(scale)
+                    .scale(pressedScale.scale)
                     .widthIn(min = 84.dp)
                     .height(44.dp)
                     .semantics(mergeDescendants = true) {
@@ -403,18 +393,16 @@ private fun StepperArrowButton(
     } else {
         RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 22.dp, bottomEnd = 22.dp)
     }
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.94f else 1f,
-        animationSpec = ExpressiveMotionTokens.SnappySpring,
-        label = if (isPrevious) "prev_arrow_scale" else "next_arrow_scale"
+    val pressedScale = rememberPressedScale(
+        pressedScale = 0.94f,
+        label = if (isPrevious) "prev_arrow_scale" else "next_arrow_scale",
+        enabled = enabled
     )
 
     Surface(
         onClick = onClick,
         enabled = enabled,
-        interactionSource = interactionSource,
+        interactionSource = pressedScale.interactionSource,
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = if (enabled) {
@@ -423,7 +411,7 @@ private fun StepperArrowButton(
             MaterialTheme.colorScheme.onSurface.copy(alpha = 0.36f)
         },
         modifier = modifier
-            .scale(scale)
+            .scale(pressedScale.scale)
             .width(40.dp)
             .height(44.dp)
             .semantics {
@@ -479,21 +467,18 @@ private fun ObservationWindowDatePill(
     val pillShape = RoundedCornerShape(cornerRadius)
 
     if (showResetAffordance) {
-        val interactionSource = remember { MutableInteractionSource() }
-        val isPressed by interactionSource.collectIsPressedAsState()
-        val scale by animateFloatAsState(
-            targetValue = if (isPressed) 0.96f else 1f,
-            animationSpec = ExpressiveMotionTokens.SnappySpring,
+        val pressedScale = rememberPressedScale(
+            pressedScale = 0.96f,
             label = "obs_window_pill_scale"
         )
         Surface(
             onClick = onResetPeriod,
-            interactionSource = interactionSource,
+            interactionSource = pressedScale.interactionSource,
             shape = pillShape,
             color = pillBg,
             contentColor = pillFg,
             modifier = modifier
-                .scale(scale)
+                .scale(pressedScale.scale)
                 .height(44.dp)
                 .semantics(mergeDescendants = true) {
                     contentDescription = "$observationWindowLabel. Reset to current observation window"
@@ -582,23 +567,18 @@ private fun DatePillContent(
 }
 
 @Composable
-private fun ExpressiveConnectedSegmentPill(
+private fun VehicleScopeSegmentPill(
     text: String,
     selected: Boolean,
     isFirst: Boolean,
     isLast: Boolean,
-    selectedContainerColor: Color,
-    selectedContentColor: Color,
     animationKey: String,
+    horizontalPadding: Dp,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    outerCornerRadius: Dp = 20.dp,
-    innerCornerRadius: Dp = 8.dp,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 8.dp),
-    showSelectedCheck: Boolean = false
+    modifier: Modifier = Modifier
 ) {
-    val startTarget = if (isFirst || selected) outerCornerRadius else innerCornerRadius
-    val endTarget = if (isLast || selected) outerCornerRadius else innerCornerRadius
+    val startTarget = if (isFirst || selected) VEHICLE_PILL_OUTER_RADIUS else VEHICLE_PILL_INNER_RADIUS
+    val endTarget = if (isLast || selected) VEHICLE_PILL_OUTER_RADIUS else VEHICLE_PILL_INNER_RADIUS
 
     val startRadius by animateDpAsState(
         targetValue = startTarget,
@@ -612,7 +592,7 @@ private fun ExpressiveConnectedSegmentPill(
     )
     val bg by animateColorAsState(
         targetValue = if (selected) {
-            selectedContainerColor
+            MaterialTheme.colorScheme.secondaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh
         },
@@ -621,24 +601,18 @@ private fun ExpressiveConnectedSegmentPill(
     )
     val fg by animateColorAsState(
         targetValue = if (selected) {
-            selectedContentColor
+            MaterialTheme.colorScheme.onSecondaryContainer
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
         animationSpec = ExpressiveMotionTokens.ColorSpring,
         label = "${animationKey}_fg"
     )
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.96f else 1f,
-        animationSpec = ExpressiveMotionTokens.SnappySpring,
-        label = "${animationKey}_scale"
-    )
+    val pressedScale = rememberPressedScale(pressedScale = 0.96f, label = "${animationKey}_scale")
 
     Surface(
         onClick = onClick,
-        interactionSource = interactionSource,
+        interactionSource = pressedScale.interactionSource,
         shape = RoundedCornerShape(
             topStart = startRadius,
             bottomStart = startRadius,
@@ -648,26 +622,17 @@ private fun ExpressiveConnectedSegmentPill(
         color = bg,
         contentColor = fg,
         modifier = modifier
-            .scale(scale)
+            .scale(pressedScale.scale)
             .height(40.dp)
             .semantics(mergeDescendants = true) {
                 role = Role.RadioButton
                 this.selected = selected
             }
     ) {
-        Row(
-            modifier = Modifier.padding(contentPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+        Box(
+            modifier = Modifier.padding(horizontal = horizontalPadding),
+            contentAlignment = Alignment.Center
         ) {
-            if (showSelectedCheck && selected) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-            }
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelLarge.copy(
@@ -680,4 +645,25 @@ private fun ExpressiveConnectedSegmentPill(
             )
         }
     }
+}
+
+private data class PressedScaleState(
+    val interactionSource: MutableInteractionSource,
+    val scale: Float
+)
+
+@Composable
+private fun rememberPressedScale(
+    pressedScale: Float,
+    label: String,
+    enabled: Boolean = true
+): PressedScaleState {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && enabled) pressedScale else 1f,
+        animationSpec = ExpressiveMotionTokens.SnappySpring,
+        label = label
+    )
+    return PressedScaleState(interactionSource = interactionSource, scale = scale)
 }

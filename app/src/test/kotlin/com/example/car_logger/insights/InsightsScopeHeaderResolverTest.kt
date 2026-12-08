@@ -46,7 +46,6 @@ class InsightsScopeHeaderResolverTest {
 
             assertFalse("Expected showOuterStrip false on $tab", state.showOuterStrip)
             assertEquals("Expected HIDDEN filter mode on $tab", InsightsVehicleFilterMode.HIDDEN, state.vehicleFilterMode)
-            assertFalse("Expected showVehicleFilterRow false on $tab", state.showVehicleFilterRow)
             assertFalse("Expected showObservationWindowRow false on $tab", state.showObservationWindowRow)
             assertFalse("Expected showResetAffordance false on $tab", state.showResetAffordance)
         }
@@ -65,7 +64,6 @@ class InsightsScopeHeaderResolverTest {
 
         assertFalse(state.showOuterStrip)
         assertEquals(InsightsVehicleFilterMode.HIDDEN, state.vehicleFilterMode)
-        assertFalse(state.showVehicleFilterRow)
         assertFalse(state.showObservationWindowRow)
         assertFalse(state.showResetAffordance)
         assertFalse(state.showMileageSplitCard)
@@ -88,7 +86,6 @@ class InsightsScopeHeaderResolverTest {
         )
         assertFalse(noData.showOuterStrip)
         assertEquals(InsightsVehicleFilterMode.HIDDEN, noData.vehicleFilterMode)
-        assertFalse(noData.showVehicleFilterRow)
         assertFalse(noData.showObservationWindowRow)
         assertFalse(noData.showResetAffordance)
 
@@ -102,7 +99,6 @@ class InsightsScopeHeaderResolverTest {
         )
         assertTrue(odometerData.showOuterStrip)
         assertEquals(InsightsVehicleFilterMode.HIDDEN, odometerData.vehicleFilterMode)
-        assertFalse(odometerData.showVehicleFilterRow)
         assertTrue(odometerData.showObservationWindowRow)
         assertFalse(odometerData.showResetAffordance)
 
@@ -116,7 +112,6 @@ class InsightsScopeHeaderResolverTest {
         )
         assertTrue(chargingOnlyPastWindow.showOuterStrip)
         assertEquals(InsightsVehicleFilterMode.HIDDEN, chargingOnlyPastWindow.vehicleFilterMode)
-        assertFalse(chargingOnlyPastWindow.showVehicleFilterRow)
         assertTrue(chargingOnlyPastWindow.showObservationWindowRow)
         assertTrue(chargingOnlyPastWindow.showResetAffordance)
     }
@@ -140,7 +135,6 @@ class InsightsScopeHeaderResolverTest {
 
         assertTrue(stateNoData.showOuterStrip)
         assertEquals(InsightsVehicleFilterMode.CONNECTED_BUTTON_GROUP, stateNoData.vehicleFilterMode)
-        assertTrue(stateNoData.showVehicleFilterRow)
         assertFalse(stateNoData.showObservationWindowRow)
         assertFalse(stateNoData.showResetAffordance)
 
@@ -155,7 +149,6 @@ class InsightsScopeHeaderResolverTest {
 
         assertTrue(stateWithData.showOuterStrip)
         assertEquals(InsightsVehicleFilterMode.CONNECTED_BUTTON_GROUP, stateWithData.vehicleFilterMode)
-        assertTrue(stateWithData.showVehicleFilterRow)
         assertTrue(stateWithData.showObservationWindowRow)
         assertTrue(stateWithData.showResetAffordance)
     }
@@ -180,7 +173,6 @@ class InsightsScopeHeaderResolverTest {
             )
             assertTrue(state.showOuterStrip)
             assertEquals(InsightsVehicleFilterMode.CONNECTED_BUTTON_GROUP, state.vehicleFilterMode)
-            assertTrue(state.showVehicleFilterRow)
         }
 
         val fourActive = threeActive + car("c4", "Civic")
@@ -197,7 +189,6 @@ class InsightsScopeHeaderResolverTest {
             )
             assertTrue(state.showOuterStrip)
             assertEquals(InsightsVehicleFilterMode.SCROLLABLE_CONNECTED_BUTTON_GROUP, state.vehicleFilterMode)
-            assertTrue(state.showVehicleFilterRow)
         }
     }
 
@@ -217,7 +208,6 @@ class InsightsScopeHeaderResolverTest {
             canGoNext = false
         )
         assertEquals(InsightsVehicleFilterMode.HIDDEN, oneState.vehicleFilterMode)
-        assertFalse(oneState.showVehicleFilterRow)
 
         val twoState = InsightsScopeHeaderResolver.resolve(
             currentTab = GarageNavigationTab.INSIGHTS,
@@ -396,7 +386,6 @@ class InsightsScopeHeaderResolverTest {
             hasFuelData = true
         )
         assertTrue(currentFuelOnly.showOuterStrip)
-        assertFalse(currentFuelOnly.showVehicleFilterRow)
         assertTrue(currentFuelOnly.showObservationWindowRow)
         assertFalse(currentFuelOnly.showResetAffordance)
 

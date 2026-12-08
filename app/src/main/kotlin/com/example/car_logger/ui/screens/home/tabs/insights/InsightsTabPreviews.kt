@@ -644,6 +644,18 @@ private fun ScopeStripPreviewSurface(
     }
 }
 
+@Preview(name = "Scope Strip - 2 Vehicles Connected Light", showBackground = true)
+@Composable
+private fun InsightsOuterShellScopeStripTwoVehiclesLightPreview() {
+    ScopeStripPreviewSurface(
+        cars = sampleCars,
+        selectedCarId = "car_1",
+        granularity = InsightsTimeGranularity.WEEKLY,
+        observationWindowLabel = "Dec 7 – Dec 13",
+        displayLabel = ObservationWindowDisplayLabel("Dec 7 – 13")
+    )
+}
+
 @Preview(name = "Scope Strip - 3 Vehicles Connected Light", showBackground = true)
 @Composable
 private fun InsightsOuterShellScopeStripThreeVehiclesLightPreview() {

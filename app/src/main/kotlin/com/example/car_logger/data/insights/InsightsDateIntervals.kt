@@ -29,10 +29,22 @@ internal object InsightsDateIntervals {
     private const val NIGHTLY_SNAPSHOT_HOUR_CUTOFF = 22 // 10:00 PM
     private const val MORNING_RECOVERY_HOUR_CUTOFF = 12 // 12:00 PM (Noon)
 
-    private fun resolveThreeMonthBounds(periodOffset: Int, now: LocalDate): Pair<YearMonth, YearMonth> {
+    internal fun resolveThreeMonthBounds(periodOffset: Int, now: LocalDate): Pair<YearMonth, YearMonth> {
         val endYm = YearMonth.from(now).plusMonths(periodOffset.toLong() * 3L)
         val startYm = endYm.minusMonths(2)
         return startYm to endYm
+    }
+
+    private fun resolveWeekBounds(periodOffset: Int, now: LocalDate): Pair<LocalDate, LocalDate> {
+        val start = now.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            .plusWeeks(periodOffset.toLong())
+        return start to start.plusDays(6)
+    }
+
+    private fun resolveYearSublabel(startYear: Int, endYear: Int, currentYear: Int): String? = when {
+        startYear == currentYear && endYear == currentYear -> null
+        startYear == endYear -> "$startYear"
+        else -> "$startYear – $endYear"
     }
 
     fun formatObservationWindowText(
@@ -41,9 +53,7 @@ internal object InsightsDateIntervals {
         now: LocalDate
     ): String = when (granularity) {
         InsightsTimeGranularity.WEEKLY -> {
-            val targetWeekStart = now.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-                .plusWeeks(periodOffset.toLong())
-            val targetWeekEnd = targetWeekStart.plusDays(6)
+            val (targetWeekStart, targetWeekEnd) = resolveWeekBounds(periodOffset, now)
             when {
                 targetWeekStart.year == now.year && targetWeekEnd.year == now.year -> {
                     "${targetWeekStart.format(shortDateFormatter)} – ${targetWeekEnd.format(shortDateFormatter)}"
@@ -90,9 +100,7 @@ internal object InsightsDateIntervals {
         now: LocalDate
     ): ObservationWindowDisplayLabel = when (granularity) {
         InsightsTimeGranularity.WEEKLY -> {
-            val targetWeekStart = now.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-                .plusWeeks(periodOffset.toLong())
-            val targetWeekEnd = targetWeekStart.plusDays(6)
+            val (targetWeekStart, targetWeekEnd) = resolveWeekBounds(periodOffset, now)
             val primaryRange = if (
                 targetWeekStart.month == targetWeekEnd.month &&
                 targetWeekStart.year == targetWeekEnd.year
@@ -101,14 +109,9 @@ internal object InsightsDateIntervals {
             } else {
                 "${targetWeekStart.format(shortDateFormatter)} – ${targetWeekEnd.format(shortDateFormatter)}"
             }
-            val yearSublabel = when {
-                targetWeekStart.year == now.year && targetWeekEnd.year == now.year -> null
-                targetWeekStart.year == targetWeekEnd.year -> "${targetWeekStart.year}"
-                else -> "${targetWeekStart.year} – ${targetWeekEnd.year}"
-            }
             ObservationWindowDisplayLabel(
                 primaryRange = primaryRange,
-                yearSublabel = yearSublabel
+                yearSublabel = resolveYearSublabel(targetWeekStart.year, targetWeekEnd.year, now.year)
             )
         }
         InsightsTimeGranularity.MONTHLY -> {
@@ -120,15 +123,9 @@ internal object InsightsDateIntervals {
         }
         InsightsTimeGranularity.THREE_MONTHS -> {
             val (startYm, endYm) = resolveThreeMonthBounds(periodOffset, now)
-            val primaryRange = "${startYm.format(shortMonthFormatter)} – ${endYm.format(shortMonthFormatter)}"
-            val yearSublabel = when {
-                startYm.year == now.year && endYm.year == now.year -> null
-                startYm.year == endYm.year -> "${startYm.year}"
-                else -> "${startYm.year} – ${endYm.year}"
-            }
             ObservationWindowDisplayLabel(
-                primaryRange = primaryRange,
-                yearSublabel = yearSublabel
+                primaryRange = "${startYm.format(shortMonthFormatter)} – ${endYm.format(shortMonthFormatter)}",
+                yearSublabel = resolveYearSublabel(startYm.year, endYm.year, now.year)
             )
         }
         InsightsTimeGranularity.YTD -> {
@@ -149,9 +146,7 @@ internal object InsightsDateIntervals {
         val now = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate()
         return when (granularity) {
             InsightsTimeGranularity.WEEKLY -> {
-                val targetWeekStart = now.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-                    .plusWeeks(periodOffset.toLong())
-                val targetWeekEnd = targetWeekStart.plusDays(6)
+                val (targetWeekStart, targetWeekEnd) = resolveWeekBounds(periodOffset, now)
                 Pair(
                     targetWeekStart.atStartOfDay(zoneId).toInstant().toEpochMilli(),
                     targetWeekEnd.atTime(23, 59, 59, 999_000_000).atZone(zoneId).toInstant().toEpochMilli()
@@ -191,8 +186,7 @@ internal object InsightsDateIntervals {
 
         return when (granularity) {
             InsightsTimeGranularity.WEEKLY -> {
-                val targetWeekStart = now.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-                    .plusWeeks(periodOffset.toLong())
+                val (targetWeekStart, _) = resolveWeekBounds(periodOffset, now)
                 val intervals = mutableListOf<DateInterval>()
 
                 for (i in 0 until 7) {

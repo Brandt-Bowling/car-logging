@@ -338,8 +338,8 @@ object InsightsCalculationEngine {
             if (periodOffset == 0) now.dayOfMonth.toDouble().coerceAtLeast(1.0) else targetYm.lengthOfMonth().toDouble()
         }
         InsightsTimeGranularity.THREE_MONTHS -> {
-            val endYm = YearMonth.from(now).plusMonths(periodOffset.toLong() * 3L)
-            val startDate = endYm.minusMonths(2).atDay(1)
+            val (startYm, endYm) = InsightsDateIntervals.resolveThreeMonthBounds(periodOffset, now)
+            val startDate = startYm.atDay(1)
             val endDate = endYm.atEndOfMonth()
             if (periodOffset == 0) {
                 (ChronoUnit.DAYS.between(startDate, now) + 1L).coerceAtLeast(1L).toDouble()
@@ -529,12 +529,6 @@ object InsightsCalculationEngine {
         state.gasPricePeriodHistory.windowLabel.isNotBlank() -> state.gasPricePeriodHistory.windowLabel
         else -> formatObservationWindowText(state.granularity, state.periodOffset, now)
     }
-
-    fun resolveCompactObservationWindowLabel(
-        state: InsightsUiState,
-        now: LocalDate = LocalDate.now(zoneId)
-    ): ObservationWindowDisplayLabel =
-        formatCompactObservationWindowLabel(state.granularity, state.periodOffset, now)
 
     fun resolvePeriodBounds(
         granularity: InsightsTimeGranularity,
