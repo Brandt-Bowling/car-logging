@@ -33,11 +33,12 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -168,34 +169,38 @@ private fun VehicleScopeConnectedButtonGroup(
             .padding(horizontal = 16.dp)
     }
 
-    Row(
-        modifier = rowModifier,
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
-    ) {
-        options.forEachIndexed { index, option ->
-            val isSelected = selectedCarId == option.carId
-            val itemModifier = if (isScrollable) {
-                Modifier.widthIn(min = 56.dp)
-            } else {
-                val segmentWeight = if (options.size == 4 && option.carId == null) 0.68f else 1f
-                Modifier.weight(segmentWeight)
-            }
+    // Disable Material's implicit 48.dp interactive expansion so fixed 40.dp connected segments do not
+    // get clamped off-center relative to ButtonGroupDefaults.ConnectedSpaceBetween on odd-px densities.
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+        Row(
+            modifier = rowModifier,
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+        ) {
+            options.forEachIndexed { index, option ->
+                val isSelected = selectedCarId == option.carId
+                val itemModifier = if (isScrollable) {
+                    Modifier.widthIn(min = 56.dp)
+                } else {
+                    val segmentWeight = if (options.size == 4 && option.carId == null) 0.68f else 1f
+                    Modifier.weight(segmentWeight)
+                }
 
-            ExpressiveConnectedSegmentPill(
-                text = option.label,
-                selected = isSelected,
-                isFirst = index == 0,
-                isLast = index == options.lastIndex,
-                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                animationKey = "scope_veh_$index",
-                onClick = { onSelectVehicle(option.carId) },
-                modifier = itemModifier,
-                outerCornerRadius = 20.dp,
-                innerCornerRadius = 8.dp,
-                contentPadding = PaddingValues(horizontal = if (isScrollable) 14.dp else 8.dp),
-                showSelectedCheck = !isScrollable && options.size <= 3
-            )
+                ExpressiveConnectedSegmentPill(
+                    text = option.label,
+                    selected = isSelected,
+                    isFirst = index == 0,
+                    isLast = index == options.lastIndex,
+                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    animationKey = "scope_veh_$index",
+                    onClick = { onSelectVehicle(option.carId) },
+                    modifier = itemModifier,
+                    outerCornerRadius = 20.dp,
+                    innerCornerRadius = 8.dp,
+                    contentPadding = PaddingValues(horizontal = if (isScrollable) 14.dp else 8.dp),
+                    showSelectedCheck = !isScrollable && options.size <= 3
+                )
+            }
         }
     }
 }
@@ -264,41 +269,43 @@ private fun ObservationWindowGranularityTrigger(
     )
 
     Box(modifier = modifier) {
-        Surface(
-            onClick = { menuExpanded = !menuExpanded },
-            interactionSource = interactionSource,
-            shape = CircleShape,
-            color = bg,
-            contentColor = fg,
-            modifier = Modifier
-                .scale(scale)
-                .widthIn(min = 84.dp)
-                .height(44.dp)
-                .minimumInteractiveComponentSize()
-                .semantics(mergeDescendants = true) {
-                    contentDescription = "Observation window: ${granularity.label}"
-                }
-        ) {
-            Row(
-                modifier = Modifier.padding(start = 12.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+        // Keep trigger Surface at its exact 44.dp height while preserving standard 48.dp menu items below.
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+            Surface(
+                onClick = { menuExpanded = !menuExpanded },
+                interactionSource = interactionSource,
+                shape = CircleShape,
+                color = bg,
+                contentColor = fg,
+                modifier = Modifier
+                    .scale(scale)
+                    .widthIn(min = 84.dp)
+                    .height(44.dp)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "Observation window: ${granularity.label}"
+                    }
             ) {
-                Text(
-                    text = granularity.triggerLabel,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    maxLines = 1,
-                    softWrap = false
-                )
-                Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(18.dp)
-                        .graphicsLayer { rotationZ = chevronRotation }
-                )
+                Row(
+                    modifier = Modifier.padding(start = 12.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)
+                ) {
+                    Text(
+                        text = granularity.triggerLabel,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .graphicsLayer { rotationZ = chevronRotation }
+                    )
+                }
             }
         }
 
@@ -353,30 +360,34 @@ private fun ObservationWindowConnectedStepper(
     callbacks: InsightsScopeStripCallbacks,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        StepperArrowButton(
-            isPrevious = true,
-            enabled = state.canGoPrevious,
-            onClick = callbacks.onPreviousPeriod
-        )
+    // Disable Material's implicit 48.dp minimum interactive expansion so fixed 40.dp/44.dp stepper
+    // segments are not shifted off-center when clamped back to their declared dimensions.
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+        Row(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            StepperArrowButton(
+                isPrevious = true,
+                enabled = state.canGoPrevious,
+                onClick = callbacks.onPreviousPeriod
+            )
 
-        ObservationWindowDatePill(
-            observationWindowLabel = state.observationWindowLabel,
-            displayLabel = state.displayLabel,
-            showResetAffordance = state.showResetAffordance,
-            onResetPeriod = callbacks.onResetPeriod,
-            modifier = Modifier.weight(1f)
-        )
+            ObservationWindowDatePill(
+                observationWindowLabel = state.observationWindowLabel,
+                displayLabel = state.displayLabel,
+                showResetAffordance = state.showResetAffordance,
+                onResetPeriod = callbacks.onResetPeriod,
+                modifier = Modifier.weight(1f)
+            )
 
-        StepperArrowButton(
-            isPrevious = false,
-            enabled = state.canGoNext,
-            onClick = callbacks.onNextPeriod
-        )
+            StepperArrowButton(
+                isPrevious = false,
+                enabled = state.canGoNext,
+                onClick = callbacks.onNextPeriod
+            )
+        }
     }
 }
 
@@ -415,7 +426,6 @@ private fun StepperArrowButton(
             .scale(scale)
             .width(40.dp)
             .height(44.dp)
-            .minimumInteractiveComponentSize()
             .semantics {
                 contentDescription = if (isPrevious) {
                     "Previous observation window"
@@ -485,7 +495,6 @@ private fun ObservationWindowDatePill(
             modifier = modifier
                 .scale(scale)
                 .height(44.dp)
-                .minimumInteractiveComponentSize()
                 .semantics(mergeDescendants = true) {
                     contentDescription = "$observationWindowLabel. Reset to current observation window"
                 }
@@ -641,7 +650,6 @@ private fun ExpressiveConnectedSegmentPill(
         modifier = modifier
             .scale(scale)
             .height(40.dp)
-            .minimumInteractiveComponentSize()
             .semantics(mergeDescendants = true) {
                 role = Role.RadioButton
                 this.selected = selected
