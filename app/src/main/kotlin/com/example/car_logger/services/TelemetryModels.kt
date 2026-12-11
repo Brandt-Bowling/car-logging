@@ -93,14 +93,6 @@ sealed class WorkChargingSyncResult {
     data class Error(val message: String) : WorkChargingSyncResult()
 }
 
-sealed class WorkLocationCaptureResult {
-    data class Saved(val latitude: Double, val longitude: Double) : WorkLocationCaptureResult()
-    data class MissingScope(val message: String) : WorkLocationCaptureResult()
-    data class SkippedAsleep(val message: String = "Tesla is asleep — wake vehicle to save work location") : WorkLocationCaptureResult()
-    data object NotConfigured : WorkLocationCaptureResult()
-    data class Error(val message: String) : WorkLocationCaptureResult()
-}
-
 data class TeslaSuperchargerSession(
     val sessionId: String,
     val vin: String? = null,

@@ -14,6 +14,7 @@ import com.example.car_logger.data.local.entity.CarEntity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.di.AppContainer
 import com.example.car_logger.services.AndroidSyncSchedulerController
+import com.example.car_logger.services.AndroidWorkLocationGeocoder
 import com.example.car_logger.services.AutoDevService
 import com.example.car_logger.services.ChargerSyncScheduler
 import com.example.car_logger.services.GasPriceSyncService
@@ -198,6 +199,7 @@ class DiFoundationAndHttpPoolTest {
         assertSame(container.syncSchedulerController, container.syncSchedulerController)
         assertSame(container.fuelEconomyApiClient, container.fuelEconomyApiClient)
         assertSame(container.comparisonVehicleCatalog, container.comparisonVehicleCatalog)
+        assertSame(container.workLocationGeocoder, container.workLocationGeocoder)
     }
 
     @Test
@@ -207,6 +209,7 @@ class DiFoundationAndHttpPoolTest {
         assertSame(AppContainer.defaultHttpClient, container.httpClient)
         assertSame(container.uriContentReader, container.uriContentReader)
         assertSame(container.syncSchedulerController, container.syncSchedulerController)
+        assertSame(container.workLocationGeocoder, container.workLocationGeocoder)
     }
 
     @Test
@@ -249,6 +252,7 @@ class DiFoundationAndHttpPoolTest {
                 preferencesManager = prefs,
                 gasPriceSnapshotDao = NoOpGasPriceSnapshotDao
             )
+            val geocoder = AppContainer(ContextWrapper(null)).workLocationGeocoder as AndroidWorkLocationGeocoder
             val base = AppContainer.defaultHttpClient
 
             assertSame(base, gasPriceSync.httpClient)
@@ -270,6 +274,11 @@ class DiFoundationAndHttpPoolTest {
             assertSame(base.dispatcher, gemini.client.dispatcher)
             assertEquals(30_000, gemini.client.connectTimeoutMillis)
             assertEquals(60_000, gemini.client.readTimeoutMillis)
+
+            assertSame(base.connectionPool, geocoder.httpClient.connectionPool)
+            assertSame(base.dispatcher, geocoder.httpClient.dispatcher)
+            assertEquals(10_000, geocoder.httpClient.connectTimeoutMillis)
+            assertEquals(10_000, geocoder.httpClient.readTimeoutMillis)
         } finally {
             scope.cancel()
         }

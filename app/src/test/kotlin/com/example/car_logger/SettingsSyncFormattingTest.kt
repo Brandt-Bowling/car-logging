@@ -1,11 +1,13 @@
 package com.example.car_logger
 
 import com.example.car_logger.data.local.PreferencesManager
+import com.example.car_logger.ui.screens.home.tabs.settings.formatGeofenceRadius
 import com.example.car_logger.ui.screens.home.tabs.settings.formatSmartcarDcSubtitle
 import com.example.car_logger.ui.screens.home.tabs.settings.formatSuperchargerSubtitle
 import com.example.car_logger.ui.screens.home.tabs.settings.formatVehicleSyncSubtitle
 import com.example.car_logger.ui.screens.home.tabs.settings.formatWallConnectorSubtitle
 import com.example.car_logger.ui.screens.home.tabs.settings.formatWorkChargingSubtitle
+import com.example.car_logger.ui.screens.home.tabs.settings.formatWorkLocationSubtitle
 import com.example.car_logger.ui.screens.home.tabs.settings.isSuperchargerScopeError
 import com.example.car_logger.ui.screens.home.tabs.settings.isWallConnectorErrorStatus
 import org.junit.Assert.assertEquals
@@ -450,6 +452,75 @@ class SettingsSyncFormattingTest {
                 lastSyncStatus = null,
                 syncEnabled = true,
                 nowMs = nowMs
+            )
+        )
+    }
+
+    @Test
+    fun `formatGeofenceRadius formats meters and kilometers with clamping`() {
+        assertEquals("100m", formatGeofenceRadius(50))
+        assertEquals("250m", formatGeofenceRadius(250))
+        assertEquals("500m", formatGeofenceRadius(500))
+        assertEquals("1 km", formatGeofenceRadius(1000))
+        assertEquals("1500m", formatGeofenceRadius(1500))
+        assertEquals("2 km", formatGeofenceRadius(2000))
+        assertEquals("2 km", formatGeofenceRadius(5000))
+    }
+
+    @Test
+    fun `formatWorkLocationSubtitle handles unset, address-backed, and legacy coordinate-only saves`() {
+        assertEquals(
+            "Not set",
+            formatWorkLocationSubtitle(
+                address = null,
+                lat = null,
+                lng = null,
+                radiusMeters = 500
+            )
+        )
+        assertEquals(
+            "Not set",
+            formatWorkLocationSubtitle(
+                address = "123 Main St",
+                lat = 42.3314,
+                lng = null,
+                radiusMeters = 500
+            )
+        )
+        assertEquals(
+            "123 Main St, Detroit, MI · 500m",
+            formatWorkLocationSubtitle(
+                address = "  123 Main St, Detroit, MI  ",
+                lat = 42.3314,
+                lng = -83.0458,
+                radiusMeters = 500
+            )
+        )
+        assertEquals(
+            "123 Main St, Detroit, MI · 2 km",
+            formatWorkLocationSubtitle(
+                address = "123 Main St, Detroit, MI",
+                lat = 42.3314,
+                lng = -83.0458,
+                radiusMeters = 2000
+            )
+        )
+        assertEquals(
+            "Saved (42.3314, -83.0458 · 1 km)",
+            formatWorkLocationSubtitle(
+                address = null,
+                lat = 42.3314,
+                lng = -83.0458,
+                radiusMeters = 1000
+            )
+        )
+        assertEquals(
+            "Saved (42.3314, -83.0458 · 250m)",
+            formatWorkLocationSubtitle(
+                address = "   ",
+                lat = 42.3314,
+                lng = -83.0458,
+                radiusMeters = 250
             )
         )
     }

@@ -40,6 +40,7 @@ import com.example.car_logger.ui.screens.home.tabs.settings.SettingsUiEvent
 import com.example.car_logger.ui.screens.home.tabs.settings.SettingsUiState
 import com.example.car_logger.ui.screens.home.tabs.settings.SettingsViewModel
 import com.example.car_logger.ui.screens.home.tabs.settings.VehicleSyncSettingsSection
+import com.example.car_logger.ui.screens.home.tabs.settings.WorkChargingSettingsCallbacks
 import com.example.car_logger.ui.screens.home.tabs.settings.WorkChargingSettingsSection
 import com.example.car_logger.ui.screens.home.tabs.settings.buildDialogCallbacks
 import com.example.car_logger.ui.screens.home.tabs.settings.buildListCallbacks
@@ -118,9 +119,7 @@ fun SettingsTab(
         SettingsActiveDialogHost(
             dialog = uiState.dialog,
             is24Hour = is24Hour,
-            callbacks = viewModel.buildDialogCallbacks(
-                hasWorkChargingHistoryScope = uiState.workCharging.hasTeslaChargingHistoryScope
-            )
+            callbacks = viewModel.buildDialogCallbacks()
         )
     }
 }
@@ -177,13 +176,17 @@ private fun SettingsContentList(
             WorkChargingSettingsSection(
                 state = uiState.workCharging,
                 is24Hour = is24Hour,
-                onSyncWorkCharging = callbacks.onSyncWorkCharging,
-                onToggleWorkChargingSync = callbacks.onToggleWorkChargingSync,
-                onEditWorkWindowStart = callbacks.onEditWorkWindowStart,
-                onEditWorkWindowEnd = callbacks.onEditWorkWindowEnd,
-                onToggleWeekdaysOnly = callbacks.onToggleWeekdaysOnly,
-                onClearWorkLocation = callbacks.onClearWorkLocation,
-                onCaptureWorkLocation = callbacks.onCaptureWorkLocation
+                callbacks = WorkChargingSettingsCallbacks(
+                    onSyncWorkCharging = callbacks.onSyncWorkCharging,
+                    onToggleWorkChargingSync = callbacks.onToggleWorkChargingSync,
+                    onEditWorkWindowStart = callbacks.onEditWorkWindowStart,
+                    onEditWorkWindowEnd = callbacks.onEditWorkWindowEnd,
+                    onToggleWeekdaysOnly = callbacks.onToggleWeekdaysOnly,
+                    onClearWorkLocation = callbacks.onClearWorkLocation,
+                    onEditWorkLocation = callbacks.onEditWorkLocation,
+                    onEnableWorkLocationScope = callbacks.onEnableWorkLocationScope,
+                    onOpenUrl = callbacks.onOpenUrl
+                )
             )
         }
         item {

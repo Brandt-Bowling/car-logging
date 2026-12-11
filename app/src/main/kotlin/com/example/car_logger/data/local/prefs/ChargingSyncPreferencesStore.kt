@@ -87,6 +87,10 @@ internal class ChargingSyncPreferencesStore(private val dataStore: DataStore<Pre
             ?: PreferencesManager.DEFAULT_WORK_LOCATION_RADIUS_METERS).coerceIn(100, 2000)
     }
 
+    val workLocationAddressFlow: Flow<String?> = dataStore.data.map { prefs ->
+        prefs[PreferencesManager.KEY_WORK_LOCATION_ADDRESS]
+    }
+
     val superchargerSyncEnabledFlow: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[PreferencesManager.KEY_SUPERCHARGER_SYNC_ENABLED] ?: true
     }
@@ -215,11 +219,24 @@ internal class ChargingSyncPreferencesStore(private val dataStore: DataStore<Pre
         )
     }.first()
 
-    suspend fun setWorkLocation(lat: Double, lng: Double, radiusMeters: Int = PreferencesManager.DEFAULT_WORK_LOCATION_RADIUS_METERS) {
+    suspend fun getWorkLocationAddress(): String? = workLocationAddressFlow.first()
+
+    suspend fun setWorkLocation(
+        lat: Double,
+        lng: Double,
+        radiusMeters: Int = PreferencesManager.DEFAULT_WORK_LOCATION_RADIUS_METERS,
+        address: String? = null
+    ) {
         dataStore.edit { prefs ->
             prefs[PreferencesManager.KEY_WORK_LOCATION_LAT] = lat
             prefs[PreferencesManager.KEY_WORK_LOCATION_LNG] = lng
             prefs[PreferencesManager.KEY_WORK_LOCATION_RADIUS_METERS] = radiusMeters.coerceIn(100, 2000)
+            val trimmedAddress = address?.trim()
+            if (trimmedAddress.isNullOrEmpty()) {
+                prefs.remove(PreferencesManager.KEY_WORK_LOCATION_ADDRESS)
+            } else {
+                prefs[PreferencesManager.KEY_WORK_LOCATION_ADDRESS] = trimmedAddress
+            }
         }
     }
 
@@ -227,6 +244,7 @@ internal class ChargingSyncPreferencesStore(private val dataStore: DataStore<Pre
         dataStore.edit { prefs ->
             prefs.remove(PreferencesManager.KEY_WORK_LOCATION_LAT)
             prefs.remove(PreferencesManager.KEY_WORK_LOCATION_LNG)
+            prefs.remove(PreferencesManager.KEY_WORK_LOCATION_ADDRESS)
         }
     }
 

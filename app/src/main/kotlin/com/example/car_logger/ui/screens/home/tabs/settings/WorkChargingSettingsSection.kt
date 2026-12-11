@@ -25,6 +25,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,22 +33,30 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.car_logger.ui.components.LabelWithInfoTooltip
+import com.example.car_logger.ui.screens.home.tabs.DeveloperDashboardUrls
 import com.example.car_logger.ui.theme.ExpressiveThemeTokens
-import java.util.Locale
+
+@Immutable
+internal data class WorkChargingSettingsCallbacks(
+    val onSyncWorkCharging: () -> Unit = {},
+    val onToggleWorkChargingSync: (Boolean) -> Unit = {},
+    val onEditWorkWindowStart: () -> Unit = {},
+    val onEditWorkWindowEnd: () -> Unit = {},
+    val onToggleWeekdaysOnly: () -> Unit = {},
+    val onClearWorkLocation: () -> Unit = {},
+    val onEditWorkLocation: () -> Unit = {},
+    val onEnableWorkLocationScope: () -> Unit = {},
+    val onOpenUrl: (String) -> Unit = {}
+)
 
 @Composable
 internal fun WorkChargingSettingsSection(
     state: WorkChargingSettingsState,
     is24Hour: Boolean,
-    onSyncWorkCharging: () -> Unit,
-    onToggleWorkChargingSync: (Boolean) -> Unit,
-    onEditWorkWindowStart: () -> Unit,
-    onEditWorkWindowEnd: () -> Unit,
-    onToggleWeekdaysOnly: () -> Unit,
-    onClearWorkLocation: () -> Unit,
-    onCaptureWorkLocation: () -> Unit,
+    callbacks: WorkChargingSettingsCallbacks,
     modifier: Modifier = Modifier
 ) {
     val startText = remember(state.workWindowStartHour, state.workWindowStartMinute, is24Hour) {
@@ -56,6 +65,7 @@ internal fun WorkChargingSettingsSection(
     val endText = remember(state.workWindowEndHour, state.workWindowEndMinute, is24Hour) {
         formatSettingsTime(state.workWindowEndHour, state.workWindowEndMinute, is24Hour)
     }
+    val hasWorkLocation = state.workLocationLat != null && state.workLocationLng != null
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -70,23 +80,35 @@ internal fun WorkChargingSettingsSection(
                 WorkChargingHeaderRow(
                     state = state,
                     formattedWindowRange = "$startText – $endText",
-                    onSyncClick = onSyncWorkCharging
+                    onSyncClick = callbacks.onSyncWorkCharging
                 )
                 WorkWindowControlsBlock(
                     state = state,
                     formattedStart = startText,
                     formattedEnd = endText,
-                    onToggleWorkChargingSync = onToggleWorkChargingSync,
-                    onEditStart = onEditWorkWindowStart,
-                    onEditEnd = onEditWorkWindowEnd,
-                    onToggleWeekdaysOnly = onToggleWeekdaysOnly
+                    onToggleWorkChargingSync = callbacks.onToggleWorkChargingSync,
+                    onEditStart = callbacks.onEditWorkWindowStart,
+                    onEditEnd = callbacks.onEditWorkWindowEnd,
+                    onToggleWeekdaysOnly = callbacks.onToggleWeekdaysOnly
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                WorkGpsLocationRow(
+                WorkLocationRow(
                     state = state,
-                    onClear = onClearWorkLocation,
-                    onCaptureFromCar = onCaptureWorkLocation
+                    onClear = callbacks.onClearWorkLocation,
+                    onEdit = callbacks.onEditWorkLocation
                 )
+                if (hasWorkLocation && state.teslaConnected && !state.hasTeslaLocationScope) {
+                    ChargingPermissionBanner(
+                        text = "Enable vehicle_location in Tesla Developer Portal and reconnect so work charging checks can verify your car is inside this geofence.",
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                        borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f),
+                        linkLabel = "Portal",
+                        reconnectLabel = "Enable & reconnect",
+                        reconnectWeight = 1.3f,
+                        onOpenLink = { callbacks.onOpenUrl(DeveloperDashboardUrls.TESLA) },
+                        onReconnect = callbacks.onEnableWorkLocationScope
+                    )
+                }
             }
         }
     }
@@ -236,13 +258,19 @@ private fun WorkWindowControlsBlock(
 }
 
 @Composable
-private fun WorkGpsLocationRow(
+private fun WorkLocationRow(
     state: WorkChargingSettingsState,
     onClear: () -> Unit,
-    onCaptureFromCar: () -> Unit
+    onEdit: () -> Unit
 ) {
     val workIconTint = ExpressiveThemeTokens.workIconTint
-    val hasWorkGps = state.workLocationLat != null && state.workLocationLng != null
+    val hasWorkLocation = state.workLocationLat != null && state.workLocationLng != null
+    val subtitleText = formatWorkLocationSubtitle(
+        address = state.workLocationAddress,
+        lat = state.workLocationLat,
+        lng = state.workLocationLng,
+        radiusMeters = state.workLocationRadiusMeters
+    )
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -257,33 +285,31 @@ private fun WorkGpsLocationRow(
             Icon(
                 imageVector = Icons.Rounded.LocationOn,
                 contentDescription = null,
-                tint = if (hasWorkGps) workIconTint else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (hasWorkLocation) workIconTint else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
             Column(modifier = Modifier.weight(1f)) {
                 LabelWithInfoTooltip(
-                    label = "Work location (GPS)",
-                    tooltipDescription = "Optional. Matches sessions strictly at your workplace coordinates instead of relying on your Home Wall Connector filter.",
+                    label = "Work location",
+                    tooltipDescription = "Optional. Sets your workplace geofence by address so charging checks verify your car is at work instead of relying on your Home Wall Connector filter.",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = if (hasWorkGps) {
-                        "Saved (${String.format(Locale.US, "%.4f, %.4f", state.workLocationLat, state.workLocationLng)} · ${state.workLocationRadiusMeters}m)"
-                    } else {
-                        "Not set"
-                    },
+                    text = subtitleText,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (hasWorkGps) {
+            if (hasWorkLocation) {
                 TextButton(onClick = onClear) { Text("Clear") }
-            }
-            if (state.teslaConnected) {
-                TextButton(onClick = onCaptureFromCar) { Text("Set from car") }
+                TextButton(onClick = onEdit) { Text("Edit") }
+            } else {
+                TextButton(onClick = onEdit) { Text("Set address") }
             }
         }
     }

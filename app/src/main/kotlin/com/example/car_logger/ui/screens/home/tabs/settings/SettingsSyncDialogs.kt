@@ -1,14 +1,11 @@
 package com.example.car_logger.ui.screens.home.tabs.settings
 
 import android.net.Uri
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.unit.dp
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.ui.screens.home.tabs.DeveloperDashboardUrls
 
@@ -27,8 +24,7 @@ internal data class SettingsDialogCallbacks(
     val onSignInTesla: (String, String, Boolean, Boolean) -> Unit,
     val onDisconnectTesla: () -> Unit,
     val onConfirmForceWakeVehicle: (Car) -> Unit,
-    val onReconnectWithLocationScope: () -> Unit,
-    val onConfirmWakeWorkLocation: () -> Unit,
+    val workLocation: WorkLocationDialogCallbacks = WorkLocationDialogCallbacks(),
     val onConfirmWakeWorkCharge: () -> Unit,
     val onSaveChargerSyncTime: (Int, Int) -> Unit,
     val onSaveWorkWindowTime: (Boolean, Int, Int) -> Unit,
@@ -106,13 +102,10 @@ internal fun SettingsActiveDialogHost(
             onDismiss = callbacks.onDismiss,
             onConfirm = { callbacks.onConfirmForceWakeVehicle(dialog.car) }
         )
-        SettingsDialogState.WorkLocationMissingScope -> WorkLocationMissingScopeDialog(
+        is SettingsDialogState.WorkLocation -> WorkLocationAddressDialog(
+            state = dialog,
             onDismiss = callbacks.onDismiss,
-            onReconnect = callbacks.onReconnectWithLocationScope
-        )
-        SettingsDialogState.WorkLocationWakeConfirm -> WorkLocationWakeDialog(
-            onDismiss = callbacks.onDismiss,
-            onConfirm = callbacks.onConfirmWakeWorkLocation
+            callbacks = callbacks.workLocation
         )
         SettingsDialogState.WorkChargeWakeConfirm -> WorkChargeWakeDialog(
             onDismiss = callbacks.onDismiss,
@@ -162,55 +155,6 @@ private fun ForceWakeVehicleDialog(
         confirmButton = {
             TextButton(onClick = onConfirm) {
                 Text("Wake & sync", color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
-}
-
-@Composable
-private fun WorkLocationMissingScopeDialog(
-    onDismiss: () -> Unit,
-    onReconnect: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Enable Work GPS scope") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Saving your work location requires Tesla's optional vehicle_location scope. " +
-                        "Make sure Vehicle Location is enabled for your app in the Tesla Developer Portal, then reconnect.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                DashboardLinkButton(
-                    label = "Open Tesla developer portal",
-                    url = DeveloperDashboardUrls.TESLA
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onReconnect) { Text("Reconnect with location") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
-}
-
-@Composable
-private fun WorkLocationWakeDialog(
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Wake Tesla to save location?") },
-        text = {
-            Text("Your Tesla is currently asleep. Waking it briefly uses a small amount of battery to read its current GPS coordinates as your work location.")
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text("Wake & save", color = MaterialTheme.colorScheme.error)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }

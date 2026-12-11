@@ -259,3 +259,29 @@ internal fun formatGoogleDriveSettingsSubtitle(
         currentUser?.email ?: "Not connected"
     }
 }
+
+internal fun formatGeofenceRadius(radiusMeters: Int): String {
+    val clamped = radiusMeters.coerceIn(100, 2000)
+    return if (clamped >= 1000 && clamped % 1000 == 0) {
+        "${clamped / 1000} km"
+    } else {
+        "${clamped}m"
+    }
+}
+
+internal fun formatWorkLocationSubtitle(
+    address: String?,
+    lat: Double?,
+    lng: Double?,
+    radiusMeters: Int
+): String {
+    if (lat == null || lng == null) return "Not set"
+    val radiusLabel = formatGeofenceRadius(radiusMeters)
+    val cleanAddress = address?.trim()?.takeIf { it.isNotEmpty() }
+    return if (cleanAddress != null) {
+        "$cleanAddress · $radiusLabel"
+    } else {
+        "Saved (${String.format(Locale.US, "%.4f, %.4f", lat, lng)} · $radiusLabel)"
+    }
+}
+

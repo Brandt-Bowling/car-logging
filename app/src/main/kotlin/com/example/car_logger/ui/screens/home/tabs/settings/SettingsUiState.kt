@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.WakeProtectionPolicy
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.services.GeocodedWorkLocation
 import com.example.car_logger.services.WallConnectorType
 
 @Immutable
@@ -61,6 +62,7 @@ data class WorkChargingSettingsState(
     val workChargingWeekdaysOnly: Boolean = true,
     val lastWorkChargingSyncTime: Long = 0L,
     val lastWorkChargingSyncStatus: String? = null,
+    val workLocationAddress: String? = null,
     val workLocationLat: Double? = null,
     val workLocationLng: Double? = null,
     val workLocationRadiusMeters: Int = PreferencesManager.DEFAULT_WORK_LOCATION_RADIUS_METERS
@@ -130,8 +132,18 @@ sealed interface SettingsDialogState {
         val includeLocationScope: Boolean
     ) : SettingsDialogState
     data class ForceWakeVehicle(val car: Car) : SettingsDialogState
-    data object WorkLocationMissingScope : SettingsDialogState
-    data object WorkLocationWakeConfirm : SettingsDialogState
+    @Immutable
+    data class WorkLocation(
+        val query: String = "",
+        val radiusMeters: Int = PreferencesManager.DEFAULT_WORK_LOCATION_RADIUS_METERS,
+        val isSearching: Boolean = false,
+        val errorMessage: String? = null,
+        val infoMessage: String? = null,
+        val candidates: List<GeocodedWorkLocation> = emptyList(),
+        val selectedLocation: GeocodedWorkLocation? = null,
+        val hasSavedLocation: Boolean = false,
+        val isLegacyCoordinateOnly: Boolean = false
+    ) : SettingsDialogState
     data object WorkChargeWakeConfirm : SettingsDialogState
     data class ChargerSyncTimePicker(val hour: Int, val minute: Int) : SettingsDialogState
     data class WorkWindowTimePicker(val isStart: Boolean, val hour: Int, val minute: Int) : SettingsDialogState
@@ -168,7 +180,8 @@ internal data class SettingsListCallbacks(
     val onEditWorkWindowEnd: () -> Unit,
     val onToggleWeekdaysOnly: () -> Unit,
     val onClearWorkLocation: () -> Unit,
-    val onCaptureWorkLocation: () -> Unit,
+    val onEditWorkLocation: () -> Unit,
+    val onEnableWorkLocationScope: () -> Unit,
     val onSyncSuperchargers: () -> Unit,
     val onEnableSuperchargerScope: () -> Unit,
     val onToggleSuperchargerSync: (Boolean) -> Unit,
@@ -212,7 +225,8 @@ internal fun SettingsViewModel.buildListCallbacks(
     onEditWorkWindowEnd = { openWorkWindowPicker(isStart = false) },
     onToggleWeekdaysOnly = { toggleWorkChargingWeekdaysOnly() },
     onClearWorkLocation = { clearWorkLocation() },
-    onCaptureWorkLocation = { captureWorkLocation(forceWake = false) },
+    onEditWorkLocation = ::openWorkLocationDialog,
+    onEnableWorkLocationScope = { launchTeslaOAuth(includeLocationScope = true) },
     onSyncSuperchargers = { syncSuperchargers() },
     onEnableSuperchargerScope = {
         launchTeslaOAuth(
@@ -238,9 +252,7 @@ internal fun SettingsViewModel.buildListCallbacks(
     onOpenResetDatabase = ::openResetDatabaseDialog
 )
 
-internal fun SettingsViewModel.buildDialogCallbacks(
-    hasWorkChargingHistoryScope: Boolean
-): SettingsDialogCallbacks = SettingsDialogCallbacks(
+internal fun SettingsViewModel.buildDialogCallbacks(): SettingsDialogCallbacks = SettingsDialogCallbacks(
     onDismiss = ::dismissDialog,
     onSaveGarageName = ::saveGarageName,
     onSaveGeminiKey = ::saveGeminiKey,
@@ -255,14 +267,13 @@ internal fun SettingsViewModel.buildDialogCallbacks(
     onSignInTesla = ::signInTeslaFromDialog,
     onDisconnectTesla = ::disconnectTesla,
     onConfirmForceWakeVehicle = ::confirmForceWakeSync,
-    onReconnectWithLocationScope = {
-        dismissDialog()
-        launchTeslaOAuth(
-            includeLocationScope = true,
-            includeChargingHistoryScope = hasWorkChargingHistoryScope
-        )
-    },
-    onConfirmWakeWorkLocation = { captureWorkLocation(forceWake = true) },
+    workLocation = WorkLocationDialogCallbacks(
+        onQueryChange = ::updateWorkLocationQuery,
+        onRadiusChange = ::updateWorkLocationRadius,
+        onSearch = ::searchWorkLocationAddress,
+        onSelectCandidate = ::selectWorkLocationCandidate,
+        onSave = ::saveWorkLocation
+    ),
     onConfirmWakeWorkCharge = { syncWorkCharging(forceWake = true) },
     onSaveChargerSyncTime = { h, m -> saveChargerSyncTime(h, m) },
     onSaveWorkWindowTime = { isStart, h, m -> saveWorkChargingWindow(isStart, h, m) },

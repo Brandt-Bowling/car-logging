@@ -97,12 +97,17 @@ private data class WorkChargingWindowSnapshot(
     val endMinute: Int
 )
 
+private data class WorkLocationSnapshot(
+    val address: String?,
+    val lat: Double?,
+    val lng: Double?,
+    val radiusMeters: Int
+)
+
 private data class WorkChargingGeoSnapshot(
     val lastSyncTime: Long,
     val lastSyncStatus: String?,
-    val workLocationLat: Double?,
-    val workLocationLng: Double?,
-    val workLocationRadiusMeters: Int
+    val location: WorkLocationSnapshot
 )
 
 private data class PublicChargingAuthSnapshot(
@@ -394,16 +399,24 @@ private fun buildWorkChargingFlow(
     combine(
         preferencesManager.lastWorkChargingSyncTimeFlow,
         preferencesManager.lastWorkChargingSyncStatusFlow,
-        preferencesManager.workLocationLatFlow,
-        preferencesManager.workLocationLngFlow,
-        preferencesManager.workLocationRadiusMetersFlow
-    ) { lastTime, lastStatus, lat, lng, radius ->
+        combine(
+            preferencesManager.workLocationAddressFlow,
+            preferencesManager.workLocationLatFlow,
+            preferencesManager.workLocationLngFlow,
+            preferencesManager.workLocationRadiusMetersFlow
+        ) { address, lat, lng, radius ->
+            WorkLocationSnapshot(
+                address = address,
+                lat = lat,
+                lng = lng,
+                radiusMeters = radius
+            )
+        }
+    ) { lastTime, lastStatus, location ->
         WorkChargingGeoSnapshot(
             lastSyncTime = lastTime,
             lastSyncStatus = lastStatus,
-            workLocationLat = lat,
-            workLocationLng = lng,
-            workLocationRadiusMeters = radius
+            location = location
         )
     }
 ) { flags, window, geo ->
@@ -421,9 +434,10 @@ private fun buildWorkChargingFlow(
         workWindowEndMinute = window.endMinute,
         lastWorkChargingSyncTime = geo.lastSyncTime,
         lastWorkChargingSyncStatus = geo.lastSyncStatus,
-        workLocationLat = geo.workLocationLat,
-        workLocationLng = geo.workLocationLng,
-        workLocationRadiusMeters = geo.workLocationRadiusMeters
+        workLocationAddress = geo.location.address,
+        workLocationLat = geo.location.lat,
+        workLocationLng = geo.location.lng,
+        workLocationRadiusMeters = geo.location.radiusMeters
     )
 }
 
