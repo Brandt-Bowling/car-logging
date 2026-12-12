@@ -261,12 +261,18 @@ internal fun formatGoogleDriveSettingsSubtitle(
 }
 
 internal fun formatGeofenceRadius(radiusMeters: Int): String {
-    val clamped = radiusMeters.coerceIn(100, 2000)
-    return if (clamped >= 1000 && clamped % 1000 == 0) {
-        "${clamped / 1000} km"
-    } else {
-        "${clamped}m"
-    }
+    val miles = radiusMeters.coerceIn(100, 2000) / METERS_PER_MILE
+    val text = String.format(Locale.US, "%.2f", miles).trimEnd('0').trimEnd('.')
+    return "$text mi"
+}
+
+internal const val METERS_PER_MILE = 1609.344
+
+internal fun milesToMeters(miles: Double): Int = Math.round(miles * METERS_PER_MILE).toInt()
+
+internal fun nearestPresetMeters(radiusMeters: Int, presets: List<Int>): Int? {
+    val best = presets.minByOrNull { kotlin.math.abs(it - radiusMeters) } ?: return null
+    return best.takeIf { kotlin.math.abs(it - radiusMeters) <= 40 }
 }
 
 internal fun formatWorkLocationSubtitle(

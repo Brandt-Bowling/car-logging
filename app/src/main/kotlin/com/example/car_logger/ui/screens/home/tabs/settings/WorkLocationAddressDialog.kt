@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.example.car_logger.services.GeocodedWorkLocation
 import java.util.Locale
 
-private val WORK_RADIUS_PRESETS_METERS = listOf(250, 500, 1000, 2000)
+private val WORK_RADIUS_PRESETS_METERS = listOf(0.25, 0.5, 1.0).map(::milesToMeters)
 
 @Immutable
 internal data class WorkLocationDialogCallbacks(
@@ -69,7 +69,7 @@ internal fun WorkLocationAddressDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Enter your workplace address so work charging checks can match sessions there without needing to read your car's GPS first.",
+                    text = "Enter your work address and we'll log free charging when your car is parked there.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -107,7 +107,7 @@ internal fun WorkLocationAddressDialog(
                     supportingText = {
                         val text = state.errorMessage
                             ?: state.infoMessage
-                            ?: "Street address, workplace name, or lat, lng"
+                            ?: "Street address or workplace name"
                         val color = if (state.errorMessage != null) {
                             MaterialTheme.colorScheme.error
                         } else {
@@ -267,7 +267,7 @@ private fun WorkLocationSelectedPreviewCard(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
-                text = "Geofence center",
+                text = "Work location",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -303,7 +303,7 @@ private fun WorkLocationRadiusSelector(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
-            text = "Geofence radius (${formatGeofenceRadius(radiusMeters)})",
+            text = "How close counts as at work? (${formatGeofenceRadius(radiusMeters)})",
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold
         )
@@ -312,7 +312,7 @@ private fun WorkLocationRadiusSelector(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             WORK_RADIUS_PRESETS_METERS.forEach { presetMeters ->
-                val selected = radiusMeters == presetMeters
+                val selected = nearestPresetMeters(radiusMeters, WORK_RADIUS_PRESETS_METERS) == presetMeters
                 FilterChip(
                     selected = selected,
                     onClick = { onRadiusChange(presetMeters) },

@@ -99,7 +99,7 @@ internal fun WorkChargingSettingsSection(
                 )
                 if (hasWorkLocation && state.teslaConnected && !state.hasTeslaLocationScope) {
                     ChargingPermissionBanner(
-                        text = "Enable vehicle_location in Tesla Developer Portal and reconnect so work charging checks can verify your car is inside this geofence.",
+                        text = "Allow location access for your Tesla so we can confirm it's at work, then reconnect.",
                         containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
                         borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f),
                         linkLabel = "Portal",
@@ -291,7 +291,7 @@ private fun WorkLocationRow(
             Column(modifier = Modifier.weight(1f)) {
                 LabelWithInfoTooltip(
                     label = "Work location",
-                    tooltipDescription = "Optional. Sets your workplace geofence by address so charging checks verify your car is at work instead of relying on your Home Wall Connector filter.",
+                    tooltipDescription = "Optional. Enter your work address so we can tell when your car is charging at work.",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold
                 )

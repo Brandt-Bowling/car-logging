@@ -128,7 +128,7 @@ class AndroidWorkLocationGeocoder internal constructor(
                     WorkLocationGeocodeResult.NotFound
                 } else {
                     WorkLocationGeocodeResult.Error(
-                        "Couldn't reach address lookup service. Check your connection or enter coordinates (lat, lng)."
+                        "Couldn't reach address lookup service. Check your connection and try again."
                     )
                 }
             }

@@ -2,6 +2,8 @@ package com.example.car_logger
 
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.ui.screens.home.tabs.settings.formatGeofenceRadius
+import com.example.car_logger.ui.screens.home.tabs.settings.milesToMeters
+import com.example.car_logger.ui.screens.home.tabs.settings.nearestPresetMeters
 import com.example.car_logger.ui.screens.home.tabs.settings.formatSmartcarDcSubtitle
 import com.example.car_logger.ui.screens.home.tabs.settings.formatSuperchargerSubtitle
 import com.example.car_logger.ui.screens.home.tabs.settings.formatVehicleSyncSubtitle
@@ -457,14 +459,21 @@ class SettingsSyncFormattingTest {
     }
 
     @Test
-    fun `formatGeofenceRadius formats meters and kilometers with clamping`() {
-        assertEquals("100m", formatGeofenceRadius(50))
-        assertEquals("250m", formatGeofenceRadius(250))
-        assertEquals("500m", formatGeofenceRadius(500))
-        assertEquals("1 km", formatGeofenceRadius(1000))
-        assertEquals("1500m", formatGeofenceRadius(1500))
-        assertEquals("2 km", formatGeofenceRadius(2000))
-        assertEquals("2 km", formatGeofenceRadius(5000))
+    fun `formatGeofenceRadius shows miles with clamping`() {
+        assertEquals("0.06 mi", formatGeofenceRadius(50))
+        assertEquals("0.25 mi", formatGeofenceRadius(402))
+        assertEquals("0.5 mi", formatGeofenceRadius(805))
+        assertEquals("1 mi", formatGeofenceRadius(1609))
+        assertEquals("0.31 mi", formatGeofenceRadius(500))
+        assertEquals("1.24 mi", formatGeofenceRadius(5000))
+    }
+
+    @Test
+    fun `nearestPresetMeters matches presets within tolerance only`() {
+        val presets = listOf(0.25, 0.5, 1.0).map(::milesToMeters)
+        assertEquals(805, nearestPresetMeters(805, presets))
+        assertEquals(805, nearestPresetMeters(820, presets))
+        assertEquals(null, nearestPresetMeters(500, presets))
     }
 
     @Test
@@ -488,7 +497,7 @@ class SettingsSyncFormattingTest {
             )
         )
         assertEquals(
-            "123 Main St, Detroit, MI · 500m",
+            "123 Main St, Detroit, MI · 0.31 mi",
             formatWorkLocationSubtitle(
                 address = "  123 Main St, Detroit, MI  ",
                 lat = 42.3314,
@@ -497,7 +506,7 @@ class SettingsSyncFormattingTest {
             )
         )
         assertEquals(
-            "123 Main St, Detroit, MI · 2 km",
+            "123 Main St, Detroit, MI · 1.24 mi",
             formatWorkLocationSubtitle(
                 address = "123 Main St, Detroit, MI",
                 lat = 42.3314,
@@ -506,7 +515,7 @@ class SettingsSyncFormattingTest {
             )
         )
         assertEquals(
-            "Saved (42.3314, -83.0458 · 1 km)",
+            "Saved (42.3314, -83.0458 · 0.62 mi)",
             formatWorkLocationSubtitle(
                 address = null,
                 lat = 42.3314,
@@ -515,7 +524,7 @@ class SettingsSyncFormattingTest {
             )
         )
         assertEquals(
-            "Saved (42.3314, -83.0458 · 250m)",
+            "Saved (42.3314, -83.0458 · 0.16 mi)",
             formatWorkLocationSubtitle(
                 address = "   ",
                 lat = 42.3314,

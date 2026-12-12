@@ -508,7 +508,7 @@ class SettingsViewModel(
         val trimmedQuery = current.query.trim()
         if (trimmedQuery.isEmpty()) {
             _dialogState.value = current.copy(
-                errorMessage = "Enter a workplace address or coordinates",
+                errorMessage = "Enter your work address",
                 infoMessage = null
             )
             return
@@ -531,7 +531,7 @@ class SettingsViewModel(
                             isSearching = false,
                             candidates = emptyList(),
                             selectedLocation = null,
-                            errorMessage = "No matching address found. Try adding city/state or coordinates (lat, lng).",
+                            errorMessage = "No matching address found. Try adding the city and state.",
                             infoMessage = null
                         )
                     } else {
@@ -554,7 +554,7 @@ class SettingsViewModel(
                         isSearching = false,
                         candidates = emptyList(),
                         selectedLocation = null,
-                        errorMessage = "No matching address found. Try adding city/state or coordinates (lat, lng).",
+                        errorMessage = "No matching address found. Try adding the city and state.",
                         infoMessage = null
                     )
                 }
@@ -590,7 +590,7 @@ class SettingsViewModel(
         val trimmedQuery = current.query.trim()
         if (trimmedQuery.isEmpty()) {
             _dialogState.value = current.copy(
-                errorMessage = "Enter a workplace address or coordinates",
+                errorMessage = "Enter your work address",
                 infoMessage = null
             )
             return
@@ -615,7 +615,7 @@ class SettingsViewModel(
                                 isSearching = false,
                                 candidates = emptyList(),
                                 selectedLocation = null,
-                                errorMessage = "No matching address found. Try adding city/state or coordinates (lat, lng).",
+                                errorMessage = "No matching address found. Try adding the city and state.",
                                 infoMessage = null
                             )
                         }
@@ -645,7 +645,7 @@ class SettingsViewModel(
                         isSearching = false,
                         candidates = emptyList(),
                         selectedLocation = null,
-                        errorMessage = "No matching address found. Try adding city/state or coordinates (lat, lng).",
+                        errorMessage = "No matching address found. Try adding the city and state.",
                         infoMessage = null
                     )
                 }
