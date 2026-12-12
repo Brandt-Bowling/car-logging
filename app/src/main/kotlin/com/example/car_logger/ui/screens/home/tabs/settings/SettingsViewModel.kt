@@ -12,15 +12,21 @@ import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.entity.CarEntity
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.di.AppContainer
+import com.example.car_logger.services.AndroidWorkLocationGeocoder
 import com.example.car_logger.services.DriveAuthState
 import com.example.car_logger.services.DriveAuthorizationRequestResult
 import com.example.car_logger.services.GasPriceSyncResult
 import com.example.car_logger.services.GasPriceSyncService
+import com.example.car_logger.services.GeocodedWorkLocation
 import com.example.car_logger.services.GoogleDriveService
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.SyncSchedulerController
 import com.example.car_logger.services.WallConnectorType
+import com.example.car_logger.services.WorkLocationGeocodeResult
+import com.example.car_logger.services.WorkLocationGeocoder
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -40,13 +46,17 @@ class SettingsViewModel(
     private val syncSchedulerController: SyncSchedulerController,
     private val garageBackupController: GarageBackupController? = null,
     private val gasPriceSnapshotDao: GasPriceSnapshotDao? = null,
-    private val gasPriceSyncService: GasPriceSyncService? = null
+    private val gasPriceSyncService: GasPriceSyncService? = null,
+    private val workLocationGeocoder: WorkLocationGeocoder =
+        AndroidWorkLocationGeocoder(httpClient = AppContainer.defaultHttpClient)
 ) : ViewModel() {
 
     private val _dialogState = MutableStateFlow<SettingsDialogState>(SettingsDialogState.None)
     private val _isGasPriceSyncing = MutableStateFlow(false)
     private val _events = MutableSharedFlow<SettingsUiEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<SettingsUiEvent> = _events.asSharedFlow()
+
+    private var workLocationLookupJob: Job? = null
 
     val uiState: StateFlow<SettingsUiState> = buildSettingsUiStateFlow(
         carsFlow = carDao.getAllCars().map { list -> list.map(CarEntity::toModel) },
@@ -61,6 +71,7 @@ class SettingsViewModel(
         preferencesManager = preferencesManager,
         odometerSyncService = odometerSyncService,
         syncSchedulerController = syncSchedulerController,
+        workLocationGeocoder = workLocationGeocoder,
         emitEvent = { event -> _events.emit(event) },
         setDialog = { dialog -> _dialogState.value = dialog },
         currentUiState = { uiState.value },
@@ -86,6 +97,8 @@ class SettingsViewModel(
     }
 
     fun dismissDialog() {
+        workLocationLookupJob?.cancel()
+        workLocationLookupJob = null
         _dialogState.value = SettingsDialogState.None
     }
 
@@ -432,8 +445,220 @@ class SettingsViewModel(
 
     fun clearWorkLocation() = viewModelScope.launch { chargingActions.clearWorkLocation() }
 
-    fun captureWorkLocation(forceWake: Boolean = false) =
-        viewModelScope.launch { chargingActions.captureWorkLocation(forceWake) }
+    fun openWorkLocationDialog() {
+        workLocationLookupJob?.cancel()
+        workLocationLookupJob = null
+        val work = uiState.value.workCharging
+        val lat = work.workLocationLat
+        val lng = work.workLocationLng
+        val savedAddress = work.workLocationAddress?.trim()?.takeIf { it.isNotEmpty() }
+        val hasSaved = lat != null && lng != null
+        val isLegacyCoordOnly = hasSaved && savedAddress == null
+        val existingLocation = if (hasSaved) {
+            GeocodedWorkLocation(
+                formattedAddress = savedAddress ?: String.format(Locale.US, "%.4f, %.4f", lat, lng),
+                latitude = lat!!,
+                longitude = lng!!
+            )
+        } else {
+            null
+        }
+        _dialogState.value = SettingsDialogState.WorkLocation(
+            query = savedAddress.orEmpty(),
+            radiusMeters = work.workLocationRadiusMeters,
+            selectedLocation = existingLocation,
+            hasSavedLocation = hasSaved,
+            isLegacyCoordinateOnly = isLegacyCoordOnly
+        )
+    }
+
+    fun updateWorkLocationQuery(query: String) {
+        val current = _dialogState.value as? SettingsDialogState.WorkLocation ?: return
+        if (current.query == query) return
+        workLocationLookupJob?.cancel()
+        workLocationLookupJob = null
+        _dialogState.value = current.copy(
+            query = query,
+            isSearching = false,
+            errorMessage = null,
+            infoMessage = null,
+            candidates = emptyList(),
+            selectedLocation = null,
+            isLegacyCoordinateOnly = false
+        )
+    }
+
+    fun updateWorkLocationRadius(radiusMeters: Int) {
+        val current = _dialogState.value as? SettingsDialogState.WorkLocation ?: return
+        _dialogState.value = current.copy(radiusMeters = radiusMeters.coerceIn(100, 2000))
+    }
+
+    fun selectWorkLocationCandidate(candidate: GeocodedWorkLocation) {
+        val current = _dialogState.value as? SettingsDialogState.WorkLocation ?: return
+        _dialogState.value = current.copy(
+            selectedLocation = candidate,
+            errorMessage = null,
+            infoMessage = null,
+            isLegacyCoordinateOnly = false
+        )
+    }
+
+    fun searchWorkLocationAddress() {
+        val current = _dialogState.value as? SettingsDialogState.WorkLocation ?: return
+        val trimmedQuery = current.query.trim()
+        if (trimmedQuery.isEmpty()) {
+            _dialogState.value = current.copy(
+                errorMessage = "Enter your work address",
+                infoMessage = null
+            )
+            return
+        }
+        workLocationLookupJob?.cancel()
+        _dialogState.value = current.copy(
+            isSearching = true,
+            errorMessage = null,
+            infoMessage = null
+        )
+        workLocationLookupJob = viewModelScope.launch {
+            val result = chargingActions.geocodeWorkLocation(trimmedQuery)
+            val latest = _dialogState.value as? SettingsDialogState.WorkLocation ?: return@launch
+            if (latest.query.trim() != trimmedQuery) return@launch
+            when (result) {
+                is WorkLocationGeocodeResult.Matches -> {
+                    val locations = result.locations
+                    if (locations.isEmpty()) {
+                        _dialogState.value = latest.copy(
+                            isSearching = false,
+                            candidates = emptyList(),
+                            selectedLocation = null,
+                            errorMessage = "No matching address found. Try adding the city and state.",
+                            infoMessage = null
+                        )
+                    } else {
+                        _dialogState.value = latest.copy(
+                            isSearching = false,
+                            candidates = locations,
+                            selectedLocation = locations.first(),
+                            errorMessage = null,
+                            infoMessage = if (locations.size > 1) {
+                                "Multiple matches found — select your workplace"
+                            } else {
+                                null
+                            },
+                            isLegacyCoordinateOnly = false
+                        )
+                    }
+                }
+                WorkLocationGeocodeResult.NotFound -> {
+                    _dialogState.value = latest.copy(
+                        isSearching = false,
+                        candidates = emptyList(),
+                        selectedLocation = null,
+                        errorMessage = "No matching address found. Try adding the city and state.",
+                        infoMessage = null
+                    )
+                }
+                is WorkLocationGeocodeResult.Error -> {
+                    _dialogState.value = latest.copy(
+                        isSearching = false,
+                        errorMessage = result.message,
+                        infoMessage = null
+                    )
+                }
+            }
+        }
+    }
+
+    fun saveWorkLocation() {
+        val current = _dialogState.value as? SettingsDialogState.WorkLocation ?: return
+        if (current.isSearching) return
+
+        val selected = current.selectedLocation
+        if (selected != null) {
+            val addressToSave = if (current.isLegacyCoordinateOnly) null else selected.formattedAddress
+            viewModelScope.launch {
+                chargingActions.saveWorkLocation(
+                    lat = selected.latitude,
+                    lng = selected.longitude,
+                    radiusMeters = current.radiusMeters,
+                    address = addressToSave
+                )
+            }
+            return
+        }
+
+        val trimmedQuery = current.query.trim()
+        if (trimmedQuery.isEmpty()) {
+            _dialogState.value = current.copy(
+                errorMessage = "Enter your work address",
+                infoMessage = null
+            )
+            return
+        }
+
+        workLocationLookupJob?.cancel()
+        _dialogState.value = current.copy(
+            isSearching = true,
+            errorMessage = null,
+            infoMessage = null
+        )
+        workLocationLookupJob = viewModelScope.launch {
+            val result = chargingActions.geocodeWorkLocation(trimmedQuery)
+            val latest = _dialogState.value as? SettingsDialogState.WorkLocation ?: return@launch
+            if (latest.query.trim() != trimmedQuery) return@launch
+            when (result) {
+                is WorkLocationGeocodeResult.Matches -> {
+                    val locations = result.locations
+                    when {
+                        locations.isEmpty() -> {
+                            _dialogState.value = latest.copy(
+                                isSearching = false,
+                                candidates = emptyList(),
+                                selectedLocation = null,
+                                errorMessage = "No matching address found. Try adding the city and state.",
+                                infoMessage = null
+                            )
+                        }
+                        locations.size == 1 -> {
+                            val match = locations.first()
+                            chargingActions.saveWorkLocation(
+                                lat = match.latitude,
+                                lng = match.longitude,
+                                radiusMeters = latest.radiusMeters,
+                                address = match.formattedAddress
+                            )
+                        }
+                        else -> {
+                            _dialogState.value = latest.copy(
+                                isSearching = false,
+                                candidates = locations,
+                                selectedLocation = locations.first(),
+                                errorMessage = null,
+                                infoMessage = "Multiple matches found — confirm your workplace and tap Save",
+                                isLegacyCoordinateOnly = false
+                            )
+                        }
+                    }
+                }
+                WorkLocationGeocodeResult.NotFound -> {
+                    _dialogState.value = latest.copy(
+                        isSearching = false,
+                        candidates = emptyList(),
+                        selectedLocation = null,
+                        errorMessage = "No matching address found. Try adding the city and state.",
+                        infoMessage = null
+                    )
+                }
+                is WorkLocationGeocodeResult.Error -> {
+                    _dialogState.value = latest.copy(
+                        isSearching = false,
+                        errorMessage = result.message,
+                        infoMessage = null
+                    )
+                }
+            }
+        }
+    }
 
     fun syncSuperchargers() = viewModelScope.launch { chargingActions.syncSuperchargers() }
 

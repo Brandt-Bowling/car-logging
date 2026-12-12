@@ -24,7 +24,6 @@ import com.example.car_logger.services.telemetry.TeslaSuperchargerParser
 import com.example.car_logger.services.telemetry.TeslaSuperchargerSyncer
 import com.example.car_logger.services.telemetry.TeslaWorkChargeEvaluator
 import com.example.car_logger.services.telemetry.TeslaWorkChargingSyncer
-import com.example.car_logger.services.telemetry.TeslaWorkLocationCapturer
 import com.example.car_logger.services.telemetry.WallConnectorDeviceParser
 import com.example.car_logger.services.telemetry.WallConnectorParser
 import com.example.car_logger.services.telemetry.WallConnectorSyncer
@@ -60,7 +59,6 @@ class OdometerSyncService(
     private val teslaWorkChargingSyncer = TeslaWorkChargingSyncer(
         preferencesManager, carDao, odometerLogDao, chargingSessionDao, teslaAuthClient, wallConnectorSyncer, stateSink
     )
-    private val teslaWorkLocationCapturer = TeslaWorkLocationCapturer(preferencesManager, teslaAuthClient, stateSink)
     private val teslaSuperchargerSyncer = TeslaSuperchargerSyncer(preferencesManager, chargingSessionDao, teslaAuthClient, stateSink)
     private val smartcarDcChargingSyncer = SmartcarDcChargingSyncer(
         preferencesManager, chargingSessionDao, client, smartcarAuthClient, stateSink
@@ -181,9 +179,6 @@ class OdometerSyncService(
         forceWake: Boolean = false,
         syncHomeChargersFirst: Boolean = true
     ): WorkChargingSyncResult = teslaWorkChargingSyncer.syncTeslaWorkCharging(cars, forceWake, syncHomeChargersFirst)
-
-    suspend fun captureCurrentTeslaWorkLocation(cars: List<Car>, forceWake: Boolean = false): WorkLocationCaptureResult =
-        teslaWorkLocationCapturer.captureCurrentTeslaWorkLocation(cars, forceWake)
 
     suspend fun syncTeslaSuperchargerCharging(
         cars: List<Car>,

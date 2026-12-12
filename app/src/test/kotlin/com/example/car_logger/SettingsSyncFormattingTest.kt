@@ -1,11 +1,15 @@
 package com.example.car_logger
 
 import com.example.car_logger.data.local.PreferencesManager
+import com.example.car_logger.ui.screens.home.tabs.settings.formatGeofenceRadius
+import com.example.car_logger.ui.screens.home.tabs.settings.milesToMeters
+import com.example.car_logger.ui.screens.home.tabs.settings.nearestPresetMeters
 import com.example.car_logger.ui.screens.home.tabs.settings.formatSmartcarDcSubtitle
 import com.example.car_logger.ui.screens.home.tabs.settings.formatSuperchargerSubtitle
 import com.example.car_logger.ui.screens.home.tabs.settings.formatVehicleSyncSubtitle
 import com.example.car_logger.ui.screens.home.tabs.settings.formatWallConnectorSubtitle
 import com.example.car_logger.ui.screens.home.tabs.settings.formatWorkChargingSubtitle
+import com.example.car_logger.ui.screens.home.tabs.settings.formatWorkLocationSubtitle
 import com.example.car_logger.ui.screens.home.tabs.settings.isSuperchargerScopeError
 import com.example.car_logger.ui.screens.home.tabs.settings.isWallConnectorErrorStatus
 import org.junit.Assert.assertEquals
@@ -450,6 +454,82 @@ class SettingsSyncFormattingTest {
                 lastSyncStatus = null,
                 syncEnabled = true,
                 nowMs = nowMs
+            )
+        )
+    }
+
+    @Test
+    fun `formatGeofenceRadius shows miles with clamping`() {
+        assertEquals("0.06 mi", formatGeofenceRadius(50))
+        assertEquals("0.25 mi", formatGeofenceRadius(402))
+        assertEquals("0.5 mi", formatGeofenceRadius(805))
+        assertEquals("1 mi", formatGeofenceRadius(1609))
+        assertEquals("0.31 mi", formatGeofenceRadius(500))
+        assertEquals("1.24 mi", formatGeofenceRadius(5000))
+    }
+
+    @Test
+    fun `nearestPresetMeters matches presets within tolerance only`() {
+        val presets = listOf(0.25, 0.5, 1.0).map(::milesToMeters)
+        assertEquals(805, nearestPresetMeters(805, presets))
+        assertEquals(805, nearestPresetMeters(820, presets))
+        assertEquals(null, nearestPresetMeters(500, presets))
+    }
+
+    @Test
+    fun `formatWorkLocationSubtitle handles unset, address-backed, and legacy coordinate-only saves`() {
+        assertEquals(
+            "Not set",
+            formatWorkLocationSubtitle(
+                address = null,
+                lat = null,
+                lng = null,
+                radiusMeters = 500
+            )
+        )
+        assertEquals(
+            "Not set",
+            formatWorkLocationSubtitle(
+                address = "123 Main St",
+                lat = 42.3314,
+                lng = null,
+                radiusMeters = 500
+            )
+        )
+        assertEquals(
+            "123 Main St, Detroit, MI · 0.31 mi",
+            formatWorkLocationSubtitle(
+                address = "  123 Main St, Detroit, MI  ",
+                lat = 42.3314,
+                lng = -83.0458,
+                radiusMeters = 500
+            )
+        )
+        assertEquals(
+            "123 Main St, Detroit, MI · 1.24 mi",
+            formatWorkLocationSubtitle(
+                address = "123 Main St, Detroit, MI",
+                lat = 42.3314,
+                lng = -83.0458,
+                radiusMeters = 2000
+            )
+        )
+        assertEquals(
+            "Saved (42.3314, -83.0458 · 0.62 mi)",
+            formatWorkLocationSubtitle(
+                address = null,
+                lat = 42.3314,
+                lng = -83.0458,
+                radiusMeters = 1000
+            )
+        )
+        assertEquals(
+            "Saved (42.3314, -83.0458 · 0.16 mi)",
+            formatWorkLocationSubtitle(
+                address = "   ",
+                lat = 42.3314,
+                lng = -83.0458,
+                radiusMeters = 250
             )
         )
     }

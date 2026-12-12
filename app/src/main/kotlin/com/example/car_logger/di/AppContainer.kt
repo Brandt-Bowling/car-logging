@@ -24,6 +24,7 @@ import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.vehicle.ComparisonVehicleCatalog
 import com.example.car_logger.data.vehicle.VehicleImageRepository
 import com.example.car_logger.services.AndroidSyncSchedulerController
+import com.example.car_logger.services.AndroidWorkLocationGeocoder
 import com.example.car_logger.services.AutoDevService
 import com.example.car_logger.services.DriveReceiptSyncUseCase
 import com.example.car_logger.services.FuelEconomyApiClient
@@ -32,6 +33,7 @@ import com.example.car_logger.services.GeminiAiService
 import com.example.car_logger.services.GoogleDriveService
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.SyncSchedulerController
+import com.example.car_logger.services.WorkLocationGeocoder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import okhttp3.OkHttpClient
@@ -58,7 +60,8 @@ class AppContainer private constructor(
     driveReceiptSyncUseCaseOverride: DriveReceiptSyncUseCase? = null,
     garageBackupControllerOverride: GarageBackupController? = null,
     comparisonVehicleCatalogOverride: ComparisonVehicleCatalog? = null,
-    gasPriceSyncServiceOverride: GasPriceSyncService? = null
+    gasPriceSyncServiceOverride: GasPriceSyncService? = null,
+    workLocationGeocoderOverride: WorkLocationGeocoder? = null
 ) {
     constructor(context: Context) : this(context = context, preferencesManagerOverride = null)
 
@@ -221,6 +224,16 @@ class AppContainer private constructor(
         )
     }
 
+    val workLocationGeocoder: WorkLocationGeocoder by lazy {
+        workLocationGeocoderOverride ?: AndroidWorkLocationGeocoder(
+            context = requireAppContext(),
+            httpClient = httpClient.newBuilder()
+                .connectTimeout(GEOCODER_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .readTimeout(GEOCODER_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .build()
+        )
+    }
+
     companion object {
         const val EPA_CATALOG_ASSET_NAME = "epa_comparison_vehicles.json"
         const val CONNECT_TIMEOUT_SECONDS = 20L
@@ -228,6 +241,7 @@ class AppContainer private constructor(
         const val WRITE_TIMEOUT_SECONDS = 60L
         const val AUTO_DEV_TIMEOUT_SECONDS = 15L
         const val GEMINI_CONNECT_TIMEOUT_SECONDS = 30L
+        const val GEOCODER_TIMEOUT_SECONDS = 10L
 
         val defaultHttpClient: OkHttpClient by lazy {
             OkHttpClient.Builder()
@@ -270,7 +284,8 @@ class AppContainer private constructor(
             comparisonVehicleCatalog: ComparisonVehicleCatalog? = null,
             gasPriceSnapshotDao: GasPriceSnapshotDao? = null,
             fuelFillUpDao: FuelFillUpDao? = null,
-            gasPriceSyncService: GasPriceSyncService? = null
+            gasPriceSyncService: GasPriceSyncService? = null,
+            workLocationGeocoder: WorkLocationGeocoder? = null
         ): AppContainer = AppContainer(
             context = null,
             preferencesManagerOverride = preferencesManager,
@@ -305,7 +320,9 @@ class AppContainer private constructor(
                 bundledEntriesLoader = { ByteArrayInputStream("[]".toByteArray()) },
                 fuelEconomyClient = FuelEconomyApiClient(httpClient = defaultHttpClient)
             ),
-            gasPriceSyncServiceOverride = gasPriceSyncService
+            gasPriceSyncServiceOverride = gasPriceSyncService,
+            workLocationGeocoderOverride = workLocationGeocoder
+                ?: AndroidWorkLocationGeocoder(httpClient = defaultHttpClient)
         )
 
         private object NoOpGasPriceSnapshotDao : GasPriceSnapshotDao {

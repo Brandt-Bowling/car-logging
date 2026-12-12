@@ -259,3 +259,35 @@ internal fun formatGoogleDriveSettingsSubtitle(
         currentUser?.email ?: "Not connected"
     }
 }
+
+internal fun formatGeofenceRadius(radiusMeters: Int): String {
+    val miles = radiusMeters.coerceIn(100, 2000) / METERS_PER_MILE
+    val text = String.format(Locale.US, "%.2f", miles).trimEnd('0').trimEnd('.')
+    return "$text mi"
+}
+
+internal const val METERS_PER_MILE = 1609.344
+
+internal fun milesToMeters(miles: Double): Int = Math.round(miles * METERS_PER_MILE).toInt()
+
+internal fun nearestPresetMeters(radiusMeters: Int, presets: List<Int>): Int? {
+    val best = presets.minByOrNull { kotlin.math.abs(it - radiusMeters) } ?: return null
+    return best.takeIf { kotlin.math.abs(it - radiusMeters) <= 40 }
+}
+
+internal fun formatWorkLocationSubtitle(
+    address: String?,
+    lat: Double?,
+    lng: Double?,
+    radiusMeters: Int
+): String {
+    if (lat == null || lng == null) return "Not set"
+    val radiusLabel = formatGeofenceRadius(radiusMeters)
+    val cleanAddress = address?.trim()?.takeIf { it.isNotEmpty() }
+    return if (cleanAddress != null) {
+        "$cleanAddress · $radiusLabel"
+    } else {
+        "Saved (${String.format(Locale.US, "%.4f, %.4f", lat, lng)} · $radiusLabel)"
+    }
+}
+

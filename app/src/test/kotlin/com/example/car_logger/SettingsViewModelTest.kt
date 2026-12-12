@@ -17,12 +17,15 @@ import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.DriveAccount
 import com.example.car_logger.services.DriveAuthorizationClient
 import com.example.car_logger.services.GasPriceSyncService
+import com.example.car_logger.services.GeocodedWorkLocation
 import com.example.car_logger.services.GoogleDriveService
 import com.example.car_logger.services.NoOpDriveApiClient
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.PlatformDriveAuthResult
 import com.example.car_logger.services.SyncSchedulerController
 import com.example.car_logger.services.WallConnectorType
+import com.example.car_logger.services.WorkLocationGeocodeResult
+import com.example.car_logger.services.WorkLocationGeocoder
 import com.example.car_logger.ui.screens.home.tabs.settings.SettingsDialogState
 import com.example.car_logger.ui.screens.home.tabs.settings.SettingsUiEvent
 import com.example.car_logger.ui.screens.home.tabs.settings.SettingsViewModel
@@ -100,6 +103,7 @@ class SettingsViewModelTest {
         ),
         googleDriveService: GoogleDriveService = GoogleDriveService(initialUser = null),
         gasPriceSnapshotDao: GasPriceSnapshotDao? = null,
+        workLocationGeocoder: WorkLocationGeocoder = FakeWorkLocationGeocoder { WorkLocationGeocodeResult.NotFound },
         httpHandler: ((okhttp3.Request) -> Pair<Int, String>)? = null
     ): Pair<SettingsViewModel, PreferencesManager> {
         val prefsFile = File(tempFolder.newFolder("settings_vm_${System.nanoTime()}"), "prefs.preferences_pb")
@@ -137,7 +141,8 @@ class SettingsViewModelTest {
                 odometerSyncService = odometerSyncService,
                 syncSchedulerController = scheduler,
                 gasPriceSnapshotDao = snapshotDao,
-                gasPriceSyncService = gasPriceSyncService
+                gasPriceSyncService = gasPriceSyncService,
+                workLocationGeocoder = workLocationGeocoder
             ) as T
         }
         val vm = ViewModelProvider(viewModelStore, factory)[SettingsViewModel::class.java]
@@ -396,6 +401,293 @@ class SettingsViewModelTest {
         } finally {
             collector.cancel()
             eventCollector.cancel()
+        }
+    }
+
+    @Test
+    fun `work location dialog opens unset, searches multi-match candidates, saves selected radius and address, and clears`() = runBlocking {
+        val candidateA = GeocodedWorkLocation("100 Main St, Detroit, MI", 42.3314, -83.0458)
+        val candidateB = GeocodedWorkLocation("100 Main St, Royal Oak, MI", 42.4895, -83.1446)
+        val geocoder = FakeWorkLocationGeocoder { _ ->
+            WorkLocationGeocodeResult.Matches(listOf(candidateA, candidateB))
+        }
+        val (vm, prefs) = createViewModel(workLocationGeocoder = geocoder)
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { vm.uiState.collect {} }
+        val events = mutableListOf<SettingsUiEvent>()
+        val eventCollector = launch(start = CoroutineStart.UNDISPATCHED) { vm.events.collect { events.add(it) } }
+        try {
+            vm.openWorkLocationDialog()
+            val unsetDialog = withTimeout(5_000) {
+                vm.uiState.first { it.dialog is SettingsDialogState.WorkLocation }.dialog as SettingsDialogState.WorkLocation
+            }
+            assertEquals("", unsetDialog.query)
+            assertEquals(PreferencesManager.DEFAULT_WORK_LOCATION_RADIUS_METERS, unsetDialog.radiusMeters)
+            assertNull(unsetDialog.selectedLocation)
+            assertFalse(unsetDialog.hasSavedLocation)
+            assertFalse(unsetDialog.isLegacyCoordinateOnly)
+
+            vm.updateWorkLocationQuery("100 Main St")
+            vm.searchWorkLocationAddress()
+
+            val searchedDialog = withTimeout(5_000) {
+                vm.uiState.first {
+                    val d = it.dialog as? SettingsDialogState.WorkLocation
+                    d != null && !d.isSearching && d.candidates.size == 2
+                }.dialog as SettingsDialogState.WorkLocation
+            }
+            assertEquals(candidateA, searchedDialog.selectedLocation)
+            assertEquals("Multiple matches found — select your workplace", searchedDialog.infoMessage)
+
+            vm.selectWorkLocationCandidate(candidateB)
+            vm.updateWorkLocationRadius(1000)
+            val chosenDialog = withTimeout(5_000) {
+                vm.uiState.first {
+                    val d = it.dialog as? SettingsDialogState.WorkLocation
+                    d?.selectedLocation == candidateB && d.radiusMeters == 1000
+                }.dialog as SettingsDialogState.WorkLocation
+            }
+            assertNull(chosenDialog.infoMessage)
+
+            vm.saveWorkLocation()
+            val savedState = withTimeout(5_000) {
+                vm.uiState.first {
+                    it.dialog == SettingsDialogState.None &&
+                        it.workCharging.workLocationAddress == candidateB.formattedAddress
+                }
+            }
+            assertEquals(candidateB.latitude, savedState.workCharging.workLocationLat!!, 0.0001)
+            assertEquals(candidateB.longitude, savedState.workCharging.workLocationLng!!, 0.0001)
+            assertEquals(1000, savedState.workCharging.workLocationRadiusMeters)
+            assertEquals(candidateB.formattedAddress, prefs.getWorkLocationAddress())
+            val (lat, lng, radius) = prefs.getWorkLocation()
+            assertEquals(candidateB.latitude, lat!!, 0.0001)
+            assertEquals(candidateB.longitude, lng!!, 0.0001)
+            assertEquals(1000, radius)
+            withTimeout(5_000) {
+                while (events.none { it is SettingsUiEvent.ShowToast && it.message.contains("Saved work location") }) {
+                    kotlinx.coroutines.delay(10)
+                }
+            }
+
+            vm.clearWorkLocation()
+            val clearedState = withTimeout(5_000) {
+                vm.uiState.first {
+                    it.workCharging.workLocationLat == null &&
+                        it.workCharging.workLocationLng == null &&
+                        it.workCharging.workLocationAddress == null
+                }
+            }
+            assertNull(clearedState.workCharging.workLocationAddress)
+            assertNull(prefs.getWorkLocationAddress())
+            assertNull(prefs.getWorkLocation().first)
+            assertNull(prefs.getWorkLocation().second)
+            withTimeout(5_000) {
+                while (events.none { it is SettingsUiEvent.ShowToast && it.message == "Cleared work location" }) {
+                    kotlinx.coroutines.delay(10)
+                }
+            }
+        } finally {
+            collector.cancel()
+            eventCollector.cancel()
+        }
+    }
+
+    @Test
+    fun `work location direct save handles unambiguous single match and keeps multi-match open for confirmation`() = runBlocking {
+        val singleMatch = GeocodedWorkLocation("1600 Amphitheatre Pkwy, Mountain View, CA", 37.4220, -122.0841)
+        val multiA = GeocodedWorkLocation("500 Oak St, Town A", 40.0, -80.0)
+        val multiB = GeocodedWorkLocation("500 Oak St, Town B", 41.0, -81.0)
+        val geocoder = FakeWorkLocationGeocoder { query ->
+            if (query.contains("Amphitheatre")) {
+                WorkLocationGeocodeResult.Matches(listOf(singleMatch))
+            } else {
+                WorkLocationGeocodeResult.Matches(listOf(multiA, multiB))
+            }
+        }
+        val (vm, prefs) = createViewModel(workLocationGeocoder = geocoder)
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { vm.uiState.collect {} }
+        try {
+            vm.openWorkLocationDialog()
+            vm.updateWorkLocationQuery("1600 Amphitheatre Pkwy")
+            vm.updateWorkLocationRadius(250)
+            vm.saveWorkLocation()
+
+            val afterSingleSave = withTimeout(5_000) {
+                vm.uiState.first {
+                    it.dialog == SettingsDialogState.None &&
+                        it.workCharging.workLocationAddress == singleMatch.formattedAddress
+                }
+            }
+            assertEquals(250, afterSingleSave.workCharging.workLocationRadiusMeters)
+            assertEquals(37.4220, prefs.getWorkLocation().first!!, 0.0001)
+
+            vm.openWorkLocationDialog()
+            vm.updateWorkLocationQuery("500 Oak St")
+            vm.saveWorkLocation()
+
+            val multiDialog = withTimeout(5_000) {
+                vm.uiState.first {
+                    val d = it.dialog as? SettingsDialogState.WorkLocation
+                    d != null && !d.isSearching && d.candidates.size == 2
+                }.dialog as SettingsDialogState.WorkLocation
+            }
+            assertEquals(multiA, multiDialog.selectedLocation)
+            assertEquals("Multiple matches found — confirm your workplace and tap Save", multiDialog.infoMessage)
+            // Still hasn't overwritten previous saved location until user confirms Save
+            assertEquals(singleMatch.formattedAddress, prefs.getWorkLocationAddress())
+
+            vm.saveWorkLocation()
+            withTimeout(5_000) {
+                vm.uiState.first {
+                    it.dialog == SettingsDialogState.None &&
+                        it.workCharging.workLocationAddress == multiA.formattedAddress
+                }
+            }
+            assertEquals(multiA.formattedAddress, prefs.getWorkLocationAddress())
+        } finally {
+            collector.cancel()
+        }
+    }
+
+    @Test
+    fun `work location NotFound, Error, and query edit invalidation behave safely`() = runBlocking {
+        val candidate = GeocodedWorkLocation("2000 Brush St, Detroit, MI", 42.3400, -83.0456)
+        var mode = "not_found"
+        val geocoder = FakeWorkLocationGeocoder { _ ->
+            when (mode) {
+                "not_found" -> WorkLocationGeocodeResult.NotFound
+                "error" -> WorkLocationGeocodeResult.Error("Network unavailable")
+                else -> WorkLocationGeocodeResult.Matches(listOf(candidate))
+            }
+        }
+        val (vm, prefs) = createViewModel(workLocationGeocoder = geocoder)
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { vm.uiState.collect {} }
+        try {
+            vm.openWorkLocationDialog()
+            vm.updateWorkLocationQuery("Nonexistent Blvd")
+            vm.searchWorkLocationAddress()
+
+            val notFoundDialog = withTimeout(5_000) {
+                vm.uiState.first {
+                    val d = it.dialog as? SettingsDialogState.WorkLocation
+                    d != null && !d.isSearching && d.errorMessage != null
+                }.dialog as SettingsDialogState.WorkLocation
+            }
+            assertTrue(notFoundDialog.errorMessage!!.contains("No matching address found"))
+            assertNull(notFoundDialog.selectedLocation)
+
+            mode = "error"
+            vm.saveWorkLocation()
+            val errorDialog = withTimeout(5_000) {
+                vm.uiState.first {
+                    val d = it.dialog as? SettingsDialogState.WorkLocation
+                    d != null && !d.isSearching && d.errorMessage == "Network unavailable"
+                }.dialog as SettingsDialogState.WorkLocation
+            }
+            assertNull(errorDialog.selectedLocation)
+
+            // Search finds a candidate, then editing the query invalidates selectedLocation & candidates
+            mode = "found"
+            vm.searchWorkLocationAddress()
+            withTimeout(5_000) {
+                vm.uiState.first {
+                    val d = it.dialog as? SettingsDialogState.WorkLocation
+                    d?.selectedLocation == candidate
+                }
+            }
+
+            vm.updateWorkLocationQuery("Different street")
+            val invalidatedDialog = withTimeout(5_000) {
+                vm.uiState.first {
+                    val d = it.dialog as? SettingsDialogState.WorkLocation
+                    d?.query == "Different street"
+                }.dialog as SettingsDialogState.WorkLocation
+            }
+            assertNull(invalidatedDialog.selectedLocation)
+            assertTrue(invalidatedDialog.candidates.isEmpty())
+            assertNull(prefs.getWorkLocation().first)
+        } finally {
+            collector.cancel()
+        }
+    }
+
+    @Test
+    fun `editing radius only on saved address-backed and legacy coord-only work locations skips geocoding`() = runBlocking {
+        val geocoder = FakeWorkLocationGeocoder {
+            error("Geocoder should not be called when only radius changes")
+        }
+        val (vm, prefs) = createViewModel(workLocationGeocoder = geocoder)
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { vm.uiState.collect {} }
+        try {
+            // 1. Legacy coordinate-only saved location
+            prefs.setWorkLocation(42.3314, -83.0458, 500)
+            withTimeout(5_000) {
+                vm.uiState.first {
+                    it.workCharging.workLocationLat == 42.3314 && it.workCharging.workLocationAddress == null
+                }
+            }
+
+            vm.openWorkLocationDialog()
+            val legacyDialog = withTimeout(5_000) {
+                vm.uiState.first { it.dialog is SettingsDialogState.WorkLocation }.dialog as SettingsDialogState.WorkLocation
+            }
+            assertTrue(legacyDialog.hasSavedLocation)
+            assertTrue(legacyDialog.isLegacyCoordinateOnly)
+            assertEquals("", legacyDialog.query)
+            assertEquals("42.3314, -83.0458", legacyDialog.selectedLocation?.formattedAddress)
+
+            vm.updateWorkLocationRadius(2000)
+            vm.saveWorkLocation()
+            withTimeout(5_000) {
+                vm.uiState.first {
+                    it.dialog == SettingsDialogState.None && it.workCharging.workLocationRadiusMeters == 2000
+                }
+            }
+            assertNull(prefs.getWorkLocationAddress())
+            assertEquals(2000, prefs.getWorkLocation().third)
+            assertEquals(0, geocoder.callCount)
+
+            // 2. Address-backed saved location
+            prefs.setWorkLocation(37.4220, -122.0841, 500, address = "1600 Amphitheatre Pkwy, Mountain View, CA")
+            withTimeout(5_000) {
+                vm.uiState.first {
+                    it.workCharging.workLocationAddress == "1600 Amphitheatre Pkwy, Mountain View, CA" &&
+                        it.workCharging.workLocationRadiusMeters == 500
+                }
+            }
+
+            vm.openWorkLocationDialog()
+            val addressDialog = withTimeout(5_000) {
+                vm.uiState.first { it.dialog is SettingsDialogState.WorkLocation }.dialog as SettingsDialogState.WorkLocation
+            }
+            assertTrue(addressDialog.hasSavedLocation)
+            assertFalse(addressDialog.isLegacyCoordinateOnly)
+            assertEquals("1600 Amphitheatre Pkwy, Mountain View, CA", addressDialog.query)
+
+            vm.updateWorkLocationRadius(250)
+            vm.saveWorkLocation()
+            withTimeout(5_000) {
+                vm.uiState.first {
+                    it.dialog == SettingsDialogState.None && it.workCharging.workLocationRadiusMeters == 250
+                }
+            }
+            assertEquals("1600 Amphitheatre Pkwy, Mountain View, CA", prefs.getWorkLocationAddress())
+            assertEquals(250, prefs.getWorkLocation().third)
+            assertEquals(0, geocoder.callCount)
+        } finally {
+            collector.cancel()
+        }
+    }
+
+    private class FakeWorkLocationGeocoder(
+        private val onGeocode: suspend (String) -> WorkLocationGeocodeResult
+    ) : WorkLocationGeocoder {
+        var callCount: Int = 0
+            private set
+
+        override suspend fun geocodeAddress(query: String, maxResults: Int): WorkLocationGeocodeResult {
+            callCount++
+            return onGeocode(query)
         }
     }
 

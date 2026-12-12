@@ -6,13 +6,15 @@ import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.SyncSchedulerController
 import com.example.car_logger.services.WallConnectorType
 import com.example.car_logger.services.WorkChargingSyncResult
-import com.example.car_logger.services.WorkLocationCaptureResult
-import java.util.Locale
+import com.example.car_logger.services.WorkLocationGeocodeResult
+import com.example.car_logger.services.WorkLocationGeocoder
+import kotlinx.coroutines.CancellationException
 
 internal class SettingsChargingActionsDelegate(
     private val preferencesManager: PreferencesManager,
     private val odometerSyncService: OdometerSyncService,
     private val syncSchedulerController: SyncSchedulerController,
+    private val workLocationGeocoder: WorkLocationGeocoder,
     private val emitEvent: suspend (SettingsUiEvent) -> Unit,
     private val setDialog: (SettingsDialogState) -> Unit,
     private val currentUiState: () -> SettingsUiState,
@@ -116,36 +118,44 @@ internal class SettingsChargingActionsDelegate(
 
     suspend fun clearWorkLocation() {
         preferencesManager.clearWorkLocation()
-        emitEvent(SettingsUiEvent.ShowToast("Cleared work GPS location"))
+        emitEvent(SettingsUiEvent.ShowToast("Cleared work location"))
     }
 
-    suspend fun captureWorkLocation(forceWake: Boolean) {
-        if (forceWake) setDialog(SettingsDialogState.None)
-        val prompt = if (forceWake) "Waking Tesla to save work location..." else "Reading Tesla location..."
-        emitEvent(SettingsUiEvent.ShowToast(prompt))
-        when (val result = odometerSyncService.captureCurrentTeslaWorkLocation(currentCars(), forceWake = forceWake)) {
-            is WorkLocationCaptureResult.Saved -> emitEvent(
-                SettingsUiEvent.ShowToast(
-                    "Saved work GPS (${String.format(Locale.US, "%.4f, %.4f", result.latitude, result.longitude)})",
-                    longDuration = true
-                )
+    suspend fun geocodeWorkLocation(query: String): WorkLocationGeocodeResult = try {
+        workLocationGeocoder.geocodeAddress(query)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        WorkLocationGeocodeResult.Error(e.message ?: "Couldn't look up address")
+    }
+
+    suspend fun saveWorkLocation(
+        lat: Double,
+        lng: Double,
+        radiusMeters: Int,
+        address: String?
+    ) {
+        val clampedRadius = radiusMeters.coerceIn(100, 2000)
+        val normalizedAddress = address?.trim()?.takeIf { it.isNotEmpty() }
+        preferencesManager.setWorkLocation(
+            lat = lat,
+            lng = lng,
+            radiusMeters = clampedRadius,
+            address = normalizedAddress
+        )
+        setDialog(SettingsDialogState.None)
+        val summary = formatWorkLocationSubtitle(
+            address = normalizedAddress,
+            lat = lat,
+            lng = lng,
+            radiusMeters = clampedRadius
+        )
+        emitEvent(
+            SettingsUiEvent.ShowToast(
+                message = "Saved work location ($summary)",
+                longDuration = true
             )
-            is WorkLocationCaptureResult.MissingScope -> {
-                setDialog(SettingsDialogState.WorkLocationMissingScope)
-                if (forceWake) emitEvent(SettingsUiEvent.ShowToast(result.message, longDuration = true))
-            }
-            is WorkLocationCaptureResult.SkippedAsleep -> {
-                if (!forceWake) {
-                    setDialog(SettingsDialogState.WorkLocationWakeConfirm)
-                } else {
-                    emitEvent(SettingsUiEvent.ShowToast(result.message, longDuration = true))
-                }
-            }
-            WorkLocationCaptureResult.NotConfigured ->
-                emitEvent(SettingsUiEvent.ShowToast("Connect Tesla first", longDuration = forceWake))
-            is WorkLocationCaptureResult.Error ->
-                emitEvent(SettingsUiEvent.ShowToast(result.message, longDuration = true))
-        }
+        )
     }
 
     suspend fun syncSuperchargers() {

@@ -99,7 +99,8 @@ object AppViewModelFactories {
                         syncSchedulerController = container.syncSchedulerController,
                         garageBackupController = container.garageBackupController,
                         gasPriceSnapshotDao = container.gasPriceSnapshotDao,
-                        gasPriceSyncService = container.gasPriceSyncService
+                        gasPriceSyncService = container.gasPriceSyncService,
+                        workLocationGeocoder = container.workLocationGeocoder
                     ) as T
                 }
                 throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

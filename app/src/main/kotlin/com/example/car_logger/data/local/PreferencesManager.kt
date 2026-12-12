@@ -91,6 +91,7 @@ class PreferencesManager internal constructor(
         val KEY_WORK_LOCATION_LAT = doublePreferencesKey("telemetry_work_location_lat")
         val KEY_WORK_LOCATION_LNG = doublePreferencesKey("telemetry_work_location_lng")
         val KEY_WORK_LOCATION_RADIUS_METERS = intPreferencesKey("telemetry_work_location_radius_meters")
+        val KEY_WORK_LOCATION_ADDRESS = stringPreferencesKey("telemetry_work_location_address")
 
         // Tesla charge_energy_added Deduplication Watermark
         val KEY_TESLA_LAST_CHARGE_ENERGY_ADDED = doublePreferencesKey("telemetry_tesla_last_charge_energy_added")
@@ -291,6 +292,7 @@ class PreferencesManager internal constructor(
     val workLocationLatFlow: Flow<Double?> get() = chargingSyncStore.workLocationLatFlow
     val workLocationLngFlow: Flow<Double?> get() = chargingSyncStore.workLocationLngFlow
     val workLocationRadiusMetersFlow: Flow<Int> get() = chargingSyncStore.workLocationRadiusMetersFlow
+    val workLocationAddressFlow: Flow<String?> get() = chargingSyncStore.workLocationAddressFlow
     val superchargerSyncEnabledFlow: Flow<Boolean> get() = chargingSyncStore.superchargerSyncEnabledFlow
     val lastSuperchargerSyncTimeFlow: Flow<Long> get() = chargingSyncStore.lastSuperchargerSyncTimeFlow
     val lastSuperchargerSyncStatusFlow: Flow<String?> get() = chargingSyncStore.lastSuperchargerSyncStatusFlow
@@ -321,8 +323,13 @@ class PreferencesManager internal constructor(
     suspend fun recordWorkChargingSyncResult(timestampMs: Long, status: String) =
         chargingSyncStore.recordWorkChargingSyncResult(timestampMs, status)
     suspend fun getWorkLocation(): Triple<Double?, Double?, Int> = chargingSyncStore.getWorkLocation()
-    suspend fun setWorkLocation(lat: Double, lng: Double, radiusMeters: Int = DEFAULT_WORK_LOCATION_RADIUS_METERS) =
-        chargingSyncStore.setWorkLocation(lat, lng, radiusMeters)
+    suspend fun getWorkLocationAddress(): String? = chargingSyncStore.getWorkLocationAddress()
+    suspend fun setWorkLocation(
+        lat: Double,
+        lng: Double,
+        radiusMeters: Int = DEFAULT_WORK_LOCATION_RADIUS_METERS,
+        address: String? = null
+    ) = chargingSyncStore.setWorkLocation(lat, lng, radiusMeters, address)
     suspend fun clearWorkLocation() = chargingSyncStore.clearWorkLocation()
     suspend fun getTeslaChargeWatermark(): Triple<Double, String?, String?> = chargingSyncStore.getTeslaChargeWatermark()
     suspend fun setTeslaChargeWatermark(energyAddedKwh: Double, dateIso: String, venue: String) =
