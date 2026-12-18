@@ -851,7 +851,7 @@ private fun GasPriceChartPageContent(
                 }
             }
             else -> {
-                "Avg ${String.format(Locale.US, "$%.2f/gal", avgPrice)} · ${history.points.size}d recorded"
+                "Avg ${String.format(Locale.US, "$%.2f/gal", avgPrice)}"
             }
         }
 
