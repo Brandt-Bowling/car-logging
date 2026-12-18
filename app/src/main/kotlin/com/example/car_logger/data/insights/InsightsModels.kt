@@ -223,6 +223,7 @@ data class InsightsUiState(
     val gasPriceIsStale: Boolean = false,
     val gasPriceAsOfDateIso: String? = null,
     val recentGasPriceSnapshots: List<GasPriceSnapshotEntity> = emptyList(),
+    val gasPriceSnapshots: List<GasPriceSnapshotEntity> = emptyList(),
     val gasPricePeriodHistory: GasPricePeriodHistory = GasPricePeriodHistory(),
     val lastGasPriceSyncTimeMs: Long? = null,
     val lastGasPriceSyncStatus: String? = null,

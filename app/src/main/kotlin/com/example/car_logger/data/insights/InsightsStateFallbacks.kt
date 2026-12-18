@@ -142,6 +142,7 @@ internal object InsightsStateFallbacks {
             gasPriceIsStale = gasMeta.isStale,
             gasPriceAsOfDateIso = gasMeta.asOfDateIso,
             recentGasPriceSnapshots = gasMeta.recentSnapshots,
+            gasPriceSnapshots = gasMeta.allSnapshots,
             gasPricePeriodHistory = gasMeta.periodHistory,
             fuelInsights = fuelInsights,
             fuelFillUps = input.fuelFillUps,
