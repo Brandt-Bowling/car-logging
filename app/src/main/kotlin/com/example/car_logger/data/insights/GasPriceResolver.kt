@@ -1,10 +1,15 @@
 package com.example.car_logger.data.insights
 
+import androidx.compose.runtime.Immutable
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 internal data class ResolvedGasPrice(
@@ -27,8 +32,26 @@ internal data class GasPricePeriodMetadata(
     val isStale: Boolean,
     val asOfDateIso: String?,
     val recentSnapshots: List<GasPriceSnapshotEntity>,
+    val allSnapshots: List<GasPriceSnapshotEntity> = emptyList(),
     val periodHistory: GasPricePeriodHistory = GasPricePeriodHistory()
 )
+
+@Immutable
+internal data class GasPriceHistoryOffsetBounds(
+    val minOffset: Int,
+    val maxOffset: Int
+) {
+    val pageCount: Int
+        get() = (maxOffset - minOffset + 1).coerceAtLeast(1)
+
+    fun offsetForPage(page: Int): Int = (minOffset + page).coerceIn(minOffset, maxOffset)
+
+    fun pageForOffset(offset: Int): Int = (offset - minOffset).coerceIn(0, pageCount - 1)
+
+    fun canGoPrevious(offset: Int): Boolean = offset > minOffset
+
+    fun canGoNext(offset: Int): Boolean = offset < maxOffset
+}
 
 internal object GasPriceResolver {
 
@@ -126,9 +149,10 @@ internal object GasPriceResolver {
             matchedStateCodes = matchedStateCodes
         )
         val stale = resolveStaleStatus(valid, today, useCustomGasPrice)
+        val chronological = chronologicalValidSnapshots(valid)
         val recent = recentChronologicalSnapshots(valid)
         val periodHistory = buildPeriodHistory(
-            snapshots = valid,
+            snapshots = chronological,
             intervals = intervals,
             granularity = granularity,
             windowLabel = windowLabel,
@@ -140,7 +164,73 @@ internal object GasPriceResolver {
             isStale = stale.isStale,
             asOfDateIso = stale.asOfDateIso,
             recentSnapshots = recent,
+            allSnapshots = chronological,
             periodHistory = periodHistory
+        )
+    }
+
+    fun resolveHistoryOffsetBounds(
+        snapshots: List<GasPriceSnapshotEntity>,
+        granularity: InsightsTimeGranularity,
+        initialPeriodOffset: Int,
+        now: LocalDate
+    ): GasPriceHistoryOffsetBounds {
+        val earliestEpochDay = validSnapshots(snapshots).minOfOrNull { it.epochDay }
+        val earliestSnapshotOffset = if (earliestEpochDay == null) {
+            0
+        } else {
+            val earliestDate = LocalDate.ofEpochDay(earliestEpochDay)
+            when (granularity) {
+                InsightsTimeGranularity.WEEKLY -> {
+                    val nowWeekStart = now.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                    val earliestWeekStart = earliestDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                    ChronoUnit.WEEKS.between(nowWeekStart, earliestWeekStart).toInt().coerceAtMost(0)
+                }
+                InsightsTimeGranularity.MONTHLY -> {
+                    ChronoUnit.MONTHS.between(YearMonth.from(now), YearMonth.from(earliestDate))
+                        .toInt()
+                        .coerceAtMost(0)
+                }
+                InsightsTimeGranularity.THREE_MONTHS -> {
+                    val monthsBack = ChronoUnit.MONTHS.between(YearMonth.from(earliestDate), YearMonth.from(now))
+                    if (monthsBack <= 0L) 0 else -(monthsBack / 3L).toInt()
+                }
+                InsightsTimeGranularity.YTD -> {
+                    (earliestDate.year - now.year).coerceAtMost(0)
+                }
+            }
+        }
+        return GasPriceHistoryOffsetBounds(
+            minOffset = minOf(initialPeriodOffset, earliestSnapshotOffset, 0),
+            maxOffset = maxOf(initialPeriodOffset, 0)
+        )
+    }
+
+    fun buildPeriodHistoryForOffset(
+        snapshots: List<GasPriceSnapshotEntity>,
+        granularity: InsightsTimeGranularity,
+        periodOffset: Int,
+        nowMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): GasPricePeriodHistory {
+        val today = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate()
+        val intervals = InsightsDateIntervals.generateIntervals(
+            granularity = granularity,
+            periodOffset = periodOffset,
+            nowMs = nowMs,
+            zoneId = zoneId
+        )
+        val windowLabel = InsightsDateIntervals.formatObservationWindowText(
+            granularity = granularity,
+            periodOffset = periodOffset,
+            now = today
+        )
+        return buildPeriodHistory(
+            snapshots = snapshots,
+            intervals = intervals,
+            granularity = granularity,
+            windowLabel = windowLabel,
+            zoneId = zoneId
         )
     }
 
@@ -151,11 +241,7 @@ internal object GasPriceResolver {
         windowLabel: String,
         zoneId: ZoneId = ZoneId.systemDefault()
     ): GasPricePeriodHistory {
-        val chronological = validSnapshots(snapshots)
-            .sortedWith(compareBy<GasPriceSnapshotEntity> { it.epochDay }.thenBy { it.fetchedAtMs })
-            .associateBy { it.epochDay }
-            .values
-            .sortedBy { it.epochDay }
+        val chronological = chronologicalValidSnapshots(snapshots)
 
         if (intervals.isEmpty()) {
             return GasPricePeriodHistory(
@@ -273,6 +359,14 @@ internal object GasPriceResolver {
             "as of $dateIso"
         }
     }
+
+    internal fun chronologicalValidSnapshots(
+        snapshots: List<GasPriceSnapshotEntity>
+    ): List<GasPriceSnapshotEntity> = validSnapshots(snapshots)
+        .sortedWith(compareBy<GasPriceSnapshotEntity> { it.epochDay }.thenBy { it.fetchedAtMs })
+        .associateBy { it.epochDay }
+        .values
+        .sortedBy { it.epochDay }
 
     internal fun validSnapshots(snapshots: List<GasPriceSnapshotEntity>): List<GasPriceSnapshotEntity> =
         snapshots.filter { it.pricePerGallon.isFinite() && it.pricePerGallon > 0.0 }

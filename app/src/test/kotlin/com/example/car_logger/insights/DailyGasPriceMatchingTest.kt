@@ -333,4 +333,63 @@ class DailyGasPriceMatchingTest {
         assertEquals(5, ytdEmptyLogs.gasPricePeriodHistory.points.size)
         assertEquals(12, ytdEmptyLogs.gasPricePeriodHistory.buckets.size)
     }
+
+    @Test
+    fun gasPriceSnapshots_retainsAllValidChronologicalSnapshots_whileRecentCapsAtSeven() {
+        val tenDaySnapshots = (10..19).map { day ->
+            snapshot("2026-11-$day", 3.00 + (day - 10) * 0.05)
+        }
+        val duplicateLaterFetch = GasPriceSnapshotEntity(
+            dateIso = "2026-11-12",
+            epochDay = LocalDate.parse("2026-11-12").toEpochDay(),
+            stateCode = "OH",
+            pricePerGallon = 3.99,
+            fetchedAtMs = 9_999L
+        )
+        val invalidZero = snapshot("2026-11-09", 0.0)
+        val inputSnapshots = (tenDaySnapshots + duplicateLaterFetch + invalidZero).reversed()
+
+        val logs = listOf(
+            OdometerLogEntity("l1", "car_1", 10_000, tsAtHour("2026-11-16", 23), "TESLA_FLEET"),
+            OdometerLogEntity("l2", "car_1", 10_100, tsAtHour("2026-11-18", 23), "TESLA_FLEET")
+        )
+        val nowMs = startMs("2026-11-21")
+
+        val withLogsState = InsightsCalculationEngine.computeUiState(
+            cars = listOf(model3),
+            allLogs = logs,
+            granularity = InsightsTimeGranularity.WEEKLY,
+            selectedCarId = "car_1",
+            gasPrice = 3.65f,
+            baselineMpg = 28.0f,
+            nowMs = nowMs,
+            gasPriceSnapshots = inputSnapshots,
+            useCustomGasPrice = false,
+            gasPriceStateCode = "OH"
+        )
+        assertEquals(7, withLogsState.recentGasPriceSnapshots.size)
+        assertEquals(10, withLogsState.gasPriceSnapshots.size)
+        assertEquals("2026-11-10", withLogsState.gasPriceSnapshots.first().dateIso)
+        assertEquals("2026-11-19", withLogsState.gasPriceSnapshots.last().dateIso)
+        assertEquals(3.99, withLogsState.gasPriceSnapshots[2].pricePerGallon, 0.001)
+
+        val emptyLogsState = InsightsCalculationEngine.computeUiState(
+            cars = listOf(model3),
+            allLogs = emptyList(),
+            granularity = InsightsTimeGranularity.WEEKLY,
+            selectedCarId = null,
+            gasPrice = 3.65f,
+            baselineMpg = 28.0f,
+            nowMs = nowMs,
+            gasPriceSnapshots = inputSnapshots,
+            useCustomGasPrice = false,
+            gasPriceStateCode = "OH"
+        )
+        assertFalse(emptyLogsState.hasOdometerData)
+        assertEquals(7, emptyLogsState.recentGasPriceSnapshots.size)
+        assertEquals(10, emptyLogsState.gasPriceSnapshots.size)
+        assertEquals("2026-11-10", emptyLogsState.gasPriceSnapshots.first().dateIso)
+        assertEquals("2026-11-19", emptyLogsState.gasPriceSnapshots.last().dateIso)
+        assertEquals(3.99, emptyLogsState.gasPriceSnapshots[2].pricePerGallon, 0.001)
+    }
 }

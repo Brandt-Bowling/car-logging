@@ -294,4 +294,188 @@ class GasPriceResolverTest {
         assertEquals(2.85, yearHistory.minPrice!!, 0.001)
         assertEquals(3.60, yearHistory.maxPrice!!, 0.001)
     }
+
+    @Test
+    fun resolveHistoryOffsetBounds_handlesAllGranularitiesBoundariesAndMappings() {
+        // 1. WEEKLY including cross-year boundary (2026-01-02 is Fri; its Monday is 2025-12-29)
+        val jan2 = LocalDate.of(2026, 1, 2)
+        val sameWeekCrossYear = GasPriceResolver.resolveHistoryOffsetBounds(
+            snapshots = listOf(snapshot("2025-12-29", 3.10)),
+            granularity = InsightsTimeGranularity.WEEKLY,
+            initialPeriodOffset = 0,
+            now = jan2
+        )
+        assertEquals(0, sameWeekCrossYear.minOffset)
+        assertEquals(0, sameWeekCrossYear.maxOffset)
+        assertEquals(1, sameWeekCrossYear.pageCount)
+        assertFalse(sameWeekCrossYear.canGoPrevious(0))
+        assertFalse(sameWeekCrossYear.canGoNext(0))
+
+        val twoWeeksEarlierCrossYear = GasPriceResolver.resolveHistoryOffsetBounds(
+            snapshots = listOf(snapshot("2025-12-21", 3.10)), // Sun of week starting 2025-12-15 (-2 weeks)
+            granularity = InsightsTimeGranularity.WEEKLY,
+            initialPeriodOffset = 0,
+            now = jan2
+        )
+        assertEquals(-2, twoWeeksEarlierCrossYear.minOffset)
+        assertEquals(0, twoWeeksEarlierCrossYear.maxOffset)
+        assertEquals(3, twoWeeksEarlierCrossYear.pageCount)
+        assertEquals(0, twoWeeksEarlierCrossYear.pageForOffset(-2))
+        assertEquals(1, twoWeeksEarlierCrossYear.pageForOffset(-1))
+        assertEquals(2, twoWeeksEarlierCrossYear.pageForOffset(0))
+        assertEquals(-2, twoWeeksEarlierCrossYear.offsetForPage(0))
+        assertEquals(-1, twoWeeksEarlierCrossYear.offsetForPage(1))
+        assertEquals(0, twoWeeksEarlierCrossYear.offsetForPage(2))
+        assertFalse(twoWeeksEarlierCrossYear.canGoPrevious(-2))
+        assertTrue(twoWeeksEarlierCrossYear.canGoPrevious(-1))
+        assertTrue(twoWeeksEarlierCrossYear.canGoNext(-1))
+        assertFalse(twoWeeksEarlierCrossYear.canGoNext(0))
+
+        // 2. MONTHLY
+        val nov20 = LocalDate.of(2026, 11, 20)
+        val monthlyBounds = GasPriceResolver.resolveHistoryOffsetBounds(
+            snapshots = listOf(snapshot("2026-08-31", 3.25), snapshot("2026-11-15", 3.40)),
+            granularity = InsightsTimeGranularity.MONTHLY,
+            initialPeriodOffset = 0,
+            now = nov20
+        )
+        assertEquals(-3, monthlyBounds.minOffset)
+        assertEquals(0, monthlyBounds.maxOffset)
+
+        // 3. THREE_MONTHS boundaries: monthsBack 0..2 -> 0, 3..5 -> -1, 6 -> -2
+        val threeMonthExpected = listOf(
+            "2026-11-01" to 0,
+            "2026-09-01" to 0,
+            "2026-08-31" to -1,
+            "2026-06-01" to -1,
+            "2026-05-31" to -2
+        )
+        threeMonthExpected.forEach { (dateIso, expectedMin) ->
+            val bounds = GasPriceResolver.resolveHistoryOffsetBounds(
+                snapshots = listOf(snapshot(dateIso, 3.30)),
+                granularity = InsightsTimeGranularity.THREE_MONTHS,
+                initialPeriodOffset = 0,
+                now = nov20
+            )
+            assertEquals("THREE_MONTHS minOffset for $dateIso", expectedMin, bounds.minOffset)
+        }
+
+        // 4. YTD
+        val ytdBounds = GasPriceResolver.resolveHistoryOffsetBounds(
+            snapshots = listOf(snapshot("2024-03-10", 2.95)),
+            granularity = InsightsTimeGranularity.YTD,
+            initialPeriodOffset = 0,
+            now = nov20
+        )
+        assertEquals(-2, ytdBounds.minOffset)
+        assertEquals(0, ytdBounds.maxOffset)
+
+        // 5. initialPeriodOffset earlier than earliest snapshot extends minOffset
+        val earlierInitial = GasPriceResolver.resolveHistoryOffsetBounds(
+            snapshots = listOf(snapshot("2026-10-15", 3.30)),
+            granularity = InsightsTimeGranularity.MONTHLY,
+            initialPeriodOffset = -4,
+            now = nov20
+        )
+        assertEquals(-4, earlierInitial.minOffset)
+        assertEquals(0, earlierInitial.maxOffset)
+        assertEquals(5, earlierInitial.pageCount)
+
+        // 6. Empty snapshots at offset 0 and offset < 0
+        val emptyAtZero = GasPriceResolver.resolveHistoryOffsetBounds(
+            snapshots = emptyList(),
+            granularity = InsightsTimeGranularity.WEEKLY,
+            initialPeriodOffset = 0,
+            now = nov20
+        )
+        assertEquals(0, emptyAtZero.minOffset)
+        assertEquals(0, emptyAtZero.maxOffset)
+        assertEquals(1, emptyAtZero.pageCount)
+
+        val emptyAtPast = GasPriceResolver.resolveHistoryOffsetBounds(
+            snapshots = emptyList(),
+            granularity = InsightsTimeGranularity.WEEKLY,
+            initialPeriodOffset = -2,
+            now = nov20
+        )
+        assertEquals(-2, emptyAtPast.minOffset)
+        assertEquals(0, emptyAtPast.maxOffset)
+        assertEquals(3, emptyAtPast.pageCount)
+
+        // 7. Future-dated snapshot clamps to 0 and invalid snapshots are ignored
+        val futureAndInvalid = GasPriceResolver.resolveHistoryOffsetBounds(
+            snapshots = listOf(
+                snapshot("2020-01-01", 0.0),
+                snapshot("2020-01-02", Double.NaN),
+                snapshot("2026-12-10", 3.75)
+            ),
+            granularity = InsightsTimeGranularity.MONTHLY,
+            initialPeriodOffset = 0,
+            now = nov20
+        )
+        assertEquals(0, futureAndInvalid.minOffset)
+        assertEquals(0, futureAndInvalid.maxOffset)
+    }
+
+    @Test
+    fun buildPeriodHistoryForOffset_resolvesOffsetsAcrossGranularitiesAndEmptyGapWindows() {
+        val zoneId = java.time.ZoneId.of("America/New_York")
+        val nowMs = LocalDate.of(2026, 11, 20).atTime(12, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val snapshots = listOf(
+            snapshot("2025-11-10", 2.90),
+            snapshot("2026-04-12", 3.05),
+            snapshot("2026-09-15", 3.15),
+            snapshot("2026-11-02", 3.35),
+            snapshot("2026-11-18", 3.55)
+        )
+
+        // WEEKLY: offset 0 (Nov 16-22), -1 (Nov 9-15 empty gap), -2 (Nov 2-8)
+        val week0 = GasPriceResolver.buildPeriodHistoryForOffset(snapshots, InsightsTimeGranularity.WEEKLY, 0, nowMs, zoneId)
+        assertEquals("Nov 16 – Nov 22", week0.windowLabel)
+        assertEquals(listOf("2026-11-18"), week0.points.map { it.dateIso })
+
+        val weekMinus1 = GasPriceResolver.buildPeriodHistoryForOffset(snapshots, InsightsTimeGranularity.WEEKLY, -1, nowMs, zoneId)
+        assertEquals("Nov 9 – Nov 15", weekMinus1.windowLabel)
+        assertTrue(weekMinus1.points.isEmpty())
+        assertEquals(7, weekMinus1.buckets.size)
+
+        val weekMinus2 = GasPriceResolver.buildPeriodHistoryForOffset(snapshots, InsightsTimeGranularity.WEEKLY, -2, nowMs, zoneId)
+        assertEquals("Nov 2 – Nov 8", weekMinus2.windowLabel)
+        assertEquals(listOf("2026-11-02"), weekMinus2.points.map { it.dateIso })
+
+        // MONTHLY: offset 0 (November), -1 (October empty gap), -2 (September)
+        val month0 = GasPriceResolver.buildPeriodHistoryForOffset(snapshots, InsightsTimeGranularity.MONTHLY, 0, nowMs, zoneId)
+        assertEquals("November", month0.windowLabel)
+        assertEquals(listOf("2026-11-02", "2026-11-18"), month0.points.map { it.dateIso })
+
+        val monthMinus1 = GasPriceResolver.buildPeriodHistoryForOffset(snapshots, InsightsTimeGranularity.MONTHLY, -1, nowMs, zoneId)
+        assertEquals("October", monthMinus1.windowLabel)
+        assertTrue(monthMinus1.points.isEmpty())
+
+        val monthMinus2 = GasPriceResolver.buildPeriodHistoryForOffset(snapshots, InsightsTimeGranularity.MONTHLY, -2, nowMs, zoneId)
+        assertEquals("September", monthMinus2.windowLabel)
+        assertEquals(listOf("2026-09-15"), monthMinus2.points.map { it.dateIso })
+
+        // THREE_MONTHS: offset 0 (Sep - Nov), -1 (Jun - Aug empty gap), -2 (Mar - May)
+        val threeM0 = GasPriceResolver.buildPeriodHistoryForOffset(snapshots, InsightsTimeGranularity.THREE_MONTHS, 0, nowMs, zoneId)
+        assertEquals("Sep – Nov", threeM0.windowLabel)
+        assertEquals(listOf("2026-09-15", "2026-11-02", "2026-11-18"), threeM0.points.map { it.dateIso })
+
+        val threeMMinus1 = GasPriceResolver.buildPeriodHistoryForOffset(snapshots, InsightsTimeGranularity.THREE_MONTHS, -1, nowMs, zoneId)
+        assertEquals("Jun – Aug", threeMMinus1.windowLabel)
+        assertTrue(threeMMinus1.points.isEmpty())
+
+        val threeMMinus2 = GasPriceResolver.buildPeriodHistoryForOffset(snapshots, InsightsTimeGranularity.THREE_MONTHS, -2, nowMs, zoneId)
+        assertEquals("Mar – May", threeMMinus2.windowLabel)
+        assertEquals(listOf("2026-04-12"), threeMMinus2.points.map { it.dateIso })
+
+        // YTD: offset 0 (2026), -1 (2025)
+        val ytd0 = GasPriceResolver.buildPeriodHistoryForOffset(snapshots, InsightsTimeGranularity.YTD, 0, nowMs, zoneId)
+        assertEquals("2026", ytd0.windowLabel)
+        assertEquals(4, ytd0.points.size)
+
+        val ytdMinus1 = GasPriceResolver.buildPeriodHistoryForOffset(snapshots, InsightsTimeGranularity.YTD, -1, nowMs, zoneId)
+        assertEquals("2025", ytdMinus1.windowLabel)
+        assertEquals(listOf("2025-11-10"), ytdMinus1.points.map { it.dateIso })
+    }
 }

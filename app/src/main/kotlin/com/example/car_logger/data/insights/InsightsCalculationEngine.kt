@@ -219,6 +219,7 @@ object InsightsCalculationEngine {
             gasPriceIsStale = gasMetadata.isStale,
             gasPriceAsOfDateIso = gasMetadata.asOfDateIso,
             recentGasPriceSnapshots = gasMetadata.recentSnapshots,
+            gasPriceSnapshots = gasMetadata.allSnapshots,
             gasPricePeriodHistory = gasMetadata.periodHistory,
             fuelInsights = fuelInsights,
             fuelFillUps = fuelFillUpModels,
@@ -297,6 +298,7 @@ object InsightsCalculationEngine {
             gasPriceIsStale = gasMeta.isStale,
             gasPriceAsOfDateIso = gasMeta.asOfDateIso,
             recentGasPriceSnapshots = gasMeta.recentSnapshots,
+            gasPriceSnapshots = gasMeta.allSnapshots,
             gasPricePeriodHistory = gasMeta.periodHistory,
             fuelInsights = FuelMetricsCalculator.computeFuelInsights(
                 cars = input.activeCars,
