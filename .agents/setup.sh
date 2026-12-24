@@ -145,6 +145,90 @@ EOF
       echo "Warning: npm not found; skipping firebase-tools installation." >&2
     fi
   fi
+
+  # Route Gradle Maven Central downloads through Google's GCS path-style mirror
+  # first (avoids HTTP 429 rate limits on shared cloud egress IPs), keeping
+  # Maven Central last as fallback for newly published artifacts.
+  GRADLE_INIT_DIR="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+  mkdir -p "$GRADLE_INIT_DIR"
+  cat > "$GRADLE_INIT_DIR/maven-central-mirror.gradle" << 'EOF'
+import org.gradle.api.artifacts.dsl.RepositoryHandler
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+// Route Maven Central downloads through Google's GCS Maven Central mirror first
+// (avoiding HTTP 429 rate limits on shared cloud egress IPs), keeping Maven Central
+// last as a fallback for newly published artifacts not yet synced to the mirror.
+def centralPattern = ~/^https:\/\/(repo\.maven\.apache\.org|repo1\.maven\.org)\/maven2\/?/
+def mirrorUrl = 'https://storage.googleapis.com/maven-central/maven2/'
+def fallbackName = 'mavenCentralBehindMirror'
+
+def addFallback = { RepositoryHandler repositories ->
+    repositories.maven { repository ->
+        name = fallbackName
+        url = 'https://repo.maven.apache.org/maven2/'
+        // Gradle 9.3+: allow version ranges to continue resolving from the mirror
+        // if Maven Central returns 429 and Gradle disables the fallback repository.
+        if (repository.hasProperty('allowInsecureContinueWhenDisabled')) {
+            def prop = repository.allowInsecureContinueWhenDisabled
+            if (prop.metaClass.respondsTo(prop, 'set', Boolean)) {
+                prop.set(true)
+            } else {
+                repository.allowInsecureContinueWhenDisabled = true
+            }
+        }
+    }
+}
+
+def rewriteRepositories = { RepositoryHandler repositories ->
+    def hasFallback = false
+    // Use `all` rather than `configureEach` because we may append/reorder the fallback repo.
+    repositories.all { repository ->
+        if (repository.name == fallbackName) {
+            return
+        }
+        if (repository instanceof MavenArtifactRepository) {
+            def currentUrl = repository.url.toString()
+            if (currentUrl =~ centralPattern) {
+                repository.url = currentUrl.replaceFirst(centralPattern, mirrorUrl)
+                if (!hasFallback) {
+                    hasFallback = true
+                    addFallback(repositories)
+                    return
+                }
+            }
+        }
+        // Keep Maven Central fallback last even if other repositories are added afterward.
+        def last = repositories.findByName(fallbackName)
+        if (hasFallback && last != null && !repositories.last().is(last)) {
+            repositories.remove(last)
+            repositories.add(last)
+        }
+    }
+}
+
+beforeSettings { settings ->
+    rewriteRepositories(settings.buildscript.repositories)
+    rewriteRepositories(settings.pluginManagement.repositories)
+    rewriteRepositories(settings.dependencyResolutionManagement.repositories)
+}
+
+settingsEvaluated { settings ->
+    // Included builds without explicit pluginManagement repositories default to the
+    // Gradle Plugin Portal, which redirects non-portal dependencies to repo.maven.apache.org.
+    if (settings.pluginManagement.repositories.isEmpty()) {
+        settings.pluginManagement.repositories { repositories ->
+            maven { url = mirrorUrl }
+            gradlePluginPortal()
+            addFallback(repositories)
+        }
+    }
+}
+
+allprojects { project ->
+    rewriteRepositories(project.buildscript.repositories)
+    rewriteRepositories(project.repositories)
+}
+EOF
 fi
 
 # Generate gitignored local.properties if missing
