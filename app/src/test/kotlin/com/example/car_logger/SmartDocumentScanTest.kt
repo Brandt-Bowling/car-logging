@@ -39,6 +39,7 @@ import com.example.car_logger.telemetry.TelemetryTestFixtures
 import com.example.car_logger.ui.components.GarageNavigationTab
 import com.example.car_logger.ui.screens.home.HomeViewModel
 import com.example.car_logger.ui.screens.home.SmartScanFallbackReason
+import com.example.car_logger.ui.screens.home.tabs.insights.UtilityBillSheetMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -343,9 +344,10 @@ class SmartDocumentScanTest {
                 }
             """.trimIndent()
             vm.scanDocumentUri(billUri)
-            val billSheetOpen = withTimeout(5_000) { vm.showUtilityBillSheet.first { it } }
-            assertTrue(billSheetOpen)
-            assertEquals("DTE Energy", vm.pendingUtilityBillDraft.value?.providerName)
+            val billSheetMode = withTimeout(5_000) {
+                vm.utilityBillSheetMode.first { it is UtilityBillSheetMode.ReviewDraft }
+            } as UtilityBillSheetMode.ReviewDraft
+            assertEquals("DTE Energy", billSheetMode.draft.providerName)
             assertEquals(GarageNavigationTab.ACTIVITY, vm.currentTab.value)
             assertTrue(receiptsDir.listFiles().orEmpty().isEmpty())
         } finally {

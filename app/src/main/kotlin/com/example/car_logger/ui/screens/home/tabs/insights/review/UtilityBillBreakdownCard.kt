@@ -28,6 +28,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.car_logger.services.BillLineItemCategory
+import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.services.ParsedBillLineItem
 import java.util.Locale
 import kotlin.math.abs
@@ -45,15 +47,18 @@ data class UtilityBillBreakdownState(
     val fixedCharges: Double,
     val totalKwh: Double,
     val calculatedEffectiveRate: Double,
-    val useTouRate: Boolean
+    val useOverrideRate: Boolean,
+    val overrideRate: Double? = null
 )
 
 @Composable
 fun BillBreakdownCard(
     state: UtilityBillBreakdownState,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    collapsible: Boolean = true
 ) {
     var expanded by remember(state.breakdownItems) { mutableStateOf(false) }
+    val isExpanded = if (collapsible) expanded else true
 
     val touKwhTotal = ((state.offPeakKwh ?: 0.0) + (state.onPeakKwh ?: 0.0)).takeIf { it > 0.0 }
     val offPeakSharePct = if (state.offPeakKwh != null && touKwhTotal != null) {
@@ -75,18 +80,31 @@ fun BillBreakdownCard(
         }
     }
 
+    val surfaceModifier = modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(16.dp))
+        .let { base -> if (collapsible) base.clickable { expanded = !expanded } else base }
+
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable { expanded = !expanded }
+        modifier = surfaceModifier
     ) {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            BreakdownCardHeader(subtitle = subtitle, expanded = expanded)
+            BreakdownCardHeader(
+                subtitle = subtitle,
+                expanded = isExpanded,
+                showToggleIcon = collapsible
+            )
 
-            AnimatedVisibility(visible = expanded) {
+            if (collapsible) {
+                AnimatedVisibility(visible = isExpanded) {
+                    BreakdownExpandedContent(
+                        state = state,
+                        offPeakSharePct = offPeakSharePct
+                    )
+                }
+            } else {
                 BreakdownExpandedContent(
                     state = state,
                     offPeakSharePct = offPeakSharePct
@@ -97,7 +115,11 @@ fun BillBreakdownCard(
 }
 
 @Composable
-private fun BreakdownCardHeader(subtitle: String, expanded: Boolean) {
+private fun BreakdownCardHeader(
+    subtitle: String,
+    expanded: Boolean,
+    showToggleIcon: Boolean
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -117,11 +139,13 @@ private fun BreakdownCardHeader(subtitle: String, expanded: Boolean) {
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Icon(
-            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-            contentDescription = if (expanded) "Collapse breakdown" else "Expand breakdown",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        if (showToggleIcon) {
+            Icon(
+                imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                contentDescription = if (expanded) "Collapse breakdown" else "Expand breakdown",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -241,13 +265,24 @@ private fun BreakdownLineItemRow(item: ParsedBillLineItem) {
 @Composable
 private fun BreakdownSummaryFooter(state: UtilityBillBreakdownState) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (state.useTouRate && state.offPeakSupplyRate != null) {
+        val combinedTouRate = ElectricityImportParser.calculateTouOffPeakRate(
+            offPeakSupplyRate = state.offPeakSupplyRate,
+            distributionRatePerKwh = state.distributionRatePerKwh
+        )
+        if (state.useOverrideRate && combinedTouRate != null && state.offPeakSupplyRate != null) {
             val dist = (state.distributionRatePerKwh ?: 0.0).coerceAtLeast(0.0)
             Text(
-                text = "Off-peak EV rate: $${formatRateForInput(state.offPeakSupplyRate)} supply + $${formatRateForInput(dist)} delivery = $${formatRateForInput(state.offPeakSupplyRate + dist)}/kWh",
+                text = "Off-peak EV rate: $${formatRateForInput(state.offPeakSupplyRate)} supply + $${formatRateForInput(dist)} delivery = $${formatRateForInput(combinedTouRate)}/kWh",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary
             )
+            if (state.overrideRate != null && abs(state.overrideRate - combinedTouRate) >= UtilityBillRateFormatter.OVERRIDE_MISMATCH_EPSILON) {
+                Text(
+                    text = "Custom off-peak rate: $${formatRateForInput(state.overrideRate)}/kWh",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
             state.onPeakSupplyRate?.let { onPeak ->
                 Text(
                     text = "On-peak supply (excluded): $${formatRateForInput(onPeak)}/kWh",
@@ -255,6 +290,12 @@ private fun BreakdownSummaryFooter(state: UtilityBillBreakdownState) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        } else if (state.useOverrideRate && state.overrideRate != null) {
+            Text(
+                text = "Custom rate override: $${formatRateForInput(state.overrideRate)}/kWh",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
         }
 
         val usageAmount = (state.totalAmount - state.fixedCharges).coerceAtLeast(0.0)
@@ -269,9 +310,9 @@ private fun BreakdownSummaryFooter(state: UtilityBillBreakdownState) {
 }
 
 private fun breakdownCategoryLabel(category: String): String = when (category) {
-    "OFF_PEAK_SUPPLY" -> "Off-peak supply"
-    "ON_PEAK_SUPPLY" -> "On-peak supply"
-    "DISTRIBUTION" -> "Delivery"
-    "FIXED" -> "Fixed fee"
+    BillLineItemCategory.OFF_PEAK_SUPPLY -> "Off-peak supply"
+    BillLineItemCategory.ON_PEAK_SUPPLY -> "On-peak supply"
+    BillLineItemCategory.DISTRIBUTION -> "Delivery"
+    BillLineItemCategory.FIXED -> "Fixed fee"
     else -> "Tax / other"
 }

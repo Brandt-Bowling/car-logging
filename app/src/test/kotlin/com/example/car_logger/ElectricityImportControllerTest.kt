@@ -10,10 +10,16 @@ import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.services.GeminiAiService
+import com.example.car_logger.services.ParsedBillLineItem
+import com.example.car_logger.services.UtilityBillBreakdownCodec
+import com.example.car_logger.services.UtilityBillBreakdownMetadata
+import com.example.car_logger.services.UtilityBillSaveRequest
+import com.example.car_logger.services.UtilityBillSource
 import com.example.car_logger.telemetry.TelemetryTestFixtures.FakeChargingSessionDao
 import com.example.car_logger.telemetry.TelemetryTestFixtures.createMockClient
 import com.example.car_logger.telemetry.TelemetryTestFixtures.createTestPreferencesManager
 import com.example.car_logger.ui.screens.home.ElectricityImportController
+import com.example.car_logger.ui.screens.home.tabs.insights.UtilityBillSheetMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -119,10 +125,9 @@ class ElectricityImportControllerTest {
         assertEquals(ChargingVenue.WORK, ctrl.insightsChargingVenue.value)
 
         ctrl.openManualUtilityBillSheet()
-        assertTrue(ctrl.showUtilityBillSheet.value)
-        assertNull(ctrl.pendingUtilityBillDraft.value)
+        assertEquals(UtilityBillSheetMode.Manual, ctrl.utilityBillSheetMode.value)
         ctrl.dismissUtilityBillSheet()
-        assertFalse(ctrl.showUtilityBillSheet.value)
+        assertEquals(UtilityBillSheetMode.Closed, ctrl.utilityBillSheetMode.value)
 
         ctrl.openManualChargerUsageSheet()
         assertTrue(ctrl.showChargerUsageSheet.value)
@@ -151,22 +156,24 @@ class ElectricityImportControllerTest {
         val (ctrl) = createHarness(reader = reader, geminiJson = billJson)
 
         ctrl.parseUtilityBillUri(testUri("content://test/good"))
-        withTimeout(5_000) { ctrl.showUtilityBillSheet.first { it } }
+        val okMode = withTimeout(5_000) {
+            ctrl.utilityBillSheetMode.first { it is UtilityBillSheetMode.ReviewDraft }
+        } as UtilityBillSheetMode.ReviewDraft
         assertFalse(ctrl.isParsingElectricityFile.value)
-        val draft = ctrl.pendingUtilityBillDraft.value
-        assertNotNull(draft)
-        assertEquals("gemini", draft!!.source)
+        val draft = okMode.draft
+        assertEquals("gemini", draft.source)
         assertEquals("DTE Energy", draft.providerName)
         assertEquals(1000.0, draft.totalKwh, 0.001)
         assertNull(draft.error)
         ctrl.dismissUtilityBillSheet()
 
         ctrl.parseUtilityBillUri(testUri("content://test/missing"))
-        withTimeout(5_000) { ctrl.showUtilityBillSheet.first { it } }
+        val errMode = withTimeout(5_000) {
+            ctrl.utilityBillSheetMode.first { it is UtilityBillSheetMode.ReviewDraft }
+        } as UtilityBillSheetMode.ReviewDraft
         assertFalse(ctrl.isParsingElectricityFile.value)
-        val errDraft = ctrl.pendingUtilityBillDraft.value
-        assertNotNull(errDraft)
-        assertEquals("manual", errDraft!!.source)
+        val errDraft = errMode.draft
+        assertEquals("manual", errDraft.source)
         assertTrue(errDraft.error!!.contains("missing_bill.pdf"))
 
         val (failingCtrl) = createHarness(
@@ -175,10 +182,11 @@ class ElectricityImportControllerTest {
             geminiJson = """{"error":{"message":"Gemini unavailable"}}"""
         )
         failingCtrl.parseUtilityBillUri(testUri("content://test/good"))
-        withTimeout(5_000) { failingCtrl.showUtilityBillSheet.first { it } }
-        val fallbackDraft = failingCtrl.pendingUtilityBillDraft.value
-        assertNotNull(fallbackDraft)
-        assertEquals("manual", fallbackDraft!!.source)
+        val fallbackMode = withTimeout(5_000) {
+            failingCtrl.utilityBillSheetMode.first { it is UtilityBillSheetMode.ReviewDraft }
+        } as UtilityBillSheetMode.ReviewDraft
+        val fallbackDraft = fallbackMode.draft
+        assertEquals("manual", fallbackDraft.source)
         assertTrue(!fallbackDraft.error.isNullOrBlank())
     }
 
@@ -256,7 +264,7 @@ class ElectricityImportControllerTest {
     }
 
     @Test
-    fun `saveUtilityBill persists computed and override rates, replaces existing, updates prefs, and emits toast`() = runBlocking {
+    fun `saveUtilityBill persists computed, override, and breakdown fields, replaces existing, updates prefs, and emits toast`() = runBlocking {
         val (ctrl, billDao, _, prefs, toasts) = createHarness()
         prefs.setUseCustomElectricityRate(true)
         billDao.bills.add(
@@ -273,38 +281,67 @@ class ElectricityImportControllerTest {
                 uploadedAtMs = 500L
             )
         )
+        val lineItems = listOf(
+            ParsedBillLineItem("Off-Peak Supply", "OFF_PEAK_SUPPLY", 700.0, 0.082, 57.40),
+            ParsedBillLineItem("Customer Charge", "FIXED", amount = 10.0)
+        )
 
         ctrl.openManualUtilityBillSheet()
         ctrl.saveUtilityBill(
-            providerName = "DTE Energy",
-            startDateMs = 1_000L,
-            endDateMs = 2_000L,
-            totalKwh = 1000.0,
-            totalAmount = 190.0,
-            fixedCharges = 10.0,
-            overrideRate = 0.145,
-            replaceExistingId = "old-bill"
+            UtilityBillSaveRequest(
+                providerName = "DTE Energy",
+                startDateMs = 1_000L,
+                endDateMs = 2_000L,
+                totalKwh = 1000.0,
+                totalAmount = 190.0,
+                fixedCharges = 10.0,
+                overrideRate = 0.145,
+                replaceExistingId = "old-bill",
+                metadata = UtilityBillBreakdownMetadata(
+                    source = UtilityBillSource.GEMINI,
+                    fileName = "dte_oct.pdf",
+                    isTouPlan = true,
+                    offPeakSupplyRate = 0.082,
+                    onPeakSupplyRate = 0.19,
+                    distributionRatePerKwh = 0.063,
+                    offPeakKwh = 700.0,
+                    onPeakKwh = 300.0,
+                    breakdownItems = lineItems
+                )
+            )
         )
         assertEquals("Saved electric bill ($0.145/kWh)", awaitToast(toasts))
-        assertFalse(ctrl.showUtilityBillSheet.value)
+        assertEquals(UtilityBillSheetMode.Closed, ctrl.utilityBillSheetMode.value)
         assertEquals(1, billDao.bills.size)
         val replaced = billDao.bills.single()
+        assertEquals("old-bill", replaced.id)
         assertEquals("DTE Energy", replaced.providerName)
         assertEquals(0.18, replaced.calculatedRate, 0.0001)
         assertEquals(0.145, replaced.overrideRate ?: 0.0, 0.0001)
         assertEquals(0.145, replaced.effectiveRate, 0.0001)
+        assertEquals(UtilityBillSource.GEMINI, replaced.source)
+        assertEquals("dte_oct.pdf", replaced.fileName)
+        assertTrue(replaced.isTouPlan)
+        assertEquals(0.082, replaced.offPeakSupplyRate!!, 0.0001)
+        assertEquals(0.19, replaced.onPeakSupplyRate!!, 0.0001)
+        assertEquals(0.063, replaced.distributionRatePerKwh!!, 0.0001)
+        assertEquals(700.0, replaced.offPeakKwh!!, 0.001)
+        assertEquals(300.0, replaced.onPeakKwh!!, 0.001)
+        assertEquals(lineItems, UtilityBillBreakdownCodec.decodeLineItems(replaced.breakdownItemsJson))
         assertEquals(0.145f, prefs.defaultElectricityRateFlow.first(), 0.0001f)
         assertFalse(prefs.useCustomElectricityRateFlow.first())
 
         ctrl.saveUtilityBill(
-            providerName = "Consumers Energy",
-            startDateMs = 3_000L,
-            endDateMs = 4_000L,
-            totalKwh = 500.0,
-            totalAmount = 110.0,
-            fixedCharges = 10.0,
-            overrideRate = null,
-            replaceExistingId = null
+            UtilityBillSaveRequest(
+                providerName = "Consumers Energy",
+                startDateMs = 3_000L,
+                endDateMs = 4_000L,
+                totalKwh = 500.0,
+                totalAmount = 110.0,
+                fixedCharges = 10.0,
+                overrideRate = null,
+                replaceExistingId = null
+            )
         )
         assertEquals("Saved electric bill ($0.200/kWh)", awaitToast(toasts))
         assertEquals(2, billDao.bills.size)
@@ -312,6 +349,217 @@ class ElectricityImportControllerTest {
         assertNull(computed.overrideRate)
         assertEquals(0.20, computed.effectiveRate, 0.0001)
         assertEquals(0.20f, prefs.defaultElectricityRateFlow.first(), 0.0001f)
+    }
+
+    @Test
+    fun `openEditUtilityBillSheet preserves identity and breakdown, keeps newer default rate, and deletes colliding bill`() = runBlocking {
+        val (ctrl, billDao, _, prefs, toasts) = createHarness()
+        val items = listOf(ParsedBillLineItem("Delivery", "DISTRIBUTION", 1000.0, 0.07, 70.0))
+        val olderBill = UtilityBillEntity(
+            id = "older-bill",
+            providerName = "DTE Energy",
+            startDateMs = 1_000L,
+            endDateMs = 2_000L,
+            totalKwh = 1000.0,
+            totalAmount = 170.0,
+            fixedCharges = 10.0,
+            calculatedRate = 0.16,
+            overrideRate = null,
+            effectiveRate = 0.16,
+            uploadedAtMs = 111L,
+            source = UtilityBillSource.GEMINI,
+            fileName = "dte_sep.pdf",
+            breakdownItemsJson = UtilityBillBreakdownCodec.encodeLineItems(items)
+        )
+        val newerBill = UtilityBillEntity(
+            id = "newer-bill",
+            providerName = "DTE Energy",
+            startDateMs = 5_000L,
+            endDateMs = 6_000L,
+            totalKwh = 1000.0,
+            totalAmount = 230.0,
+            fixedCharges = 10.0,
+            calculatedRate = 0.22,
+            overrideRate = null,
+            effectiveRate = 0.22,
+            uploadedAtMs = 222L
+        )
+        val collidingBill = UtilityBillEntity(
+            id = "colliding-bill",
+            providerName = "Other Utility",
+            startDateMs = 3_000L,
+            endDateMs = 4_000L,
+            totalKwh = 500.0,
+            totalAmount = 100.0,
+            fixedCharges = 10.0,
+            calculatedRate = 0.18,
+            overrideRate = null,
+            effectiveRate = 0.18,
+            uploadedAtMs = 150L
+        )
+        billDao.bills.addAll(listOf(olderBill, newerBill, collidingBill))
+
+        ctrl.openEditUtilityBillSheet(olderBill)
+        assertEquals(UtilityBillSheetMode.EditSaved(olderBill), ctrl.utilityBillSheetMode.value)
+
+        // Edit older bill without colliding: preserves id, uploadedAtMs, breakdown, and keeps newerBill's rate in prefs
+        ctrl.saveUtilityBill(
+            UtilityBillSaveRequest(
+                providerName = "DTE Energy",
+                startDateMs = 1_000L,
+                endDateMs = 2_000L,
+                totalKwh = 1000.0,
+                totalAmount = 150.0,
+                fixedCharges = 10.0,
+                overrideRate = null,
+                editingBillId = olderBill.id,
+                preservedUploadedAtMs = olderBill.uploadedAtMs,
+                metadata = UtilityBillBreakdownMetadata(
+                    source = olderBill.source,
+                    fileName = olderBill.fileName,
+                    breakdownItems = UtilityBillBreakdownCodec.decodeLineItems(olderBill.breakdownItemsJson)
+                )
+            )
+        )
+        assertEquals("Updated electric bill ($0.140/kWh)", awaitToast(toasts))
+        assertEquals(UtilityBillSheetMode.Closed, ctrl.utilityBillSheetMode.value)
+        val updatedOlder = billDao.bills.first { it.id == "older-bill" }
+        assertEquals(111L, updatedOlder.uploadedAtMs)
+        assertEquals(items, UtilityBillBreakdownCodec.decodeLineItems(updatedOlder.breakdownItemsJson))
+        assertEquals(0.22f, prefs.defaultElectricityRateFlow.first(), 0.0001f)
+
+        // Edit older bill dates to collide with collidingBill: collidingBill is removed
+        ctrl.saveUtilityBill(
+            UtilityBillSaveRequest(
+                providerName = "DTE Energy",
+                startDateMs = 3_000L,
+                endDateMs = 4_000L,
+                totalKwh = 1000.0,
+                totalAmount = 150.0,
+                fixedCharges = 10.0,
+                overrideRate = null,
+                editingBillId = olderBill.id,
+                replaceExistingId = collidingBill.id,
+                preservedUploadedAtMs = olderBill.uploadedAtMs,
+                metadata = UtilityBillBreakdownMetadata(
+                    source = olderBill.source,
+                    fileName = olderBill.fileName,
+                    breakdownItems = items
+                )
+            )
+        )
+        assertEquals("Updated electric bill ($0.140/kWh)", awaitToast(toasts))
+        assertEquals(setOf("older-bill", "newer-bill"), billDao.bills.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `rescan from EditSaved preserves editing bill on success and failure, and edit keeps custom rate active`() = runBlocking {
+        val rescannedJson = """
+            {
+              "providerName": "DTE Energy",
+              "billingStartDate": "2026-09-01",
+              "billingEndDate": "2026-09-30",
+              "totalKwh": 900.0,
+              "totalAmount": 162.0,
+              "fixedCharges": 12.0
+            }
+        """.trimIndent()
+        val reader = FakeUriContentReader(
+            fileNames = mapOf("good" to "dte_sep_fix.pdf", "missing" to "bad.pdf"),
+            mimeTypes = mapOf("good" to "application/pdf", "missing" to "application/pdf"),
+            bytes = mapOf("good" to "%PDF-1.4".toByteArray())
+        )
+        val (ctrl, billDao, _, prefs, toasts) = createHarness(reader = reader, geminiJson = rescannedJson)
+        val existingBill = UtilityBillEntity(
+            id = "edit-target",
+            providerName = "Old Name",
+            startDateMs = 1_000L,
+            endDateMs = 2_000L,
+            totalKwh = 500.0,
+            totalAmount = 100.0,
+            fixedCharges = 10.0,
+            calculatedRate = 0.18,
+            overrideRate = null,
+            effectiveRate = 0.18,
+            uploadedAtMs = 42L,
+            source = UtilityBillSource.GEMINI,
+            fileName = "old.pdf"
+        )
+        val newerBill = UtilityBillEntity(
+            id = "latest-bill",
+            providerName = "DTE Energy",
+            startDateMs = 10_000L,
+            endDateMs = 20_000L,
+            totalKwh = 1000.0,
+            totalAmount = 260.0,
+            fixedCharges = 10.0,
+            calculatedRate = 0.25,
+            overrideRate = null,
+            effectiveRate = 0.25,
+            uploadedAtMs = 99L
+        )
+        billDao.bills.addAll(listOf(existingBill, newerBill))
+
+        // Failed re-scan from EditSaved stays in EditSaved with scanError and preserves the bill
+        ctrl.openEditUtilityBillSheet(existingBill)
+        ctrl.parseUtilityBillUri(testUri("content://test/missing"))
+        val failedEditMode = withTimeout(5_000) {
+            ctrl.utilityBillSheetMode.first { it is UtilityBillSheetMode.EditSaved && it.scanError != null }
+        } as UtilityBillSheetMode.EditSaved
+        assertEquals(existingBill, failedEditMode.bill)
+        assertTrue(failedEditMode.scanError!!.contains("bad.pdf"))
+
+        // Successful re-scan transitions to ReviewDraft(draft, editingBill = existingBill)
+        ctrl.parseUtilityBillUri(testUri("content://test/good"))
+        val reviewMode = withTimeout(5_000) {
+            ctrl.utilityBillSheetMode.first { it is UtilityBillSheetMode.ReviewDraft }
+        } as UtilityBillSheetMode.ReviewDraft
+        assertEquals(existingBill, reviewMode.editingBill)
+        assertEquals("DTE Energy", reviewMode.draft.providerName)
+        assertEquals("dte_sep_fix.pdf", reviewMode.draft.fileName)
+
+        // Saving the re-scanned draft updates existingBill in place without creating a duplicate or overwriting newerBill's rate
+        ctrl.saveUtilityBill(
+            UtilityBillSaveRequest(
+                providerName = reviewMode.draft.providerName,
+                startDateMs = 3_000L,
+                endDateMs = 4_000L,
+                totalKwh = 900.0,
+                totalAmount = 162.0,
+                fixedCharges = 12.0,
+                overrideRate = null,
+                editingBillId = reviewMode.editingBill!!.id,
+                preservedUploadedAtMs = reviewMode.editingBill!!.uploadedAtMs,
+                metadata = UtilityBillBreakdownCodec.extractMetadata(reviewMode.draft)
+            )
+        )
+        assertEquals("Updated electric bill ($0.167/kWh)", awaitToast(toasts))
+        assertEquals(2, billDao.bills.size)
+        val updated = billDao.bills.first { it.id == "edit-target" }
+        assertEquals(42L, updated.uploadedAtMs)
+        assertEquals(3_000L, updated.startDateMs)
+        assertEquals("dte_sep_fix.pdf", updated.fileName)
+        assertEquals(0.25f, prefs.defaultElectricityRateFlow.first(), 0.0001f)
+
+        // Editing a bill while custom electricity rate is active keeps custom rate enabled and untouched
+        prefs.setDefaultElectricityRate(0.111f)
+        prefs.setUseCustomElectricityRate(true)
+        ctrl.saveUtilityBill(
+            UtilityBillSaveRequest(
+                providerName = "DTE Energy",
+                startDateMs = 10_000L,
+                endDateMs = 20_000L,
+                totalKwh = 1000.0,
+                totalAmount = 310.0,
+                fixedCharges = 10.0,
+                overrideRate = null,
+                editingBillId = newerBill.id,
+                preservedUploadedAtMs = newerBill.uploadedAtMs
+            )
+        )
+        assertEquals("Updated electric bill ($0.300/kWh)", awaitToast(toasts))
+        assertTrue(prefs.useCustomElectricityRateFlow.first())
+        assertEquals(0.111f, prefs.defaultElectricityRateFlow.first(), 0.0001f)
     }
 
     @Test

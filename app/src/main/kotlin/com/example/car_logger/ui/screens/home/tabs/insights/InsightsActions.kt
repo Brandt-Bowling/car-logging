@@ -5,12 +5,14 @@ import androidx.compose.runtime.Immutable
 import com.example.car_logger.data.insights.ChargingVenue
 import com.example.car_logger.data.insights.ComparisonPowertrain
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
+import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.vehicle.ComparisonVehicleSelection
 import com.example.car_logger.data.vehicle.EpaCatalogVehicle
 import com.example.car_logger.services.FuelEconomyMenuOption
 import com.example.car_logger.services.FuelEconomyVehicleDetail
 import com.example.car_logger.services.ParsedChargerImportResult
 import com.example.car_logger.services.ParsedUtilityBillDraft
+import com.example.car_logger.services.UtilityBillSaveRequest
 
 @Immutable
 data class ComparisonVehiclePickerUiState(
@@ -54,11 +56,63 @@ data class ComparisonPickerCallbacks(
 )
 
 @Immutable
+sealed interface UtilityBillSheetMode {
+    @Immutable
+    data object Closed : UtilityBillSheetMode
+
+    @Immutable
+    sealed interface Open : UtilityBillSheetMode
+
+    @Immutable
+    data object Manual : Open
+
+    @Immutable
+    data class ReviewDraft(
+        val draft: ParsedUtilityBillDraft,
+        val editingBill: UtilityBillEntity? = null
+    ) : Open
+
+    @Immutable
+    data class EditSaved(
+        val bill: UtilityBillEntity,
+        val scanError: String? = null
+    ) : Open
+}
+
+@Immutable
+data class ManageElectricityCallbacks(
+    val onUpdateDefaultRate: (Float) -> Unit = {},
+    val onSelectBill: (UtilityBillEntity) -> Unit = {},
+    val onDeleteBill: (String) -> Unit = {},
+    val onDeleteSession: (String) -> Unit = {},
+    val onReassignSession: (String, ChargingVenue) -> Unit = { _, _ -> },
+    val onUndoLastChargerUpload: () -> Unit = {},
+    val onUndoAndRetagLastChargerUpload: () -> Unit = {},
+    val onOpenAddBill: () -> Unit = {},
+    val onOpenAddCharger: () -> Unit = {},
+    val onUseSavedBillRate: () -> Unit = {},
+    val onDismiss: () -> Unit = {}
+)
+
+@Immutable
+data class ElectricityCostCardCallbacks(
+    val onUploadChargerUsage: () -> Unit = {},
+    val onOpenManualChargerSheet: () -> Unit = {},
+    val onOpenManualBillSheet: () -> Unit = {},
+    val onOpenManageSheet: () -> Unit = {},
+    val onOpenSourceBill: (String) -> Unit = {},
+    val onSaveCustomRate: (Float) -> Unit = {},
+    val onSyncWallConnectors: () -> Unit = {},
+    val onSyncWorkCharging: () -> Unit = {},
+    val onSyncPublicCharging: () -> Unit = {},
+    val onOpenPeriodLogs: (ChargingVenue) -> Unit = {}
+)
+
+@Immutable
 data class InsightsElectricityImportState(
     val selectedVenue: ChargingVenue = ChargingVenue.HOME,
     val isParsingElectricityFile: Boolean = false,
-    val pendingUtilityBillDraft: ParsedUtilityBillDraft? = null,
-    val showUtilityBillSheet: Boolean = false,
+    val utilityBillSheetMode: UtilityBillSheetMode = UtilityBillSheetMode.Closed,
     val pendingChargerImport: ParsedChargerImportResult? = null,
     val showChargerUsageSheet: Boolean = false
 )
@@ -93,8 +147,9 @@ data class InsightsActions(
     val onUploadChargerUsageUri: (Uri) -> Unit = {},
     val onLaunchChargerPicker: () -> Unit = {},
     val onOpenManualUtilityBillSheet: () -> Unit = {},
+    val onEditUtilityBill: (UtilityBillEntity) -> Unit = {},
     val onDismissUtilityBillSheet: () -> Unit = {},
-    val onSaveUtilityBill: (String, Long, Long, Double, Double, Double, Double?, String?) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    val onSaveUtilityBill: (UtilityBillSaveRequest) -> Unit = {},
     val onOpenManualChargerUsageSheet: () -> Unit = {},
     val onDismissChargerUsageSheet: () -> Unit = {},
     val onSaveChargingSessions: (List<ChargingSessionEntity>, Int) -> Unit = { _, _ -> },

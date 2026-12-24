@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.ElectricBolt
@@ -76,19 +77,10 @@ fun ManageElectricityDataSheet(
     chargingSessions: List<ChargingSessionEntity>,
     cars: List<Car>,
     currentDefaultRate: Float,
-    onUpdateDefaultRate: (Float) -> Unit,
-    onDeleteBill: (String) -> Unit,
-    onDeleteSession: (String) -> Unit,
-    onReassignSession: (String, ChargingVenue) -> Unit = { _, _ -> },
-    onUndoLastChargerUpload: () -> Unit = {},
-    onUndoAndRetagLastChargerUpload: () -> Unit = {},
-    onOpenAddBill: () -> Unit,
-    onOpenAddCharger: () -> Unit,
-    onDismiss: () -> Unit,
+    callbacks: ManageElectricityCallbacks,
+    modifier: Modifier = Modifier,
     initialShowSessionsTab: Boolean = false,
-    useCustomRate: Boolean = false,
-    onUseSavedBillRate: () -> Unit = {},
-    modifier: Modifier = Modifier
+    useCustomRate: Boolean = false
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val topInset = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
@@ -119,7 +111,7 @@ fun ManageElectricityDataSheet(
         ReassignChargingVenueDialog(
             session = target,
             onReassign = { newVenue ->
-                onReassignSession(target.id, newVenue)
+                callbacks.onReassignSession(target.id, newVenue)
                 sessionPendingReassign = null
             },
             onDismiss = { sessionPendingReassign = null }
@@ -127,7 +119,7 @@ fun ManageElectricityDataSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = callbacks.onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -195,7 +187,7 @@ fun ManageElectricityDataSheet(
                             onClick = {
                                 val parsed = defaultRateText.toFloatOrNull()
                                 if (parsed != null && parsed >= 0f) {
-                                    onUpdateDefaultRate(parsed)
+                                    callbacks.onUpdateDefaultRate(parsed)
                                     rateSavedFeedback = true
                                 }
                             },
@@ -208,7 +200,7 @@ fun ManageElectricityDataSheet(
                         TextButton(
                             onClick = {
                                 rateSavedFeedback = false
-                                onUseSavedBillRate()
+                                callbacks.onUseSavedBillRate()
                             }
                         ) {
                             Text("Use bill rates")
@@ -289,51 +281,19 @@ fun ManageElectricityDataSheet(
                         title = "No bills yet",
                         subtitle = "Add a bill PDF, photo, or total to calculate your electric rate.",
                         buttonLabel = "Add bill",
-                        onClick = onOpenAddBill
+                        onClick = callbacks.onOpenAddBill
                     )
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         utilityBills.forEach { bill ->
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Text(
-                                            text = "${bill.providerName.ifBlank { "Electric bill" }} · ${ElectricityImportParser.formatPeriodShort(bill.startDateMs, bill.endDateMs)}",
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "$${String.format(Locale.US, "%.3f", bill.effectiveRate)}/kWh · ${String.format(Locale.US, "%,.0f", bill.totalKwh)} kWh · $${String.format(Locale.US, "%.2f", bill.totalAmount)}" +
-                                                if (bill.overrideRate != null) " (Custom)" else "",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    IconButton(onClick = { onDeleteBill(bill.id) }) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.DeleteOutline,
-                                            contentDescription = "Delete electric bill",
-                                            tint = MaterialTheme.colorScheme.error
-                                        )
-                                    }
-                                }
-                            }
+                            SavedUtilityBillRow(
+                                bill = bill,
+                                onSelect = { callbacks.onSelectBill(bill) },
+                                onDelete = { callbacks.onDeleteBill(bill.id) }
+                            )
                         }
                         OutlinedButton(
-                            onClick = onOpenAddBill,
+                            onClick = callbacks.onOpenAddBill,
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -355,7 +315,7 @@ fun ManageElectricityDataSheet(
                         title = "No charging sessions",
                         subtitle = "Import a charger file or log a session manually.",
                         buttonLabel = "Add charging",
-                        onClick = onOpenAddCharger
+                        onClick = callbacks.onOpenAddCharger
                     )
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -398,7 +358,7 @@ fun ManageElectricityDataSheet(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         OutlinedButton(
-                                            onClick = onUndoLastChargerUpload,
+                                            onClick = callbacks.onUndoLastChargerUpload,
                                             shape = RoundedCornerShape(14.dp),
                                             modifier = Modifier
                                                 .weight(1f)
@@ -418,7 +378,7 @@ fun ManageElectricityDataSheet(
                                         }
 
                                         FilledTonalButton(
-                                            onClick = onUndoAndRetagLastChargerUpload,
+                                            onClick = callbacks.onUndoAndRetagLastChargerUpload,
                                             shape = RoundedCornerShape(14.dp),
                                             modifier = Modifier
                                                 .weight(1f)
@@ -505,7 +465,7 @@ fun ManageElectricityDataSheet(
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    IconButton(onClick = { onDeleteSession(session.id) }) {
+                                    IconButton(onClick = { callbacks.onDeleteSession(session.id) }) {
                                         Icon(
                                             imageVector = Icons.Rounded.DeleteOutline,
                                             contentDescription = "Delete charging session",
@@ -524,13 +484,69 @@ fun ManageElectricityDataSheet(
                 horizontalArrangement = Arrangement.End
             ) {
                 Button(
-                    onClick = onDismiss,
+                    onClick = callbacks.onDismiss,
                     shape = RoundedCornerShape(24.dp),
                     modifier = Modifier.expressiveBounceClick()
                 ) {
                     Text("Done")
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SavedUtilityBillRow(
+    bill: UtilityBillEntity,
+    onSelect: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier
+            .fillMaxWidth()
+            .expressiveBounceClick { onSelect() }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "${bill.providerName.ifBlank { "Electric bill" }} · ${ElectricityImportParser.formatPeriodShort(bill.startDateMs, bill.endDateMs)}",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "$${String.format(Locale.US, "%.3f", bill.effectiveRate)}/kWh · ${String.format(Locale.US, "%,.0f", bill.totalKwh)} kWh · $${String.format(Locale.US, "%.2f", bill.totalAmount)}" +
+                        if (bill.overrideRate != null) " (Custom)" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = onDelete) {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = "Delete electric bill",
+                    tint = MaterialTheme.colorScheme.error
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = "View bill breakdown",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(end = 6.dp)
+                    .size(18.dp)
+            )
         }
     }
 }

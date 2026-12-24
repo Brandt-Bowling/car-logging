@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Icon
@@ -26,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -102,14 +104,20 @@ internal class InlineRateEditorState(
     }
 }
 
+@Immutable
+internal data class RateChipsConfig(
+    val rateValue: Double,
+    val rateSourceLabel: String,
+    val isEstimated: Boolean,
+    val isEditable: Boolean,
+    val leftOverline: String,
+    val rightOverline: String,
+    val rightHasDrilldown: Boolean = false
+)
+
 @Composable
 internal fun RateChipsRow(
-    rateValue: Double,
-    rateSourceLabel: String,
-    isEstimated: Boolean,
-    isEditable: Boolean,
-    leftOverline: String,
-    rightOverline: String,
+    config: RateChipsConfig,
     onSaveCustomRate: (Float) -> Unit,
     onLeftClick: () -> Unit,
     onRightClick: () -> Unit,
@@ -117,10 +125,10 @@ internal fun RateChipsRow(
 ) {
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
-    val editorState = remember(isEditable, keyboardController) {
-        InlineRateEditorState(rateValue, isEditable, onSaveCustomRate, onLeftClick, keyboardController)
+    val editorState = remember(config.isEditable, keyboardController) {
+        InlineRateEditorState(config.rateValue, config.isEditable, onSaveCustomRate, onLeftClick, keyboardController)
     }
-    LaunchedEffect(rateValue) { editorState.syncRate(rateValue) }
+    LaunchedEffect(config.rateValue) { editorState.syncRate(config.rateValue) }
     LaunchedEffect(editorState.isEditing) {
         if (editorState.isEditing) {
             focusRequester.requestFocus()
@@ -135,9 +143,9 @@ internal fun RateChipsRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         RateEditorLeftChip(
-            rateValue = rateValue,
-            isEstimated = isEstimated,
-            leftOverline = leftOverline,
+            rateValue = config.rateValue,
+            isEstimated = config.isEstimated,
+            leftOverline = config.leftOverline,
             editorState = editorState,
             focusRequester = focusRequester,
             modifier = Modifier
@@ -145,8 +153,9 @@ internal fun RateChipsRow(
                 .fillMaxHeight()
         )
         RateSourceRightChip(
-            rightOverline = rightOverline,
-            rateSourceLabel = rateSourceLabel,
+            rightOverline = config.rightOverline,
+            rateSourceLabel = config.rateSourceLabel,
+            hasDrilldown = config.rightHasDrilldown,
             onClick = onRightClick,
             modifier = Modifier
                 .weight(1f)
@@ -312,6 +321,7 @@ private fun RateDisplayRow(
 private fun RateSourceRightChip(
     rightOverline: String,
     rateSourceLabel: String,
+    hasDrilldown: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -326,12 +336,28 @@ private fun RateSourceRightChip(
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(
-                text = rightOverline,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = rightOverline,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (hasDrilldown) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = "View bill breakdown",
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
             Text(
                 text = rateSourceLabel,
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),

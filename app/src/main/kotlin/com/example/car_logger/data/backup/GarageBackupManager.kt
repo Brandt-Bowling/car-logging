@@ -28,6 +28,8 @@ import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.local.entity.TireEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.mock.MockDataSeeder
+import com.example.car_logger.services.ParsedBillLineItem
+import com.example.car_logger.services.UtilityBillBreakdownCodec
 import java.time.LocalDate
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -301,7 +303,16 @@ data class UtilityBillBackup(
     val calculatedRate: Double,
     val overrideRate: Double? = null,
     val effectiveRate: Double,
-    val uploadedAtMs: Long
+    val uploadedAtMs: Long,
+    val source: String? = null,
+    val fileName: String? = null,
+    val isTouPlan: Boolean = false,
+    val offPeakSupplyRate: Double? = null,
+    val onPeakSupplyRate: Double? = null,
+    val distributionRatePerKwh: Double? = null,
+    val offPeakKwh: Double? = null,
+    val onPeakKwh: Double? = null,
+    val breakdownItems: List<ParsedBillLineItem> = emptyList()
 ) {
     fun toEntity(): UtilityBillEntity = UtilityBillEntity(
         id = id,
@@ -314,7 +325,16 @@ data class UtilityBillBackup(
         calculatedRate = calculatedRate,
         overrideRate = overrideRate,
         effectiveRate = effectiveRate,
-        uploadedAtMs = uploadedAtMs
+        uploadedAtMs = uploadedAtMs,
+        source = source,
+        fileName = fileName,
+        isTouPlan = isTouPlan,
+        offPeakSupplyRate = offPeakSupplyRate,
+        onPeakSupplyRate = onPeakSupplyRate,
+        distributionRatePerKwh = distributionRatePerKwh,
+        offPeakKwh = offPeakKwh,
+        onPeakKwh = onPeakKwh,
+        breakdownItemsJson = UtilityBillBreakdownCodec.encodeLineItems(breakdownItems)
     )
 
     companion object {
@@ -329,7 +349,16 @@ data class UtilityBillBackup(
             calculatedRate = entity.calculatedRate,
             overrideRate = entity.overrideRate,
             effectiveRate = entity.effectiveRate,
-            uploadedAtMs = entity.uploadedAtMs
+            uploadedAtMs = entity.uploadedAtMs,
+            source = entity.source,
+            fileName = entity.fileName,
+            isTouPlan = entity.isTouPlan,
+            offPeakSupplyRate = entity.offPeakSupplyRate,
+            onPeakSupplyRate = entity.onPeakSupplyRate,
+            distributionRatePerKwh = entity.distributionRatePerKwh,
+            offPeakKwh = entity.offPeakKwh,
+            onPeakKwh = entity.onPeakKwh,
+            breakdownItems = UtilityBillBreakdownCodec.decodeLineItems(entity.breakdownItemsJson)
         )
     }
 }

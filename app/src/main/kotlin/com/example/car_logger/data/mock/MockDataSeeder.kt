@@ -13,8 +13,11 @@ import com.example.car_logger.data.backup.TireBackup
 import com.example.car_logger.data.backup.UtilityBillBackup
 import com.example.car_logger.data.local.AppDatabase
 import com.example.car_logger.data.local.PreferencesManager
+import com.example.car_logger.services.BillLineItemCategory
 import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.services.OdometerSyncService
+import com.example.car_logger.services.ParsedBillLineItem
+import com.example.car_logger.services.UtilityBillSource
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.roundToInt
@@ -338,7 +341,33 @@ object MockDataSeeder {
                 calculatedRate = 0.1700,
                 overrideRate = null,
                 effectiveRate = 0.1700,
-                uploadedAtMs = dayMs(0, hour = 10)
+                uploadedAtMs = dayMs(0, hour = 10),
+                source = UtilityBillSource.GEMINI,
+                fileName = "metro_electric_statement.pdf",
+                distributionRatePerKwh = 0.068,
+                breakdownItems = listOf(
+                    ParsedBillLineItem(
+                        label = "Power Supply Energy",
+                        category = BillLineItemCategory.OFF_PEAK_SUPPLY,
+                        kwh = 1125.0,
+                        ratePerKwh = 0.102,
+                        amount = 114.75
+                    ),
+                    ParsedBillLineItem(
+                        label = "Delivery & Distribution",
+                        category = BillLineItemCategory.DISTRIBUTION,
+                        kwh = 1125.0,
+                        ratePerKwh = 0.068,
+                        amount = 76.50
+                    ),
+                    ParsedBillLineItem(
+                        label = "Customer Service Charge",
+                        category = BillLineItemCategory.FIXED,
+                        kwh = null,
+                        ratePerKwh = null,
+                        amount = 16.50
+                    )
+                )
             )
         )
 

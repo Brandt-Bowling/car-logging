@@ -8,7 +8,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.services.ElectricityImportParser
-import com.example.car_logger.services.ParsedUtilityBillDraft
+import com.example.car_logger.services.UtilityBillBreakdownCodec
+import com.example.car_logger.services.UtilityBillBreakdownMetadata
+import com.example.car_logger.services.UtilityBillSaveRequest
+import com.example.car_logger.services.UtilityBillSource
+import com.example.car_logger.ui.screens.home.tabs.insights.UtilityBillSheetMode
 import java.time.YearMonth
 import java.util.Locale
 
@@ -19,49 +23,92 @@ fun formatRateForInput(rate: Double): String {
 
 @Stable
 class UtilityBillReviewState(
-    initialDraft: ParsedUtilityBillDraft?,
+    mode: UtilityBillSheetMode.Open,
     defaultStart: String,
     defaultEnd: String,
     initialTouOffPeakTotal: Double?
 ) {
-    var providerText by mutableStateOf(initialDraft?.providerName?.ifBlank { "" } ?: "")
+    private val draft = (mode as? UtilityBillSheetMode.ReviewDraft)?.draft
+    private val editingBill = (mode as? UtilityBillSheetMode.EditSaved)?.bill
+        ?: (mode as? UtilityBillSheetMode.ReviewDraft)?.editingBill
+
+    val editingBillId: String? = editingBill?.id
+    private val preservedUploadedAtMs: Long? = editingBill?.uploadedAtMs
+    private val baseMetadata: UtilityBillBreakdownMetadata = when {
+        draft != null -> UtilityBillBreakdownCodec.extractMetadata(draft)
+        editingBill != null -> UtilityBillBreakdownCodec.extractMetadata(editingBill)
+        else -> UtilityBillBreakdownMetadata(source = UtilityBillSource.MANUAL)
+    }
+
+    private val initialProvider = draft?.providerName?.ifBlank { "" }
+        ?: editingBill?.providerName
+        ?: ""
+    private val initialStart = draft?.startDateIso?.ifBlank { defaultStart }
+        ?: editingBill?.let { ElectricityImportParser.formatEpochMsToIsoDate(it.startDateMs) }
+        ?: defaultStart
+    private val initialEnd = draft?.endDateIso?.ifBlank { defaultEnd }
+        ?: editingBill?.let { ElectricityImportParser.formatEpochMsToIsoDate(it.endDateMs) }
+        ?: defaultEnd
+    private val initialAmount = draft?.totalAmount ?: editingBill?.totalAmount
+    private val initialFixed = draft?.fixedCharges ?: editingBill?.fixedCharges
+    private val initialKwh = draft?.totalKwh ?: editingBill?.totalKwh
+    private val initialOffPeakSupply = baseMetadata.offPeakSupplyRate
+    private val initialDistRate = baseMetadata.distributionRatePerKwh
+
+    var providerText by mutableStateOf(initialProvider)
         private set
 
-    var startDateText by mutableStateOf(initialDraft?.startDateIso?.ifBlank { defaultStart } ?: defaultStart)
+    var startDateText by mutableStateOf(initialStart)
         private set
 
-    var endDateText by mutableStateOf(initialDraft?.endDateIso?.ifBlank { defaultEnd } ?: defaultEnd)
+    var endDateText by mutableStateOf(initialEnd)
         private set
 
     var totalAmountText by mutableStateOf(
-        initialDraft?.totalAmount?.takeIf { it > 0.0 }?.let { String.format(Locale.US, "%.2f", it) } ?: ""
+        initialAmount?.takeIf { it > 0.0 }?.let { String.format(Locale.US, "%.2f", it) } ?: ""
     )
         private set
 
     var fixedChargesText by mutableStateOf(
-        initialDraft?.fixedCharges?.takeIf { it > 0.0 }?.let { String.format(Locale.US, "%.2f", it) } ?: "0.00"
+        initialFixed?.takeIf { it > 0.0 }?.let { String.format(Locale.US, "%.2f", it) } ?: "0.00"
     )
         private set
 
     var totalKwhText by mutableStateOf(
-        initialDraft?.totalKwh?.takeIf { it > 0.0 }?.let { String.format(Locale.US, "%.1f", it) } ?: ""
+        initialKwh?.takeIf { it > 0.0 }?.let { String.format(Locale.US, "%.1f", it) } ?: ""
     )
         private set
 
     var offPeakSupplyText by mutableStateOf(
-        initialDraft?.offPeakSupplyRate?.takeIf { it > 0.0 }?.let(::formatRateForInput) ?: ""
+        initialOffPeakSupply?.takeIf { it > 0.0 }?.let(::formatRateForInput) ?: ""
     )
         private set
 
     var distributionRateText by mutableStateOf(
-        initialDraft?.distributionRatePerKwh?.takeIf { it >= 0.0 }?.let(::formatRateForInput) ?: ""
+        initialDistRate?.takeIf { it >= 0.0 }?.let(::formatRateForInput) ?: ""
     )
         private set
 
-    var useOverrideRate by mutableStateOf(initialDraft?.isTouPlan == true && initialTouOffPeakTotal != null)
+    var useOverrideRate by mutableStateOf(
+        when {
+            draft != null -> draft.isTouPlan && initialTouOffPeakTotal != null
+            editingBill != null -> editingBill.overrideRate != null
+            else -> false
+        }
+    )
         private set
 
-    var overrideRateText by mutableStateOf(initialTouOffPeakTotal?.let(::formatRateForInput) ?: "")
+    var overrideRateText by mutableStateOf(
+        when {
+            draft != null -> initialTouOffPeakTotal?.let(::formatRateForInput)
+                ?: editingBill?.overrideRate?.let(::formatRateForInput)
+                ?: ""
+            editingBill != null -> editingBill.overrideRate?.let(::formatRateForInput)
+                ?: initialTouOffPeakTotal?.let(::formatRateForInput)
+                ?: ""
+            else -> ""
+        }
+    )
         private set
 
     var errorMessage by mutableStateOf<String?>(null)
@@ -70,7 +117,6 @@ class UtilityBillReviewState(
     val parsedAmount: Double get() = totalAmountText.toDoubleOrNull() ?: 0.0
     val parsedFixed: Double get() = fixedChargesText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
     val parsedKwh: Double get() = totalKwhText.toDoubleOrNull() ?: 0.0
-    val volumetricCharges: Double get() = (parsedAmount - parsedFixed).coerceAtLeast(0.0)
     val calculatedRate: Double
         get() = ElectricityImportParser.calculateVariableBlendedRate(
             totalAmount = parsedAmount,
@@ -80,7 +126,24 @@ class UtilityBillReviewState(
     val parsedSupplyComponent: Double? get() = offPeakSupplyText.toDoubleOrNull()?.takeIf { it >= 0.0 }
     val parsedDistComponent: Double? get() = distributionRateText.toDoubleOrNull()?.takeIf { it >= 0.0 }
     val parsedOverride: Double? get() = if (useOverrideRate) overrideRateText.toDoubleOrNull() else null
-    val effectivePreviewRate: Double get() = parsedOverride ?: calculatedRate
+    val hasBreakdownContent: Boolean
+        get() = draft != null || editingBill != null || parsedAmount > 0.0 || parsedKwh > 0.0
+
+    fun toBreakdownState(): UtilityBillBreakdownState =
+        UtilityBillBreakdownState(
+            breakdownItems = baseMetadata.breakdownItems,
+            offPeakKwh = baseMetadata.offPeakKwh,
+            onPeakKwh = baseMetadata.onPeakKwh,
+            offPeakSupplyRate = parsedSupplyComponent,
+            onPeakSupplyRate = baseMetadata.onPeakSupplyRate,
+            distributionRatePerKwh = parsedDistComponent,
+            totalAmount = parsedAmount,
+            fixedCharges = parsedFixed,
+            totalKwh = parsedKwh,
+            calculatedEffectiveRate = calculatedRate,
+            useOverrideRate = useOverrideRate,
+            overrideRate = parsedOverride
+        )
 
     fun updateProvider(value: String) {
         providerText = value
@@ -149,23 +212,15 @@ class UtilityBillReviewState(
         val startIso = ElectricityImportParser.formatEpochMsToIsoDate(parsedStartMs)
         val endIso = ElectricityImportParser.formatEpochMsToIsoDate(parsedEndMs)
         return existingBills.firstOrNull { bill ->
-            ElectricityImportParser.formatEpochMsToIsoDate(bill.startDateMs) == startIso &&
+            bill.id != editingBillId &&
+                ElectricityImportParser.formatEpochMsToIsoDate(bill.startDateMs) == startIso &&
                 ElectricityImportParser.formatEpochMsToIsoDate(bill.endDateMs) == endIso
         }
     }
 
     fun submit(
         replaceExistingId: String?,
-        onSave: (
-            providerName: String,
-            startDateMs: Long,
-            endDateMs: Long,
-            totalKwh: Double,
-            totalAmount: Double,
-            fixedCharges: Double,
-            overrideRate: Double?,
-            replaceExistingId: String?
-        ) -> Unit
+        onSave: (UtilityBillSaveRequest) -> Unit
     ) {
         val sMs = ElectricityImportParser.parseDateToStartOfDayMs(startDateText)
         val eMs = ElectricityImportParser.parseDateToEndOfDayMs(endDateText)
@@ -181,34 +236,55 @@ class UtilityBillReviewState(
             amount == null || amount <= 0.0 -> errorMessage = "Enter a bill amount above $0."
             useOverrideRate && (custom == null || custom <= 0.0) ->
                 errorMessage = "Enter a custom rate above $0."
-            else -> onSave(
-                providerText.trim().ifBlank { "Electric bill" },
-                sMs,
-                eMs,
-                kwh,
-                amount,
-                fixed.coerceAtLeast(0.0),
-                custom,
-                replaceExistingId
-            )
+            else -> {
+                val supplyRate = parsedSupplyComponent?.takeIf { it > 0.0 }
+                val resolvedIsTouPlan = baseMetadata.isTouPlan || (useOverrideRate && supplyRate != null)
+                onSave(
+                    UtilityBillSaveRequest(
+                        providerName = providerText.trim().ifBlank { "Electric bill" },
+                        startDateMs = sMs,
+                        endDateMs = eMs,
+                        totalKwh = kwh,
+                        totalAmount = amount,
+                        fixedCharges = fixed.coerceAtLeast(0.0),
+                        overrideRate = custom,
+                        editingBillId = editingBillId,
+                        replaceExistingId = replaceExistingId,
+                        preservedUploadedAtMs = preservedUploadedAtMs,
+                        metadata = baseMetadata.copy(
+                            isTouPlan = resolvedIsTouPlan,
+                            offPeakSupplyRate = supplyRate,
+                            distributionRatePerKwh = parsedDistComponent
+                        )
+                    )
+                )
+            }
         }
     }
 }
 
 @Composable
-fun rememberUtilityBillReviewState(initialDraft: ParsedUtilityBillDraft?): UtilityBillReviewState {
+fun rememberUtilityBillReviewState(mode: UtilityBillSheetMode.Open): UtilityBillReviewState {
     val defaultMonth = remember { YearMonth.now() }
     val defaultStart = remember { defaultMonth.atDay(1).toString() }
     val defaultEnd = remember { defaultMonth.atEndOfMonth().toString() }
-    val initialTouOffPeakTotal = remember(initialDraft) {
+    val stateKey: Any = when (mode) {
+        UtilityBillSheetMode.Manual -> "manual"
+        is UtilityBillSheetMode.EditSaved -> "edit:${mode.bill.id}:${mode.bill.uploadedAtMs}"
+        is UtilityBillSheetMode.ReviewDraft -> mode
+    }
+    val initialTouOffPeakTotal = remember(stateKey) {
+        val draft = (mode as? UtilityBillSheetMode.ReviewDraft)?.draft
+        val bill = (mode as? UtilityBillSheetMode.EditSaved)?.bill
+            ?: (mode as? UtilityBillSheetMode.ReviewDraft)?.editingBill
         ElectricityImportParser.calculateTouOffPeakRate(
-            offPeakSupplyRate = initialDraft?.offPeakSupplyRate,
-            distributionRatePerKwh = initialDraft?.distributionRatePerKwh
+            offPeakSupplyRate = draft?.offPeakSupplyRate ?: bill?.offPeakSupplyRate,
+            distributionRatePerKwh = draft?.distributionRatePerKwh ?: bill?.distributionRatePerKwh
         )
     }
-    return remember(initialDraft) {
+    return remember(stateKey) {
         UtilityBillReviewState(
-            initialDraft = initialDraft,
+            mode = mode,
             defaultStart = defaultStart,
             defaultEnd = defaultEnd,
             initialTouOffPeakTotal = initialTouOffPeakTotal

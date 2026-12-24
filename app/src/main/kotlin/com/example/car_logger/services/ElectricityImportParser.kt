@@ -1,5 +1,6 @@
 package com.example.car_logger.services
 
+import androidx.compose.runtime.Immutable
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import java.time.Instant
 import java.time.LocalDate
@@ -9,7 +10,10 @@ import java.time.format.DateTimeParseException
 import java.util.Locale
 import java.util.regex.Pattern
 import kotlin.math.roundToLong
+import kotlinx.serialization.Serializable
 
+@Immutable
+@Serializable
 data class ParsedBillLineItem(
     val label: String,
     val category: String,
@@ -18,6 +22,7 @@ data class ParsedBillLineItem(
     val amount: Double? = null
 )
 
+@Immutable
 data class ParsedUtilityBillDraft(
     val providerName: String,
     val startDateIso: String,
@@ -67,6 +72,7 @@ object ElectricityImportParser {
 
     private val isoDateFormatter = DateTimeFormatter.ISO_LOCAL_DATE
     private val shortDisplayFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+    private val fullDisplayFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
 
     private val dateCandidateFormats = listOf(
         DateTimeFormatter.ISO_LOCAL_DATE,
@@ -214,6 +220,22 @@ object ElectricityImportParser {
             start.format(shortDisplayFormatter)
         } else {
             "${start.format(shortDisplayFormatter)}–${end.format(shortDisplayFormatter)}"
+        }
+    }
+
+    fun formatPeriodWithYear(
+        startMs: Long,
+        endMs: Long,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): String {
+        val start = Instant.ofEpochMilli(startMs).atZone(zoneId).toLocalDate()
+        val end = Instant.ofEpochMilli(endMs).atZone(zoneId).toLocalDate()
+        return when {
+            start == end -> start.format(fullDisplayFormatter)
+            start.year == end.year ->
+                "${start.format(shortDisplayFormatter)} – ${end.format(fullDisplayFormatter)}"
+            else ->
+                "${start.format(fullDisplayFormatter)} – ${end.format(fullDisplayFormatter)}"
         }
     }
 

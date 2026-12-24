@@ -3,44 +3,174 @@ package com.example.car_logger.ui.screens.home.tabs.insights.review
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.services.ParsedUtilityBillDraft
+import com.example.car_logger.services.UtilityBillSource
 import com.example.car_logger.ui.components.LabelWithInfoTooltip
+import com.example.car_logger.ui.screens.home.tabs.insights.UtilityBillSheetMode
 import com.example.car_logger.ui.theme.AmberUrgent
 import com.example.car_logger.ui.theme.expressiveBounceClick
-import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun UtilityBillModalBottomSheet(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val topInset = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
+    val topClearance = maxOf(topInset + 8.dp, 72.dp)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom) },
+        modifier = modifier.padding(top = topClearance)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            content = content
+        )
+    }
+}
+
+@Composable
+fun BillSourceMetadataBanner(
+    label: String,
+    isAiScanned: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = if (isAiScanned) Icons.Rounded.AutoAwesome else Icons.AutoMirrored.Rounded.ReceiptLong,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+fun BillEffectiveRateCard(
+    summary: UtilityBillRateSummary,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                LabelWithInfoTooltip(
+                    label = summary.overline,
+                    tooltipDescription = "Calculated by subtracting flat monthly fixed fees from your total bill and dividing by total kWh — or using your off-peak/custom override rate.",
+                    tooltipTitle = "Effective rate",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    ),
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = summary.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = summary.formattedRate,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
 
 @Composable
 fun UtilityBillHeaderSection(
-    initialDraft: ParsedUtilityBillDraft?,
+    mode: UtilityBillSheetMode.Open,
     onUploadDifferentFile: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -48,41 +178,78 @@ fun UtilityBillHeaderSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        when (mode) {
+            UtilityBillSheetMode.Manual -> {
+                HeaderTitle("Add electric bill")
+                UploadBillButton(isRescan = false, onClick = onUploadDifferentFile)
+            }
+            is UtilityBillSheetMode.EditSaved -> {
+                HeaderTitle("Edit electric bill")
+                val fileName = mode.bill.fileName?.takeIf { it.isNotBlank() }
+                if (UtilityBillSource.isAiScanned(mode.bill.source) && fileName != null) {
+                    BillSourceMetadataBanner(
+                        label = "Originally scanned from $fileName.",
+                        isAiScanned = true
+                    )
+                }
+                UploadBillButton(isRescan = true, onClick = onUploadDifferentFile)
+                mode.scanError?.let { ScanErrorBanner(it) }
+            }
+            is UtilityBillSheetMode.ReviewDraft -> {
+                val isEditing = mode.editingBill != null
+                HeaderTitle(if (isEditing) "Edit electric bill" else "Review electric bill")
+                if (UtilityBillSource.isAiScanned(mode.draft.source) && mode.draft.error == null) {
+                    GeminiBillBanner(initialDraft = mode.draft)
+                } else {
+                    UploadBillButton(isRescan = isEditing, onClick = onUploadDifferentFile)
+                }
+                mode.draft.error?.let { ScanErrorBanner(it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeaderTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface
+    )
+}
+
+@Composable
+private fun UploadBillButton(
+    isRescan: Boolean,
+    onClick: () -> Unit
+) {
+    OutlinedButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(8.dp))
         Text(
-            text = if (initialDraft != null) "Review electric bill" else "Add electric bill",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
+            if (isRescan) "Re-scan electric bill (PDF or photo)" else "Upload electric bill (PDF or photo)"
         )
+    }
+}
 
-        if (initialDraft?.source == "gemini" && initialDraft.error == null) {
-            GeminiBillBanner(initialDraft = initialDraft)
-        } else {
-            OutlinedButton(
-                onClick = onUploadDifferentFile,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Upload electric bill (PDF or photo)")
-            }
-        }
-
-        if (initialDraft?.error != null) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = initialDraft.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
-        }
+@Composable
+private fun ScanErrorBanner(message: String) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            modifier = Modifier.padding(12.dp)
+        )
     }
 }
 
@@ -208,51 +375,17 @@ fun UtilityBillEffectiveRateCard(
     state: UtilityBillReviewState,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                LabelWithInfoTooltip(
-                    label = if (state.useOverrideRate && state.parsedOverride != null) "OFF-PEAK EV RATE" else "EFFECTIVE RATE",
-                    tooltipDescription = "Calculated by subtracting flat monthly fixed fees from your total bill and dividing by total kWh — or by combining your off-peak supply and delivery rates.",
-                    tooltipTitle = "Effective rate",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = when {
-                        state.useOverrideRate && state.parsedSupplyComponent != null -> {
-                            val dist = state.parsedDistComponent ?: 0.0
-                            "Supply $${formatRateForInput(state.parsedSupplyComponent!!)} + Delivery $${formatRateForInput(dist)}"
-                        }
-                        state.useOverrideRate -> "Custom off-peak rate"
-                        state.parsedKwh > 0.0 ->
-                            "$${String.format(Locale.US, "%.2f", state.volumetricCharges)} ÷ ${String.format(Locale.US, "%,.0f", state.parsedKwh)} kWh"
-                        else -> "Enter total bill & kWh to calculate"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Text(
-                text = "$${String.format(Locale.US, "%.3f", state.effectivePreviewRate)}/kWh",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-    }
+    val summary = UtilityBillRateFormatter.formatRateSummary(
+        totalAmount = state.parsedAmount,
+        fixedCharges = state.parsedFixed,
+        totalKwh = state.parsedKwh,
+        calculatedRate = state.calculatedRate,
+        overrideRate = state.parsedOverride,
+        offPeakSupplyRate = state.parsedSupplyComponent,
+        distributionRatePerKwh = state.parsedDistComponent,
+        emptySubtitle = "Enter total bill & kWh to calculate"
+    )
+    BillEffectiveRateCard(summary = summary, modifier = modifier)
 }
 
 @Composable
@@ -364,6 +497,7 @@ fun UtilityBillReplaceWarningBanner(
 @Composable
 fun UtilityBillActionRow(
     isReplacing: Boolean,
+    isEditing: Boolean,
     onDismiss: () -> Unit,
     onSaveClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -382,7 +516,13 @@ fun UtilityBillActionRow(
                 .weight(1.4f)
                 .expressiveBounceClick()
         ) {
-            Text(if (isReplacing) "Replace bill" else "Save bill")
+            Text(
+                when {
+                    isReplacing -> "Replace bill"
+                    isEditing -> "Save changes"
+                    else -> "Save bill"
+                }
+            )
         }
     }
 }

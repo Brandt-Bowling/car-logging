@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.car_logger.data.insights.ChargingVenue
 import com.example.car_logger.data.insights.ElectricityCostData
+import com.example.car_logger.ui.screens.home.tabs.insights.ElectricityCostCardCallbacks
 import com.example.car_logger.ui.screens.home.tabs.insights.electricity.EmptyVenueState
 import com.example.car_logger.ui.screens.home.tabs.insights.electricity.ExpressiveChargingSplitButton
 import com.example.car_logger.ui.screens.home.tabs.insights.electricity.PopulatedVenueContent
@@ -48,15 +49,7 @@ fun EvElectricityCostCard(
     isParsingFile: Boolean,
     billCount: Int,
     sessionCount: Int,
-    onUploadChargerUsage: () -> Unit,
-    onOpenManualChargerSheet: () -> Unit,
-    onOpenManualBillSheet: () -> Unit,
-    onOpenManageSheet: () -> Unit,
-    onSaveCustomRate: (Float) -> Unit = {},
-    onSyncWallConnectors: () -> Unit = {},
-    onSyncWorkCharging: () -> Unit = {},
-    onSyncPublicCharging: () -> Unit = {},
-    onOpenPeriodLogs: (ChargingVenue) -> Unit = {},
+    callbacks: ElectricityCostCardCallbacks,
     modifier: Modifier = Modifier
 ) {
     val workContainerColor = ExpressiveThemeTokens.savingsContainer
@@ -76,7 +69,7 @@ fun EvElectricityCostCard(
             ChargingCostCardHeader(
                 billCount = billCount,
                 sessionCount = sessionCount,
-                onOpenManageSheet = onOpenManageSheet
+                onOpenManageSheet = callbacks.onOpenManageSheet
             )
 
             VenueConnectedButtonGroup(
@@ -106,8 +99,7 @@ fun EvElectricityCostCard(
                         venue = venue,
                         workAccent = workContentColor,
                         data = data,
-                        onOpenManualBillSheet = onOpenManualBillSheet,
-                        onSaveCustomRate = onSaveCustomRate
+                        callbacks = callbacks
                     )
                 } else {
                     PopulatedVenueContent(
@@ -120,20 +112,18 @@ fun EvElectricityCostCard(
                         car1Name = car1Name,
                         car2Id = car2Id,
                         car2Name = car2Name,
-                        onOpenManageSheet = onOpenManageSheet,
-                        onSaveCustomRate = onSaveCustomRate,
-                        onOpenPeriodLogs = { onOpenPeriodLogs(venue) }
+                        callbacks = callbacks
                     )
                 }
             }
 
             ExpressiveChargingSplitButton(
-                onPrimaryAction = onOpenManualChargerSheet,
-                onUploadChargerUsage = onUploadChargerUsage,
-                onOpenManualBillSheet = onOpenManualBillSheet,
-                onSyncWallConnectors = onSyncWallConnectors,
-                onSyncWorkCharging = onSyncWorkCharging,
-                onSyncPublicCharging = onSyncPublicCharging
+                onPrimaryAction = callbacks.onOpenManualChargerSheet,
+                onUploadChargerUsage = callbacks.onUploadChargerUsage,
+                onOpenManualBillSheet = callbacks.onOpenManualBillSheet,
+                onSyncWallConnectors = callbacks.onSyncWallConnectors,
+                onSyncWorkCharging = callbacks.onSyncWorkCharging,
+                onSyncPublicCharging = callbacks.onSyncPublicCharging
             )
         }
     }

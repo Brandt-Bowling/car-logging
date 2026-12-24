@@ -47,7 +47,7 @@ internal object UtilityRateResolver {
             )
         }
 
-        val latestBill = utilityBills.maxWithOrNull(compareBy<UtilityBillEntity> { it.endDateMs }.thenBy { it.uploadedAtMs })
+        val latestBill = findLatestBill(utilityBills)
         if (latestBill != null) {
             return ResolvedBillRate(
                 rate = latestBill.effectiveRate.coerceAtLeast(0.0),
@@ -100,5 +100,19 @@ internal object UtilityRateResolver {
             return "$provider (est.)"
         }
         return "Default rate"
+    }
+
+    fun findLatestBill(utilityBills: List<UtilityBillEntity>): UtilityBillEntity? =
+        utilityBills.maxWithOrNull(compareBy<UtilityBillEntity> { it.endDateMs }.thenBy { it.uploadedAtMs })
+
+    fun resolveHomeSourceBill(
+        matchedBills: List<UtilityBillEntity>,
+        periodFallbackRate: ResolvedBillRate,
+        useCustomElectricityRate: Boolean = false
+    ): UtilityBillEntity? {
+        if (useCustomElectricityRate) return null
+        if (matchedBills.size == 1) return matchedBills.first()
+        if (matchedBills.size > 1) return null
+        return periodFallbackRate.bill
     }
 }

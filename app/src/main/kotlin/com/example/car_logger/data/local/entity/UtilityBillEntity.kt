@@ -1,5 +1,6 @@
 package com.example.car_logger.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -15,5 +16,14 @@ data class UtilityBillEntity(
     val calculatedRate: Double,
     val overrideRate: Double? = null,
     val effectiveRate: Double,
-    val uploadedAtMs: Long
+    val uploadedAtMs: Long,
+    val source: String? = null,
+    val fileName: String? = null,
+    @ColumnInfo(defaultValue = "0") val isTouPlan: Boolean = false,
+    val offPeakSupplyRate: Double? = null,
+    val onPeakSupplyRate: Double? = null,
+    val distributionRatePerKwh: Double? = null,
+    val offPeakKwh: Double? = null,
+    val onPeakKwh: Double? = null,
+    val breakdownItemsJson: String? = null
 )

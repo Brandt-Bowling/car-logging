@@ -60,15 +60,14 @@ internal object ElectricityCostCalculator {
     private data class HomeRateSummary(
         val displayRate: Double,
         val sourceLabel: String,
+        val sourceBillId: String?,
         val isEstimated: Boolean,
         val hasMatchedBill: Boolean
     )
 
     fun computeElectricityCost(context: ElectricityCalculationContext): ElectricityCostData {
         val rateConfig = context.rateConfig
-        val latestBill = rateConfig.utilityBills.maxWithOrNull(
-            compareBy<UtilityBillEntity> { it.endDateMs }.thenBy { it.uploadedAtMs }
-        )
+        val latestBill = UtilityRateResolver.findLatestBill(rateConfig.utilityBills)
         val latestBillLabel = latestBill?.let { bill ->
             val period = ElectricityImportParser.formatPeriodShort(bill.startDateMs, bill.endDateMs, rateConfig.zoneId)
             val provider = bill.providerName.ifBlank { "Electric bill" }
@@ -111,6 +110,7 @@ internal object ElectricityCostCalculator {
             } else {
                 latestBillLabel ?: "Default rate"
             },
+            homeSourceBillId = if (rateConfig.useCustomElectricityRate) null else latestBill?.id,
             homeIsEstimatedRate = !rateConfig.useCustomElectricityRate && latestBill == null,
             homeIsCustomRate = rateConfig.useCustomElectricityRate,
             latestBillEffectiveRate = latestBill?.effectiveRate,
@@ -252,9 +252,15 @@ internal object ElectricityCostCalculator {
             useCustomElectricityRate = rateConfig.useCustomElectricityRate,
             zoneId = rateConfig.zoneId
         )
+        val sourceBillId = UtilityRateResolver.resolveHomeSourceBill(
+            matchedBills = matchedBills,
+            periodFallbackRate = periodMidRate,
+            useCustomElectricityRate = rateConfig.useCustomElectricityRate
+        )?.id
         return HomeRateSummary(
             displayRate = displayRate,
             sourceLabel = sourceLabel,
+            sourceBillId = sourceBillId,
             isEstimated = isEstimated,
             hasMatchedBill = hasMatchedBill
         )
@@ -341,6 +347,7 @@ internal object ElectricityCostCalculator {
             homeCostPerMile = if (milesForEfficiency > 0 && homeFilteredCost > 0.0) homeFilteredCost / milesForEfficiency else null,
             homeEffectiveRate = homeSummary.displayRate,
             homeRateSourceLabel = homeSummary.sourceLabel,
+            homeSourceBillId = homeSummary.sourceBillId,
             homeIsEstimatedRate = homeSummary.isEstimated,
             homeIsCustomRate = context.rateConfig.useCustomElectricityRate,
             homeHasMatchedBill = homeSummary.hasMatchedBill,

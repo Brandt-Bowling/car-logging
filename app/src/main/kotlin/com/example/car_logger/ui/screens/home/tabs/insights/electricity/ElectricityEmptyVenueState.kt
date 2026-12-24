@@ -23,14 +23,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.car_logger.data.insights.ChargingVenue
 import com.example.car_logger.data.insights.ElectricityCostData
+import com.example.car_logger.ui.screens.home.tabs.insights.ElectricityCostCardCallbacks
 
 @Composable
 internal fun EmptyVenueState(
     venue: ChargingVenue,
     workAccent: Color,
     data: ElectricityCostData,
-    onOpenManualBillSheet: () -> Unit,
-    onSaveCustomRate: (Float) -> Unit,
+    callbacks: ElectricityCostCardCallbacks,
     modifier: Modifier = Modifier
 ) {
     val isHome = venue == ChargingVenue.HOME
@@ -93,15 +93,24 @@ internal fun EmptyVenueState(
 
         if (isHome) {
             RateChipsRow(
-                rateValue = data.homeEffectiveRate,
-                rateSourceLabel = data.homeRateSourceLabel,
-                isEstimated = data.homeIsEstimatedRate,
-                isEditable = true,
-                leftOverline = "ELECTRIC RATE",
-                rightOverline = "SOURCE",
-                onSaveCustomRate = onSaveCustomRate,
+                config = RateChipsConfig(
+                    rateValue = data.homeEffectiveRate,
+                    rateSourceLabel = data.homeRateSourceLabel,
+                    isEstimated = data.homeIsEstimatedRate,
+                    isEditable = true,
+                    leftOverline = "ELECTRIC RATE",
+                    rightOverline = "SOURCE",
+                    rightHasDrilldown = data.homeSourceBillId != null
+                ),
+                onSaveCustomRate = callbacks.onSaveCustomRate,
                 onLeftClick = {},
-                onRightClick = onOpenManualBillSheet
+                onRightClick = {
+                    when {
+                        data.homeSourceBillId != null -> callbacks.onOpenSourceBill(data.homeSourceBillId)
+                        data.homeIsCustomRate -> callbacks.onOpenManageSheet()
+                        else -> callbacks.onOpenManualBillSheet()
+                    }
+                }
             )
         }
     }
