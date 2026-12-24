@@ -37,7 +37,7 @@ import com.example.car_logger.data.local.entity.UtilityBillEntity
         GasPriceSnapshotEntity::class,
         FuelFillUpEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -242,6 +242,29 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val statements = listOf(
+                    "ALTER TABLE utility_bills ADD COLUMN source TEXT",
+                    "ALTER TABLE utility_bills ADD COLUMN fileName TEXT",
+                    "ALTER TABLE utility_bills ADD COLUMN isTouPlan INTEGER NOT NULL DEFAULT 0",
+                    "ALTER TABLE utility_bills ADD COLUMN offPeakSupplyRate REAL",
+                    "ALTER TABLE utility_bills ADD COLUMN onPeakSupplyRate REAL",
+                    "ALTER TABLE utility_bills ADD COLUMN distributionRatePerKwh REAL",
+                    "ALTER TABLE utility_bills ADD COLUMN offPeakKwh REAL",
+                    "ALTER TABLE utility_bills ADD COLUMN onPeakKwh REAL",
+                    "ALTER TABLE utility_bills ADD COLUMN breakdownItemsJson TEXT"
+                )
+                for (sql in statements) {
+                    try {
+                        db.execSQL(sql)
+                    } catch (_: Exception) {
+                        // Column already exists
+                    }
+                }
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -262,7 +285,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_7_8,
                         MIGRATION_8_9,
                         MIGRATION_9_10,
-                        MIGRATION_10_11
+                        MIGRATION_10_11,
+                        MIGRATION_11_12
                     )
                     .fallbackToDestructiveMigration()
                     .build()

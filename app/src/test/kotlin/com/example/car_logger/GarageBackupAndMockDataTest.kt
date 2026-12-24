@@ -29,7 +29,9 @@ import com.example.car_logger.data.local.entity.TireEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.mock.MockDataSeeder
 import com.example.car_logger.data.security.AesGcmSecretCipher
+import com.example.car_logger.services.BillLineItemCategory
 import com.example.car_logger.services.ElectricityImportParser
+import com.example.car_logger.services.UtilityBillSource
 import com.example.car_logger.telemetry.TelemetryTestFixtures
 import java.io.File
 import java.time.Instant
@@ -156,7 +158,29 @@ class GarageBackupAndMockDataTest {
                     calculatedRate = 0.17,
                     overrideRate = 0.18,
                     effectiveRate = 0.18,
-                    uploadedAtMs = 1_748_736_000_000L
+                    uploadedAtMs = 1_748_736_000_000L,
+                    source = "gemini",
+                    fileName = "metro_may.pdf",
+                    isTouPlan = true,
+                    offPeakSupplyRate = 0.09,
+                    onPeakSupplyRate = 0.19,
+                    distributionRatePerKwh = 0.08,
+                    offPeakKwh = 850.0,
+                    onPeakKwh = 300.0,
+                    breakdownItems = listOf(
+                        com.example.car_logger.services.ParsedBillLineItem(
+                            label = "Off-Peak Supply",
+                            category = "OFF_PEAK_SUPPLY",
+                            kwh = 850.0,
+                            ratePerKwh = 0.09,
+                            amount = 76.50
+                        ),
+                        com.example.car_logger.services.ParsedBillLineItem(
+                            label = "Customer Charge",
+                            category = "FIXED",
+                            amount = 16.50
+                        )
+                    )
                 )
             ),
             chargingSessions = listOf(
@@ -184,6 +208,9 @@ class GarageBackupAndMockDataTest {
         assertFalse(encoded.contains("access_token"))
         assertFalse(encoded.contains("client_secret"))
         assertFalse(encoded.contains("gemini_api_key"))
+
+        val entityRoundTrip = UtilityBillBackup.fromEntity(decoded.utilityBills.single().toEntity())
+        assertEquals(decoded.utilityBills.single(), entityRoundTrip)
     }
 
     @Test(expected = IllegalArgumentException::class)
@@ -224,6 +251,39 @@ class GarageBackupAndMockDataTest {
         val decoded = GarageBackupManager.decodeFromJson(raw)
         assertEquals(1, decoded.cars.size)
         assertEquals("Rivian", decoded.cars.first().make)
+    }
+
+    @Test
+    fun `decodeFromJson loads legacy utility bills without breakdown metadata`() {
+        val raw = """
+            {
+              "schemaVersion": 1,
+              "exportedAtMs": 123456789,
+              "utilityBills": [
+                {
+                  "id": "legacy_bill",
+                  "providerName": "Old Utility",
+                  "startDateMs": 1000,
+                  "endDateMs": 2000,
+                  "totalKwh": 800.0,
+                  "totalAmount": 140.0,
+                  "fixedCharges": 12.0,
+                  "calculatedRate": 0.16,
+                  "overrideRate": null,
+                  "effectiveRate": 0.16,
+                  "uploadedAtMs": 3000
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val decoded = GarageBackupManager.decodeFromJson(raw)
+        val bill = decoded.utilityBills.single()
+        assertEquals("legacy_bill", bill.id)
+        assertNull(bill.source)
+        assertNull(bill.fileName)
+        assertFalse(bill.isTouPlan)
+        assertTrue(bill.breakdownItems.isEmpty())
     }
 
     @Test
@@ -331,6 +391,24 @@ class GarageBackupAndMockDataTest {
         assertEquals(
             payload.chargingSessions.size,
             payload.chargingSessions.map { it.fingerprint }.distinct().size
+        )
+
+        // Verify mock_bill_3 carries itemized breakdown metadata and consistent totals.
+        val mockBill3 = payload.utilityBills.first { it.id == "mock_bill_3" }
+        assertEquals(UtilityBillSource.GEMINI, mockBill3.source)
+        assertEquals("metro_electric_statement.pdf", mockBill3.fileName)
+        assertEquals(1125.0, mockBill3.totalKwh, 0.001)
+        assertEquals(207.75, mockBill3.totalAmount, 0.001)
+        assertEquals(16.50, mockBill3.fixedCharges, 0.001)
+        assertEquals(0.170, mockBill3.effectiveRate, 0.0001)
+        assertEquals(3, mockBill3.breakdownItems.size)
+        assertEquals(
+            listOf(
+                BillLineItemCategory.OFF_PEAK_SUPPLY,
+                BillLineItemCategory.DISTRIBUTION,
+                BillLineItemCategory.FIXED
+            ),
+            mockBill3.breakdownItems.map { it.category }
         )
 
         // Verify mock payload round-trips through Backup JSON encoding/decoding.

@@ -84,6 +84,7 @@ import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScopeHeaderR
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScopeHeaderState
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScopeStripCallbacks
 import com.example.car_logger.ui.screens.home.tabs.insights.UtilityBillReviewSheet
+import com.example.car_logger.ui.screens.home.tabs.insights.UtilityBillSheetMode
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
 import com.example.car_logger.ui.theme.ExpressiveThemeTokens
 import kotlinx.coroutines.CancellationException
@@ -136,8 +137,7 @@ fun HomeScreen(
     val insightsImportState = InsightsElectricityImportState(
         selectedVenue = viewModel.insightsChargingVenue.collectAsStateWithLifecycle().value,
         isParsingElectricityFile = viewModel.isParsingElectricityFile.collectAsStateWithLifecycle().value,
-        pendingUtilityBillDraft = viewModel.pendingUtilityBillDraft.collectAsStateWithLifecycle().value,
-        showUtilityBillSheet = viewModel.showUtilityBillSheet.collectAsStateWithLifecycle().value,
+        utilityBillSheetMode = viewModel.utilityBillSheetMode.collectAsStateWithLifecycle().value,
         pendingChargerImport = viewModel.pendingChargerImport.collectAsStateWithLifecycle().value,
         showChargerUsageSheet = viewModel.showChargerUsageSheet.collectAsStateWithLifecycle().value
     )
@@ -350,9 +350,10 @@ fun HomeScreen(
         )
     }
 
-    if (insightsImportState.showUtilityBillSheet) {
+    val activeBillSheetMode = insightsImportState.utilityBillSheetMode
+    if (activeBillSheetMode is UtilityBillSheetMode.Open) {
         UtilityBillReviewSheet(
-            initialDraft = insightsImportState.pendingUtilityBillDraft,
+            mode = activeBillSheetMode,
             existingBills = insightsUiState.utilityBills,
             onUploadDifferentFile = launchBillPicker,
             onDismiss = insightsActions.onDismissUtilityBillSheet,
@@ -674,19 +675,9 @@ private fun buildInsightsActions(
     onUploadChargerUsageUri = viewModel::parseChargerUsageUri,
     onLaunchChargerPicker = onLaunchChargerPicker,
     onOpenManualUtilityBillSheet = viewModel::openManualUtilityBillSheet,
+    onEditUtilityBill = viewModel::openEditUtilityBillSheet,
     onDismissUtilityBillSheet = viewModel::dismissUtilityBillSheet,
-    onSaveUtilityBill = { provider, startMs, endMs, kwh, amount, fixed, override, replaceId ->
-        viewModel.saveUtilityBill(
-            providerName = provider,
-            startDateMs = startMs,
-            endDateMs = endMs,
-            totalKwh = kwh,
-            totalAmount = amount,
-            fixedCharges = fixed,
-            overrideRate = override,
-            replaceExistingId = replaceId
-        )
-    },
+    onSaveUtilityBill = viewModel::saveUtilityBill,
     onOpenManualChargerUsageSheet = viewModel::openManualChargerUsageSheet,
     onDismissChargerUsageSheet = viewModel::dismissChargerUsageSheet,
     onSaveChargingSessions = viewModel::saveChargingSessions,

@@ -139,6 +139,7 @@ data class ElectricityCostData(
     val homeCostPerMile: Double? = null,
     val homeEffectiveRate: Double = 0.16,
     val homeRateSourceLabel: String = "Default rate",
+    val homeSourceBillId: String? = null,
     val homeIsEstimatedRate: Boolean = true,
     val homeIsCustomRate: Boolean = false,
     val homeHasMatchedBill: Boolean = false,

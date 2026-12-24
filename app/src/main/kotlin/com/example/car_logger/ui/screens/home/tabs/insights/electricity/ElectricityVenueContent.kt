@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.car_logger.data.insights.ChargingVenue
 import com.example.car_logger.data.insights.ElectricityCostData
+import com.example.car_logger.ui.screens.home.tabs.insights.ElectricityCostCardCallbacks
 import com.example.car_logger.ui.theme.expressiveBounceClick
 import java.util.Locale
 
@@ -42,9 +43,7 @@ internal fun PopulatedVenueContent(
     car1Name: String,
     car2Id: String?,
     car2Name: String,
-    onOpenManageSheet: () -> Unit,
-    onSaveCustomRate: (Float) -> Unit,
-    onOpenPeriodLogs: () -> Unit,
+    callbacks: ElectricityCostCardCallbacks,
     modifier: Modifier = Modifier
 ) {
     val isHome = venue == ChargingVenue.HOME
@@ -75,27 +74,37 @@ internal fun PopulatedVenueContent(
             },
             milesPerKwh = data.combinedMilesPerKwh,
             costPerMile = data.combinedCostPerMile,
-            onClick = onOpenPeriodLogs
+            onClick = { callbacks.onOpenPeriodLogs(venue) }
         )
 
         if (isWork) {
             WorkRateChipsRow(
                 workContentColor = workContentColor,
                 avoidedHomeCost = data.workAvoidedHomeCost,
-                onOpenPeriodLogs = onOpenPeriodLogs,
-                onOpenManageSheet = onOpenManageSheet
+                onOpenPeriodLogs = { callbacks.onOpenPeriodLogs(venue) },
+                onOpenManageSheet = callbacks.onOpenManageSheet
             )
         } else {
+            val sourceBillId = if (isHome) data.homeSourceBillId else null
             RateChipsRow(
-                rateValue = if (isHome) data.homeEffectiveRate else data.publicEffectiveRate,
-                rateSourceLabel = if (isHome) data.homeRateSourceLabel else data.publicRateSourceLabel,
-                isEstimated = isHome && data.homeIsEstimatedRate,
-                isEditable = isHome,
-                leftOverline = if (isHome) "ELECTRIC RATE" else "AVG RATE",
-                rightOverline = if (isHome) "SOURCE" else "SESSIONS",
-                onSaveCustomRate = onSaveCustomRate,
-                onLeftClick = onOpenManageSheet,
-                onRightClick = onOpenManageSheet
+                config = RateChipsConfig(
+                    rateValue = if (isHome) data.homeEffectiveRate else data.publicEffectiveRate,
+                    rateSourceLabel = if (isHome) data.homeRateSourceLabel else data.publicRateSourceLabel,
+                    isEstimated = isHome && data.homeIsEstimatedRate,
+                    isEditable = isHome,
+                    leftOverline = if (isHome) "ELECTRIC RATE" else "AVG RATE",
+                    rightOverline = if (isHome) "SOURCE" else "SESSIONS",
+                    rightHasDrilldown = sourceBillId != null
+                ),
+                onSaveCustomRate = callbacks.onSaveCustomRate,
+                onLeftClick = callbacks.onOpenManageSheet,
+                onRightClick = {
+                    if (sourceBillId != null) {
+                        callbacks.onOpenSourceBill(sourceBillId)
+                    } else {
+                        callbacks.onOpenManageSheet()
+                    }
+                }
             )
         }
 

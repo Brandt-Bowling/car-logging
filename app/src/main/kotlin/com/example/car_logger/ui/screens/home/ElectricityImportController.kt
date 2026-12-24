@@ -2,6 +2,7 @@ package com.example.car_logger.ui.screens.home
 
 import android.net.Uri
 import com.example.car_logger.data.insights.ChargingVenue
+import com.example.car_logger.data.insights.UtilityRateResolver
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.UriContentReader
 import com.example.car_logger.data.local.dao.ChargingSessionDao
@@ -13,11 +14,16 @@ import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.services.GeminiAiService
 import com.example.car_logger.services.ParsedChargerImportResult
 import com.example.car_logger.services.ParsedUtilityBillDraft
+import com.example.car_logger.services.UtilityBillBreakdownCodec
+import com.example.car_logger.services.UtilityBillSaveRequest
+import com.example.car_logger.services.UtilityBillSource
+import com.example.car_logger.ui.screens.home.tabs.insights.UtilityBillSheetMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -38,11 +44,8 @@ internal class ElectricityImportController(
     private val _isParsingElectricityFile = MutableStateFlow(false)
     val isParsingElectricityFile: StateFlow<Boolean> = _isParsingElectricityFile.asStateFlow()
 
-    private val _pendingUtilityBillDraft = MutableStateFlow<ParsedUtilityBillDraft?>(null)
-    val pendingUtilityBillDraft: StateFlow<ParsedUtilityBillDraft?> = _pendingUtilityBillDraft.asStateFlow()
-
-    private val _showUtilityBillSheet = MutableStateFlow(false)
-    val showUtilityBillSheet: StateFlow<Boolean> = _showUtilityBillSheet.asStateFlow()
+    private val _utilityBillSheetMode = MutableStateFlow<UtilityBillSheetMode>(UtilityBillSheetMode.Closed)
+    val utilityBillSheetMode: StateFlow<UtilityBillSheetMode> = _utilityBillSheetMode.asStateFlow()
 
     private val _pendingChargerImport = MutableStateFlow<ParsedChargerImportResult?>(null)
     val pendingChargerImport: StateFlow<ParsedChargerImportResult?> = _pendingChargerImport.asStateFlow()
@@ -55,13 +58,15 @@ internal class ElectricityImportController(
     }
 
     fun openManualUtilityBillSheet() {
-        _pendingUtilityBillDraft.value = null
-        _showUtilityBillSheet.value = true
+        _utilityBillSheetMode.value = UtilityBillSheetMode.Manual
+    }
+
+    fun openEditUtilityBillSheet(bill: UtilityBillEntity) {
+        _utilityBillSheetMode.value = UtilityBillSheetMode.EditSaved(bill)
     }
 
     fun dismissUtilityBillSheet() {
-        _showUtilityBillSheet.value = false
-        _pendingUtilityBillDraft.value = null
+        _utilityBillSheetMode.value = UtilityBillSheetMode.Closed
     }
 
     fun openManualChargerUsageSheet() {
@@ -75,8 +80,7 @@ internal class ElectricityImportController(
     }
 
     fun presentParsedUtilityBill(draft: ParsedUtilityBillDraft) {
-        _pendingUtilityBillDraft.value = draft
-        _showUtilityBillSheet.value = true
+        _utilityBillSheetMode.value = UtilityBillSheetMode.ReviewDraft(draft)
     }
 
     fun presentParsedChargerImport(result: ParsedChargerImportResult) {
@@ -85,12 +89,21 @@ internal class ElectricityImportController(
     }
 
     fun parseUtilityBillUri(uri: Uri) {
+        val currentMode = _utilityBillSheetMode.value
+        val currentEditingBill = when (currentMode) {
+            is UtilityBillSheetMode.EditSaved -> currentMode.bill
+            is UtilityBillSheetMode.ReviewDraft -> currentMode.editingBill
+            else -> null
+        }
         scope.launch {
             _isParsingElectricityFile.value = true
             val result = withContext(Dispatchers.IO) { readAndParseUtilityBill(uri) }
             _isParsingElectricityFile.value = false
-            _pendingUtilityBillDraft.value = result
-            _showUtilityBillSheet.value = true
+            _utilityBillSheetMode.value = if (currentEditingBill != null && result.error != null) {
+                UtilityBillSheetMode.EditSaved(bill = currentEditingBill, scanError = result.error)
+            } else {
+                UtilityBillSheetMode.ReviewDraft(draft = result, editingBill = currentEditingBill)
+            }
         }
     }
 
@@ -105,7 +118,7 @@ internal class ElectricityImportController(
                 totalKwh = 0.0,
                 totalAmount = 0.0,
                 fixedCharges = 0.0,
-                source = "manual",
+                source = UtilityBillSource.MANUAL,
                 fileName = fileName,
                 error = "Couldn't open $fileName. Enter the bill details manually."
             )
@@ -157,47 +170,60 @@ internal class ElectricityImportController(
         return geminiAiService.parseChargerUsage(fileName = fileName, mimeType = mimeType, fileBytes = bytes)
     }
 
-    fun saveUtilityBill(
-        providerName: String,
-        startDateMs: Long,
-        endDateMs: Long,
-        totalKwh: Double,
-        totalAmount: Double,
-        fixedCharges: Double,
-        overrideRate: Double?,
-        replaceExistingId: String?
-    ) {
+    fun saveUtilityBill(request: UtilityBillSaveRequest) {
         scope.launch {
             val calculatedRate = ElectricityImportParser.calculateVariableBlendedRate(
-                totalAmount = totalAmount,
-                fixedCharges = fixedCharges,
-                totalKwh = totalKwh
+                totalAmount = request.totalAmount,
+                fixedCharges = request.fixedCharges,
+                totalKwh = request.totalKwh
             )
-            val effectiveRate = overrideRate ?: calculatedRate
-            withContext(Dispatchers.IO) {
-                if (replaceExistingId != null) {
-                    utilityBillDao.deleteBillById(replaceExistingId)
+            val effectiveRate = request.overrideRate ?: calculatedRate
+            val targetId = request.editingBillId ?: request.replaceExistingId ?: "bill_${UUID.randomUUID()}"
+            val uploadedAtMs = request.preservedUploadedAtMs ?: System.currentTimeMillis()
+            val metadata = request.metadata
+            val latestBillRate = withContext(Dispatchers.IO) {
+                if (request.replaceExistingId != null && request.replaceExistingId != targetId) {
+                    utilityBillDao.deleteBillById(request.replaceExistingId)
                 }
                 utilityBillDao.insertBill(
                     UtilityBillEntity(
-                        id = "bill_${UUID.randomUUID()}",
-                        providerName = providerName,
-                        startDateMs = startDateMs,
-                        endDateMs = endDateMs,
-                        totalKwh = totalKwh,
-                        totalAmount = totalAmount,
-                        fixedCharges = fixedCharges,
+                        id = targetId,
+                        providerName = request.providerName,
+                        startDateMs = request.startDateMs,
+                        endDateMs = request.endDateMs,
+                        totalKwh = request.totalKwh,
+                        totalAmount = request.totalAmount,
+                        fixedCharges = request.fixedCharges,
                         calculatedRate = calculatedRate,
-                        overrideRate = overrideRate,
+                        overrideRate = request.overrideRate,
                         effectiveRate = effectiveRate,
-                        uploadedAtMs = System.currentTimeMillis()
+                        uploadedAtMs = uploadedAtMs,
+                        source = metadata.source,
+                        fileName = metadata.fileName,
+                        isTouPlan = metadata.isTouPlan,
+                        offPeakSupplyRate = metadata.offPeakSupplyRate,
+                        onPeakSupplyRate = metadata.onPeakSupplyRate,
+                        distributionRatePerKwh = metadata.distributionRatePerKwh,
+                        offPeakKwh = metadata.offPeakKwh,
+                        onPeakKwh = metadata.onPeakKwh,
+                        breakdownItemsJson = UtilityBillBreakdownCodec.encodeLineItems(metadata.breakdownItems)
                     )
                 )
+                UtilityRateResolver.findLatestBill(utilityBillDao.getAllBillsList())?.effectiveRate
+                    ?: effectiveRate
             }
-            preferencesManager.setDefaultElectricityRate(effectiveRate.toFloat())
-            preferencesManager.setUseCustomElectricityRate(false)
+            if (request.editingBillId != null) {
+                val isCustomRateActive = preferencesManager.useCustomElectricityRateFlow.first()
+                if (!isCustomRateActive) {
+                    preferencesManager.setDefaultElectricityRate(latestBillRate.toFloat())
+                }
+            } else {
+                preferencesManager.setDefaultElectricityRate(effectiveRate.toFloat())
+                preferencesManager.setUseCustomElectricityRate(false)
+            }
             dismissUtilityBillSheet()
-            emitToast("Saved electric bill ($${String.format(Locale.US, "%.3f", effectiveRate)}/kWh)")
+            val verb = if (request.editingBillId != null) "Updated" else "Saved"
+            emitToast("$verb electric bill ($${String.format(Locale.US, "%.3f", effectiveRate)}/kWh)")
         }
     }
 

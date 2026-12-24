@@ -30,6 +30,7 @@ import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.MaintenanceRecordEntity
 import com.example.car_logger.data.local.entity.OdometerLogEntity
+import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.data.model.MaintenanceRecord
@@ -43,10 +44,11 @@ import com.example.car_logger.services.GeminiAiService
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.ParsedChargerImportResult
 import com.example.car_logger.services.ParsedFuelReceiptDraft
-import com.example.car_logger.services.ParsedUtilityBillDraft
 import com.example.car_logger.services.SyncSchedulerController
+import com.example.car_logger.services.UtilityBillSaveRequest
 import com.example.car_logger.ui.components.GarageNavigationTab
 import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerUiState
+import com.example.car_logger.ui.screens.home.tabs.insights.UtilityBillSheetMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -214,8 +216,7 @@ class HomeViewModel(
 
     val insightsChargingVenue: StateFlow<ChargingVenue> = electricityImportController.insightsChargingVenue
     val isParsingElectricityFile: StateFlow<Boolean> = electricityImportController.isParsingElectricityFile
-    val pendingUtilityBillDraft: StateFlow<ParsedUtilityBillDraft?> = electricityImportController.pendingUtilityBillDraft
-    val showUtilityBillSheet: StateFlow<Boolean> = electricityImportController.showUtilityBillSheet
+    val utilityBillSheetMode: StateFlow<UtilityBillSheetMode> = electricityImportController.utilityBillSheetMode
     val pendingChargerImport: StateFlow<ParsedChargerImportResult?> = electricityImportController.pendingChargerImport
     val showChargerUsageSheet: StateFlow<Boolean> = electricityImportController.showChargerUsageSheet
 
@@ -321,24 +322,14 @@ class HomeViewModel(
 
     fun setInsightsChargingVenue(venue: ChargingVenue) = electricityImportController.setInsightsChargingVenue(venue)
     fun openManualUtilityBillSheet() = electricityImportController.openManualUtilityBillSheet()
+    fun openEditUtilityBillSheet(bill: UtilityBillEntity) = electricityImportController.openEditUtilityBillSheet(bill)
     fun dismissUtilityBillSheet() = electricityImportController.dismissUtilityBillSheet()
     fun openManualChargerUsageSheet() = electricityImportController.openManualChargerUsageSheet()
     fun dismissChargerUsageSheet() = electricityImportController.dismissChargerUsageSheet()
     fun parseUtilityBillUri(uri: Uri) = electricityImportController.parseUtilityBillUri(uri)
     fun parseChargerUsageUri(uri: Uri) = electricityImportController.parseChargerUsageUri(uri)
 
-    fun saveUtilityBill(
-        providerName: String,
-        startDateMs: Long,
-        endDateMs: Long,
-        totalKwh: Double,
-        totalAmount: Double,
-        fixedCharges: Double,
-        overrideRate: Double?,
-        replaceExistingId: String?
-    ) = electricityImportController.saveUtilityBill(
-        providerName, startDateMs, endDateMs, totalKwh, totalAmount, fixedCharges, overrideRate, replaceExistingId
-    )
+    fun saveUtilityBill(request: UtilityBillSaveRequest) = electricityImportController.saveUtilityBill(request)
 
     fun saveChargingSessions(sessions: List<ChargingSessionEntity>, skippedFromUi: Int) =
         electricityImportController.saveChargingSessions(sessions, skippedFromUi)

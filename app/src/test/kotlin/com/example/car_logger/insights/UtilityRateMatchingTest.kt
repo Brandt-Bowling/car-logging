@@ -1,5 +1,8 @@
 package com.example.car_logger.insights
 
+import com.example.car_logger.data.insights.ElectricityCalculationContext
+import com.example.car_logger.data.insights.ElectricityCostCalculator
+import com.example.car_logger.data.insights.ElectricityRateConfig
 import com.example.car_logger.data.insights.InsightsCalculationEngine
 import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
@@ -164,6 +167,8 @@ class UtilityRateMatchingTest {
         assertEquals(100.0, stateMatched.electricityCost.homeTotalKwh, 0.01)
         assertEquals(16.0, stateMatched.electricityCost.homeTotalCost, 0.01)
         assertFalse(stateMatched.electricityCost.homeIsEstimatedRate)
+        assertEquals("2 bills", stateMatched.electricityCost.homeRateSourceLabel)
+        assertNull(stateMatched.electricityCost.homeSourceBillId)
 
         val decSession = listOf(
             ChargingSessionEntity(
@@ -192,6 +197,7 @@ class UtilityRateMatchingTest {
         assertEquals(8.0, stateFallbackLatestBill.electricityCost.homeTotalCost, 0.01)
         assertTrue(stateFallbackLatestBill.electricityCost.homeIsEstimatedRate)
         assertFalse(stateFallbackLatestBill.electricityCost.homeHasMatchedBill)
+        assertEquals(olderBill.id, stateFallbackLatestBill.electricityCost.homeSourceBillId)
 
         val stateDefaultRate = InsightsCalculationEngine.computeUiState(
             cars = listOf(ev),
@@ -209,6 +215,7 @@ class UtilityRateMatchingTest {
         assertEquals(6.40, stateDefaultRate.electricityCost.homeTotalCost, 0.01)
         assertEquals(0.16, stateDefaultRate.electricityCost.homeEffectiveRate, 0.001)
         assertTrue(stateDefaultRate.electricityCost.homeIsEstimatedRate)
+        assertNull(stateDefaultRate.electricityCost.homeSourceBillId)
     }
 
     @Test
@@ -366,6 +373,7 @@ class UtilityRateMatchingTest {
         assertEquals(0.135, customRateState.electricityCost.homeEffectiveRate, 0.0001)
         assertEquals(6.75, customRateState.electricityCost.homeTotalCost, 0.01)
         assertEquals("Custom rate", customRateState.electricityCost.homeRateSourceLabel)
+        assertNull(customRateState.electricityCost.homeSourceBillId)
         assertEquals(0.135, customRateState.electricityCost.homePeriodLogs.first().effectiveRate, 0.0001)
 
         val billRateState = InsightsCalculationEngine.computeUiState(
@@ -389,5 +397,66 @@ class UtilityRateMatchingTest {
         assertEquals(0.20, billRateState.electricityCost.homeEffectiveRate, 0.0001)
         assertEquals(10.0, billRateState.electricityCost.homeTotalCost, 0.01)
         assertNotEquals("Custom rate", billRateState.electricityCost.homeRateSourceLabel)
+        assertEquals(matchedBill.id, billRateState.electricityCost.homeSourceBillId)
+    }
+
+    @Test
+    fun computeElectricityCost_emptyIntervals_setsHomeSourceBillIdOnlyWhenNotCustomRate() {
+        val latestBill = UtilityBillEntity(
+            id = "bill_latest",
+            providerName = "DTE Energy",
+            startDateMs = startMs("2026-11-01"),
+            endDateMs = endMs("2026-11-30"),
+            totalKwh = 1000.0,
+            totalAmount = 212.0,
+            fixedCharges = 12.0,
+            calculatedRate = 0.20,
+            overrideRate = null,
+            effectiveRate = 0.20,
+            uploadedAtMs = 1_000L
+        )
+        val normalData = ElectricityCostCalculator.computeElectricityCost(
+            ElectricityCalculationContext(
+                activeCars = emptyList(),
+                car1 = null,
+                car2 = null,
+                car1Miles = 0,
+                car2Miles = 0,
+                selectedCarId = null,
+                intervals = emptyList(),
+                chargingSessions = emptyList(),
+                rateConfig = ElectricityRateConfig(
+                    utilityBills = listOf(latestBill),
+                    defaultElectricityRate = 0.16f,
+                    useCustomElectricityRate = false,
+                    zoneId = zoneId
+                )
+            )
+        )
+        assertEquals(latestBill.id, normalData.homeSourceBillId)
+        assertEquals(0.20, normalData.homeEffectiveRate, 0.0001)
+        assertFalse(normalData.homeIsEstimatedRate)
+
+        val customData = ElectricityCostCalculator.computeElectricityCost(
+            ElectricityCalculationContext(
+                activeCars = emptyList(),
+                car1 = null,
+                car2 = null,
+                car1Miles = 0,
+                car2Miles = 0,
+                selectedCarId = null,
+                intervals = emptyList(),
+                chargingSessions = emptyList(),
+                rateConfig = ElectricityRateConfig(
+                    utilityBills = listOf(latestBill),
+                    defaultElectricityRate = 0.135f,
+                    useCustomElectricityRate = true,
+                    zoneId = zoneId
+                )
+            )
+        )
+        assertNull(customData.homeSourceBillId)
+        assertEquals(0.135, customData.homeEffectiveRate, 0.0001)
+        assertTrue(customData.homeIsCustomRate)
     }
 }
