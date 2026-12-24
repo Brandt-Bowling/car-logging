@@ -5,11 +5,11 @@ import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.TeslaWallConnectorDevice
 import com.example.car_logger.services.WallConnectorType
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.ZoneId
 
 class WallConnectorParserTest {
 

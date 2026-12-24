@@ -268,9 +268,13 @@ class MultiVenueChargingAndSavingsTest {
 
         val mixedSessions = listOf(
             ChargingSessionEntity(
-                id = "h1", carId = "ev1",
-                startDateMs = tsAtHour("2026-11-10", 20), endDateMs = tsAtHour("2026-11-10", 22),
-                kwh = 20.0, venue = "HOME", fingerprint = "fp_mix_h1"
+                id = "h1",
+                carId = "ev1",
+                startDateMs = tsAtHour("2026-11-10", 20),
+                endDateMs = tsAtHour("2026-11-10", 22),
+                kwh = 20.0,
+                venue = "HOME",
+                fingerprint = "fp_mix_h1"
             ),
             ChargingSessionEntity(
                 id = "w1", carId = "ev1",

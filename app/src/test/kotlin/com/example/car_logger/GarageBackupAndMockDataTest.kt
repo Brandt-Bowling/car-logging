@@ -830,8 +830,7 @@ class GarageBackupAndMockDataTest {
         private val items = mutableListOf<FuelFillUpEntity>()
         override fun getAllFillUps(): Flow<List<FuelFillUpEntity>> = flowOf(items.toList())
         override suspend fun getAllFillUpsList(): List<FuelFillUpEntity> = items.toList()
-        override fun getFillUpsForCar(carId: String): Flow<List<FuelFillUpEntity>> =
-            flowOf(items.filter { it.carId == carId })
+        override fun getFillUpsForCar(carId: String): Flow<List<FuelFillUpEntity>> = flowOf(items.filter { it.carId == carId })
         override suspend fun getFillUpById(id: String): FuelFillUpEntity? = items.firstOrNull { it.id == id }
         override suspend fun insertFillUp(fillUp: FuelFillUpEntity) {
             items.removeAll { it.id == fillUp.id }

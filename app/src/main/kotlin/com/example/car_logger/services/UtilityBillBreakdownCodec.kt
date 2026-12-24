@@ -50,29 +50,27 @@ object UtilityBillBreakdownCodec {
             .filter { it.label.isNotBlank() }
     }
 
-    fun extractMetadata(bill: UtilityBillEntity): UtilityBillBreakdownMetadata =
-        UtilityBillBreakdownMetadata(
-            source = bill.source,
-            fileName = bill.fileName,
-            isTouPlan = bill.isTouPlan,
-            offPeakSupplyRate = bill.offPeakSupplyRate,
-            onPeakSupplyRate = bill.onPeakSupplyRate,
-            distributionRatePerKwh = bill.distributionRatePerKwh,
-            offPeakKwh = bill.offPeakKwh,
-            onPeakKwh = bill.onPeakKwh,
-            breakdownItems = decodeLineItems(bill.breakdownItemsJson)
-        )
+    fun extractMetadata(bill: UtilityBillEntity): UtilityBillBreakdownMetadata = UtilityBillBreakdownMetadata(
+        source = bill.source,
+        fileName = bill.fileName,
+        isTouPlan = bill.isTouPlan,
+        offPeakSupplyRate = bill.offPeakSupplyRate,
+        onPeakSupplyRate = bill.onPeakSupplyRate,
+        distributionRatePerKwh = bill.distributionRatePerKwh,
+        offPeakKwh = bill.offPeakKwh,
+        onPeakKwh = bill.onPeakKwh,
+        breakdownItems = decodeLineItems(bill.breakdownItemsJson)
+    )
 
-    fun extractMetadata(draft: ParsedUtilityBillDraft): UtilityBillBreakdownMetadata =
-        UtilityBillBreakdownMetadata(
-            source = draft.source,
-            fileName = draft.fileName,
-            isTouPlan = draft.isTouPlan,
-            offPeakSupplyRate = draft.offPeakSupplyRate,
-            onPeakSupplyRate = draft.onPeakSupplyRate,
-            distributionRatePerKwh = draft.distributionRatePerKwh,
-            offPeakKwh = draft.offPeakKwh,
-            onPeakKwh = draft.onPeakKwh,
-            breakdownItems = draft.breakdownItems
-        )
+    fun extractMetadata(draft: ParsedUtilityBillDraft): UtilityBillBreakdownMetadata = UtilityBillBreakdownMetadata(
+        source = draft.source,
+        fileName = draft.fileName,
+        isTouPlan = draft.isTouPlan,
+        offPeakSupplyRate = draft.offPeakSupplyRate,
+        onPeakSupplyRate = draft.onPeakSupplyRate,
+        distributionRatePerKwh = draft.distributionRatePerKwh,
+        offPeakKwh = draft.offPeakKwh,
+        onPeakKwh = draft.onPeakKwh,
+        breakdownItems = draft.breakdownItems
+    )
 }

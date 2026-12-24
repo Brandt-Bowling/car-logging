@@ -117,8 +117,20 @@ fun VehicleAssignmentGroup(
     ) {
         options.forEachIndexed { index, (id, label) ->
             val selected = selectedCarId == id
-            val startR = if (index == 0) 20.dp else if (selected) 20.dp else 6.dp
-            val endR = if (index == options.lastIndex) 20.dp else if (selected) 20.dp else 6.dp
+            val startR = if (index == 0) {
+                20.dp
+            } else if (selected) {
+                20.dp
+            } else {
+                6.dp
+            }
+            val endR = if (index == options.lastIndex) {
+                20.dp
+            } else if (selected) {
+                20.dp
+            } else {
+                6.dp
+            }
             val animatedStart by animateDpAsState(startR, spring(dampingRatio = 0.8f, stiffness = 380f), label = "v_s_$index")
             val animatedEnd by animateDpAsState(endR, spring(dampingRatio = 0.8f, stiffness = 380f), label = "v_e_$index")
             val bg by animateColorAsState(

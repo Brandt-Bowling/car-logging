@@ -290,4 +290,3 @@ internal fun formatWorkLocationSubtitle(
         "Saved (${String.format(Locale.US, "%.4f, %.4f", lat, lng)} · $radiusLabel)"
     }
 }
-

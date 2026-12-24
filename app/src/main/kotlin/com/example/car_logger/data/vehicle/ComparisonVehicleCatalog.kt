@@ -5,10 +5,10 @@ import com.example.car_logger.data.insights.ComparisonPowertrain
 import com.example.car_logger.services.FuelEconomyApiClient
 import com.example.car_logger.services.FuelEconomyMenuOption
 import com.example.car_logger.services.FuelEconomyVehicleDetail
+import java.io.InputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.io.InputStream
 
 @Immutable
 @Serializable
@@ -44,8 +44,7 @@ enum class ComparisonVehicleSource(val storageValue: String) {
     CUSTOM("CUSTOM");
 
     companion object {
-        fun fromStorageValue(value: String?): ComparisonVehicleSource? =
-            entries.firstOrNull { it.storageValue.equals(value?.trim(), ignoreCase = true) }
+        fun fromStorageValue(value: String?): ComparisonVehicleSource? = entries.firstOrNull { it.storageValue.equals(value?.trim(), ignoreCase = true) }
     }
 }
 
@@ -89,19 +88,17 @@ class ComparisonVehicleCatalog(
             }
     }
 
-    private fun loadBundledVehicles(): List<EpaCatalogVehicle> {
-        return try {
-            bundledEntriesLoader().use { stream ->
-                val content = stream.bufferedReader(Charsets.UTF_8).readText()
-                if (content.isBlank()) {
-                    emptyList()
-                } else {
-                    json.decodeFromString<List<EpaCatalogVehicle>>(content)
-                }
+    private fun loadBundledVehicles(): List<EpaCatalogVehicle> = try {
+        bundledEntriesLoader().use { stream ->
+            val content = stream.bufferedReader(Charsets.UTF_8).readText()
+            if (content.isBlank()) {
+                emptyList()
+            } else {
+                json.decodeFromString<List<EpaCatalogVehicle>>(content)
             }
-        } catch (_: Exception) {
-            emptyList()
         }
+    } catch (_: Exception) {
+        emptyList()
     }
 
     fun searchBundled(query: String, limit: Int = DEFAULT_SEARCH_LIMIT): List<EpaCatalogVehicle> {
@@ -134,33 +131,26 @@ class ComparisonVehicleCatalog(
         return true
     }
 
-    suspend fun fetchLiveYears(): Result<List<Int>> =
-        safeApiCall { fuelEconomyClient.fetchYears() }
+    suspend fun fetchLiveYears(): Result<List<Int>> = safeApiCall { fuelEconomyClient.fetchYears() }
 
-    suspend fun fetchLiveMakes(year: Int): Result<List<String>> =
-        safeApiCall { fuelEconomyClient.fetchMakes(year) }
+    suspend fun fetchLiveMakes(year: Int): Result<List<String>> = safeApiCall { fuelEconomyClient.fetchMakes(year) }
 
-    suspend fun fetchLiveModels(year: Int, make: String): Result<List<String>> =
-        safeApiCall { fuelEconomyClient.fetchModels(year, make) }
+    suspend fun fetchLiveModels(year: Int, make: String): Result<List<String>> = safeApiCall { fuelEconomyClient.fetchModels(year, make) }
 
     suspend fun fetchLiveOptions(
         year: Int,
         make: String,
         model: String
-    ): Result<List<FuelEconomyMenuOption>> =
-        safeApiCall { fuelEconomyClient.fetchOptions(year, make, model) }
+    ): Result<List<FuelEconomyMenuOption>> = safeApiCall { fuelEconomyClient.fetchOptions(year, make, model) }
 
-    suspend fun fetchLiveVehicleDetail(vehicleId: String): Result<FuelEconomyVehicleDetail?> =
-        safeApiCall { fuelEconomyClient.fetchVehicleDetail(vehicleId) }
+    suspend fun fetchLiveVehicleDetail(vehicleId: String): Result<FuelEconomyVehicleDetail?> = safeApiCall { fuelEconomyClient.fetchVehicleDetail(vehicleId) }
 
-    private suspend inline fun <T> safeApiCall(crossinline block: suspend () -> T): Result<T> {
-        return try {
-            Result.success(block())
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+    private suspend inline fun <T> safeApiCall(crossinline block: suspend () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (e: Exception) {
+        Result.failure(e)
     }
 
     companion object {

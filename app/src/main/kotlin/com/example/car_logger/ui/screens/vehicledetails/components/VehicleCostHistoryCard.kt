@@ -189,7 +189,9 @@ fun VehicleCostHistoryCard(
                                     },
                                     border = if (isSelected) {
                                         BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
-                                    } else null,
+                                    } else {
+                                        null
+                                    },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(14.dp))

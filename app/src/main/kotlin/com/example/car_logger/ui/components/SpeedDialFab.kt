@@ -89,25 +89,25 @@ fun SpeedDialFab(
             AnimatedVisibility(
                 visible = expanded,
                 enter = fadeIn(animationSpec = ExpressiveMotionTokens.SoftSpring) +
-                        slideInVertically(
-                            animationSpec = ExpressiveMotionTokens.BouncyOffsetSpring,
-                            initialOffsetY = { it / 2 }
-                        ) +
-                        scaleIn(
-                            animationSpec = ExpressiveMotionTokens.BouncySpring,
-                            initialScale = 0.75f,
-                            transformOrigin = TransformOrigin(1f, 1f)
-                        ),
+                    slideInVertically(
+                        animationSpec = ExpressiveMotionTokens.BouncyOffsetSpring,
+                        initialOffsetY = { it / 2 }
+                    ) +
+                    scaleIn(
+                        animationSpec = ExpressiveMotionTokens.BouncySpring,
+                        initialScale = 0.75f,
+                        transformOrigin = TransformOrigin(1f, 1f)
+                    ),
                 exit = fadeOut(animationSpec = ExpressiveMotionTokens.SnappySpring) +
-                       slideOutVertically(
-                           animationSpec = ExpressiveMotionTokens.SnappyOffsetSpring,
-                           targetOffsetY = { it / 2 }
-                       ) +
-                       scaleOut(
-                           animationSpec = ExpressiveMotionTokens.SnappySpring,
-                           targetScale = 0.8f,
-                           transformOrigin = TransformOrigin(1f, 1f)
-                       )
+                    slideOutVertically(
+                        animationSpec = ExpressiveMotionTokens.SnappyOffsetSpring,
+                        targetOffsetY = { it / 2 }
+                    ) +
+                    scaleOut(
+                        animationSpec = ExpressiveMotionTokens.SnappySpring,
+                        targetScale = 0.8f,
+                        transformOrigin = TransformOrigin(1f, 1f)
+                    )
             ) {
                 Column(
                     horizontalAlignment = Alignment.End,

@@ -113,8 +113,7 @@ class ElectricityImportControllerTest {
         return Harness(controller, billDao, sessionDao, prefs, toasts)
     }
 
-    private suspend fun awaitToast(toasts: Channel<String>): String =
-        withTimeout(5_000) { toasts.receive() }
+    private suspend fun awaitToast(toasts: Channel<String>): String = withTimeout(5_000) { toasts.receive() }
 
     @Test
     fun `manual sheet controls and venue state transitions update flows cleanly`() {

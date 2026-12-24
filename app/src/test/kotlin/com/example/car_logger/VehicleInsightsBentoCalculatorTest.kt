@@ -10,14 +10,14 @@ import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.MaintenanceRecord
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleCostHistory
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleInsightsBentoCalculator
+import java.time.LocalDate
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
-import java.time.ZoneId
 
 class VehicleInsightsBentoCalculatorTest {
 
@@ -415,4 +415,3 @@ class VehicleInsightsBentoCalculatorTest {
         assertNull(customWeekly.gasPriceAsOfDateIso)
     }
 }
-

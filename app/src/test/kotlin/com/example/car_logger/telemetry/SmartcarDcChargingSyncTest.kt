@@ -11,6 +11,7 @@ import com.example.car_logger.telemetry.TelemetryTestFixtures.FakeChargingSessio
 import com.example.car_logger.telemetry.TelemetryTestFixtures.FakeOdometerLogDao
 import com.example.car_logger.telemetry.TelemetryTestFixtures.createMockClient
 import com.example.car_logger.telemetry.TelemetryTestFixtures.createTestPreferencesManager
+import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -18,7 +19,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.time.Instant
 
 class SmartcarDcChargingSyncTest {
 
@@ -81,8 +81,12 @@ class SmartcarDcChargingSyncTest {
     @Test
     fun `syncSmartcarDcCharging handles 200 records, 403 permission, cached UNSUPPORTED zero-call skip, and live DC probe`() = runBlocking {
         val blazer = Car(
-            id = "car_blazer", make = "Chevrolet", model = "Blazer EV", year = 2024,
-            isEv = true, vin = "3GNKDCRJ8RS123456"
+            id = "car_blazer",
+            make = "Chevrolet",
+            model = "Blazer EV",
+            year = 2024,
+            isEv = true,
+            vin = "3GNKDCRJ8RS123456"
         )
 
         suspend fun initSmartcarPrefs(name: String): PreferencesManager {

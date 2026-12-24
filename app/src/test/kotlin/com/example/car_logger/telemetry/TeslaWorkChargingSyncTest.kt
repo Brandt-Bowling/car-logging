@@ -14,6 +14,9 @@ import com.example.car_logger.telemetry.TelemetryTestFixtures.FakeOdometerLogDao
 import com.example.car_logger.telemetry.TelemetryTestFixtures.createJwt
 import com.example.car_logger.telemetry.TelemetryTestFixtures.createMockClient
 import com.example.car_logger.telemetry.TelemetryTestFixtures.createTestPreferencesManager
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,9 +24,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.time.Instant
-import java.time.OffsetDateTime
-import java.time.ZoneId
 
 class TeslaWorkChargingSyncTest {
 
@@ -109,8 +109,11 @@ class TeslaWorkChargingSyncTest {
         // Rule 2: GPS geofence skips when plugged in away from work, verifies when inside radius
         val awaySkip = OdometerSyncService.evaluateWorkChargeCandidate(
             snapshot = TeslaChargeSnapshot(
-                vin = vin, chargeEnergyAddedKwh = 18.0, chargingState = "Charging",
-                latitude = 42.4000, longitude = -83.2000
+                vin = vin,
+                chargeEnergyAddedKwh = 18.0,
+                chargingState = "Charging",
+                latitude = 42.4000,
+                longitude = -83.2000
             ),
             targetCarId = "m3",
             existingSessions = emptyList(),
@@ -122,8 +125,11 @@ class TeslaWorkChargingSyncTest {
 
         val insideCapture = OdometerSyncService.evaluateWorkChargeCandidate(
             snapshot = TeslaChargeSnapshot(
-                vin = vin, chargeEnergyAddedKwh = 18.0, chargingState = "Complete",
-                latitude = 42.3315, longitude = -83.0457
+                vin = vin,
+                chargeEnergyAddedKwh = 18.0,
+                chargingState = "Complete",
+                latitude = 42.3315,
+                longitude = -83.0457
             ),
             targetCarId = "m3",
             existingSessions = emptyList(),
@@ -136,8 +142,11 @@ class TeslaWorkChargingSyncTest {
 
         val stoppedHomeScheduled = OdometerSyncService.evaluateWorkChargeCandidate(
             snapshot = TeslaChargeSnapshot(
-                vin = vin, chargeEnergyAddedKwh = 18.0, chargingState = "Stopped",
-                latitude = 42.4000, longitude = -83.2000
+                vin = vin,
+                chargeEnergyAddedKwh = 18.0,
+                chargingState = "Stopped",
+                latitude = 42.4000,
+                longitude = -83.2000
             ),
             targetCarId = "m3",
             existingSessions = emptyList(),
@@ -216,8 +225,12 @@ class TeslaWorkChargingSyncTest {
     fun `syncTeslaWorkCharging handles location 403 retry, zero-wake cached success, and cached 404 asleep`() = runBlocking {
         val futureExp = Instant.now().epochSecond + 3600L
         val m3 = Car(
-            id = "m3", make = "Tesla", model = "Model 3", year = 2024,
-            isEv = true, vin = "5YJ3E1EA1PF000001"
+            id = "m3",
+            make = "Tesla",
+            model = "Model 3",
+            year = 2024,
+            isEv = true,
+            vin = "5YJ3E1EA1PF000001"
         )
 
         val prefs1 = createTestPreferencesManager(tempFolder, "work_403_fallback")

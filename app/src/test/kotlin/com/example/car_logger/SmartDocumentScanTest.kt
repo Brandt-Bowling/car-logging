@@ -40,6 +40,8 @@ import com.example.car_logger.ui.components.GarageNavigationTab
 import com.example.car_logger.ui.screens.home.HomeViewModel
 import com.example.car_logger.ui.screens.home.SmartScanFallbackReason
 import com.example.car_logger.ui.screens.home.tabs.insights.UtilityBillSheetMode
+import java.io.ByteArrayInputStream
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -77,8 +79,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.ByteArrayInputStream
-import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SmartDocumentScanTest {
@@ -585,8 +585,7 @@ class SmartDocumentScanTest {
         private val mimesByUri: Map<String, String> = emptyMap()
     ) : UriContentReader {
         override fun resolveFileName(uri: Uri): String? = namesByUri[uri.toString()] ?: uri.lastPathSegment
-        override fun resolveMimeType(uri: Uri, fileName: String): String =
-            mimesByUri[uri.toString()] ?: "application/octet-stream"
+        override fun resolveMimeType(uri: Uri, fileName: String): String = mimesByUri[uri.toString()] ?: "application/octet-stream"
         override fun readBytes(uri: Uri): ByteArray? = bytesByUri[uri.toString()]
     }
 
@@ -634,9 +633,15 @@ class SmartDocumentScanTest {
         override suspend fun getLatestLogForCar(carId: String): OdometerLogEntity? = null
         override suspend fun deleteNonTelemetryLogs() = Unit
         override suspend fun getLogCount(): Int = insertedLogs.size
-        override suspend fun insertLog(log: OdometerLogEntity) { insertedLogs += log }
-        override suspend fun insertLogs(logs: List<OdometerLogEntity>) { insertedLogs += logs }
-        override suspend fun deleteLogById(id: String) { insertedLogs.removeAll { it.id == id } }
+        override suspend fun insertLog(log: OdometerLogEntity) {
+            insertedLogs += log
+        }
+        override suspend fun insertLogs(logs: List<OdometerLogEntity>) {
+            insertedLogs += logs
+        }
+        override suspend fun deleteLogById(id: String) {
+            insertedLogs.removeAll { it.id == id }
+        }
         override suspend fun deleteLogsForCar(carId: String) = Unit
         override suspend fun deleteAllLogs() = Unit
     }

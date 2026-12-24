@@ -10,21 +10,20 @@ import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.services.ElectricityImportParser
+import java.time.LocalDate
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
-import java.time.ZoneId
 
 class FuelMetricsCalculatorTest {
 
     private val zoneId = ZoneId.systemDefault()
 
-    private fun dayMs(dateIso: String): Long =
-        LocalDate.parse(dateIso).atStartOfDay(zoneId).toInstant().toEpochMilli()
+    private fun dayMs(dateIso: String): Long = LocalDate.parse(dateIso).atStartOfDay(zoneId).toInstant().toEpochMilli()
 
     private fun fill(
         id: String,

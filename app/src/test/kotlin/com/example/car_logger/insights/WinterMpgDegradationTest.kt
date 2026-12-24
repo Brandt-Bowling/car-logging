@@ -16,13 +16,13 @@ import com.example.car_logger.insights.InsightsTestFixtures.startMs
 import com.example.car_logger.insights.InsightsTestFixtures.tsAtHour
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleCostHistory
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleInsightsBentoCalculator
+import java.time.LocalDate
+import java.time.Month
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
-import java.time.Month
 
 class WinterMpgDegradationTest {
 
@@ -113,8 +113,13 @@ class WinterMpgDegradationTest {
         assertEquals(0.90, WinterMpgDegradationCalculator.seasonalFactor(Month.FEBRUARY), 0.0001)
         assertEquals(0.40, WinterMpgDegradationCalculator.seasonalFactor(Month.MARCH), 0.0001)
         listOf(
-            Month.APRIL, Month.MAY, Month.JUNE, Month.JULY,
-            Month.AUGUST, Month.SEPTEMBER, Month.OCTOBER
+            Month.APRIL,
+            Month.MAY,
+            Month.JUNE,
+            Month.JULY,
+            Month.AUGUST,
+            Month.SEPTEMBER,
+            Month.OCTOBER
         ).forEach { month ->
             assertEquals("Expected 0.00 seasonal factor in $month", 0.00, WinterMpgDegradationCalculator.seasonalFactor(month), 0.0001)
         }

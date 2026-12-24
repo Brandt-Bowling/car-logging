@@ -1,5 +1,6 @@
 package com.example.car_logger.services.ai
 
+import java.util.Base64
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -14,7 +15,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
-import java.util.Base64
 
 internal class GeminiHttpClient(
     internal val client: OkHttpClient
@@ -43,13 +43,11 @@ internal class GeminiHttpClient(
         private const val INVALID_API_KEY_MESSAGE =
             "Invalid or unauthorized Gemini API key. Check your key in Settings."
 
-        private fun extractErrorMessage(statusCode: Int, rawBody: String): String {
-            return try {
-                val errorRoot = json.parseToJsonElement(rawBody).jsonObject
-                errorRoot["error"]?.jsonObject?.get("message")?.jsonPrimitive?.content ?: rawBody
-            } catch (e: Exception) {
-                rawBody.ifBlank { "HTTP $statusCode" }
-            }
+        private fun extractErrorMessage(statusCode: Int, rawBody: String): String = try {
+            val errorRoot = json.parseToJsonElement(rawBody).jsonObject
+            errorRoot["error"]?.jsonObject?.get("message")?.jsonPrimitive?.content ?: rawBody
+        } catch (e: Exception) {
+            rawBody.ifBlank { "HTTP $statusCode" }
         }
 
         private fun formatHttpStatusError(
@@ -80,13 +78,12 @@ internal class GeminiHttpClient(
             )
         }
 
-        fun parseDocumentParsingError(statusCode: Int, rawBody: String): String =
-            formatHttpStatusError(
-                statusCode = statusCode,
-                rawErrorMsg = extractErrorMessage(statusCode, rawBody),
-                rateLimitMessage = "Gemini rate limit or quota exceeded while parsing document. Try again shortly.",
-                defaultPrefix = "Document parsing failed"
-            )
+        fun parseDocumentParsingError(statusCode: Int, rawBody: String): String = formatHttpStatusError(
+            statusCode = statusCode,
+            rawErrorMsg = extractErrorMessage(statusCode, rawBody),
+            rateLimitMessage = "Gemini rate limit or quota exceeded while parsing document. Try again shortly.",
+            defaultPrefix = "Document parsing failed"
+        )
     }
 
     fun executeImageRequest(
@@ -96,25 +93,44 @@ internal class GeminiHttpClient(
     ): Response {
         val url = "$GEMINI_BASE_URL/$IMAGE_MODEL:generateContent?key=$apiKey"
         val requestJson = buildJsonObject {
-            put("contents", buildJsonArray {
-                add(buildJsonObject {
-                    put("parts", buildJsonArray {
-                        add(buildJsonObject {
-                            put("text", prompt)
-                        })
-                    })
-                })
-            })
-            put("generationConfig", buildJsonObject {
-                put("responseModalities", buildJsonArray {
-                    add(JsonPrimitive("IMAGE"))
-                })
-                if (!aspectRatio.isNullOrBlank()) {
-                    put("imageConfig", buildJsonObject {
-                        put("aspectRatio", aspectRatio)
-                    })
+            put(
+                "contents",
+                buildJsonArray {
+                    add(
+                        buildJsonObject {
+                            put(
+                                "parts",
+                                buildJsonArray {
+                                    add(
+                                        buildJsonObject {
+                                            put("text", prompt)
+                                        }
+                                    )
+                                }
+                            )
+                        }
+                    )
                 }
-            })
+            )
+            put(
+                "generationConfig",
+                buildJsonObject {
+                    put(
+                        "responseModalities",
+                        buildJsonArray {
+                            add(JsonPrimitive("IMAGE"))
+                        }
+                    )
+                    if (!aspectRatio.isNullOrBlank()) {
+                        put(
+                            "imageConfig",
+                            buildJsonObject {
+                                put("aspectRatio", aspectRatio)
+                            }
+                        )
+                    }
+                }
+            )
         }
 
         val requestBody = requestJson.toString().toRequestBody("application/json".toMediaType())
@@ -139,24 +155,42 @@ internal class GeminiHttpClient(
         val normalizedMime = mimeType.ifBlank { "application/octet-stream" }
 
         val requestJson = buildJsonObject {
-            put("contents", buildJsonArray {
-                add(buildJsonObject {
-                    put("parts", buildJsonArray {
-                        add(buildJsonObject {
-                            put("text", prompt)
-                        })
-                        add(buildJsonObject {
-                            put("inlineData", buildJsonObject {
-                                put("mimeType", normalizedMime)
-                                put("data", base64Data)
-                            })
-                        })
-                    })
-                })
-            })
-            put("generationConfig", buildJsonObject {
-                put("responseMimeType", "application/json")
-            })
+            put(
+                "contents",
+                buildJsonArray {
+                    add(
+                        buildJsonObject {
+                            put(
+                                "parts",
+                                buildJsonArray {
+                                    add(
+                                        buildJsonObject {
+                                            put("text", prompt)
+                                        }
+                                    )
+                                    add(
+                                        buildJsonObject {
+                                            put(
+                                                "inlineData",
+                                                buildJsonObject {
+                                                    put("mimeType", normalizedMime)
+                                                    put("data", base64Data)
+                                                }
+                                            )
+                                        }
+                                    )
+                                }
+                            )
+                        }
+                    )
+                }
+            )
+            put(
+                "generationConfig",
+                buildJsonObject {
+                    put("responseMimeType", "application/json")
+                }
+            )
         }
 
         val requestBody = requestJson.toString().toRequestBody("application/json".toMediaType())

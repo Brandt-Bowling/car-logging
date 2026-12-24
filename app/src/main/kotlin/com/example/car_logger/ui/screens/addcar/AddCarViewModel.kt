@@ -6,11 +6,11 @@ import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.vehicle.VehicleData
 import com.example.car_logger.services.AutoDevService
 import com.example.car_logger.services.AutoDevVehicleInfo
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 class AddCarViewModel(
     private val autoDevService: AutoDevService

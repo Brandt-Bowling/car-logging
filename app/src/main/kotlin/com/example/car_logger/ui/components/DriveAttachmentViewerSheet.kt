@@ -46,10 +46,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.example.car_logger.services.GoogleDriveService
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,11 +92,13 @@ fun DriveAttachmentViewerSheet(
         if (!localReceiptPath.isNullOrBlank() || !driveFileId.isNullOrBlank()) {
             fileBytes = bytes
             if (bytes != null) {
-                val isPdf = (bytes.size >= 4 &&
-                    bytes[0] == 0x25.toByte() &&
-                    bytes[1] == 0x50.toByte() &&
-                    bytes[2] == 0x44.toByte() &&
-                    bytes[3] == 0x46.toByte()) ||
+                val isPdf = (
+                    bytes.size >= 4 &&
+                        bytes[0] == 0x25.toByte() &&
+                        bytes[1] == 0x50.toByte() &&
+                        bytes[2] == 0x44.toByte() &&
+                        bytes[3] == 0x46.toByte()
+                    ) ||
                     localReceiptPath?.endsWith(".pdf", ignoreCase = true) == true
                 if (isPdf) {
                     withContext(Dispatchers.IO) {
@@ -105,7 +107,7 @@ fun DriveAttachmentViewerSheet(
                             val pdfFile = if (!localReceiptPath.isNullOrBlank()) {
                                 File(localReceiptPath)
                             } else {
-                                File(context.cacheDir, "preview_${driveFileId}.pdf").also {
+                                File(context.cacheDir, "preview_$driveFileId.pdf").also {
                                     tempFile = it
                                     FileOutputStream(it).use { out -> out.write(bytes) }
                                 }

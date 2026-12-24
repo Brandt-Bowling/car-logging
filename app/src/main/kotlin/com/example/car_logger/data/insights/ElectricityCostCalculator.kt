@@ -24,11 +24,9 @@ internal object ElectricityCostCalculator {
         fun kwhFor(carId: String): Double = kwhByCarId[carId] ?: 0.0
         fun costFor(carId: String): Double = costByCarId[carId] ?: 0.0
 
-        fun filteredKwh(selectedCarId: String?): Double =
-            if (selectedCarId == null) fleetKwh else (kwhByCarId[selectedCarId] ?: 0.0)
+        fun filteredKwh(selectedCarId: String?): Double = if (selectedCarId == null) fleetKwh else (kwhByCarId[selectedCarId] ?: 0.0)
 
-        fun filteredCost(selectedCarId: String?): Double =
-            if (selectedCarId == null) fleetCost else (costByCarId[selectedCarId] ?: 0.0)
+        fun filteredCost(selectedCarId: String?): Double = if (selectedCarId == null) fleetCost else (costByCarId[selectedCarId] ?: 0.0)
 
         fun sharePcts(): Pair<Int, Int> {
             val allocatedSum = car1Kwh + car2Kwh

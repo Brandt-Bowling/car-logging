@@ -132,6 +132,7 @@ sealed interface SettingsDialogState {
         val includeLocationScope: Boolean
     ) : SettingsDialogState
     data class ForceWakeVehicle(val car: Car) : SettingsDialogState
+
     @Immutable
     data class WorkLocation(
         val query: String = "",

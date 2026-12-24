@@ -298,7 +298,9 @@ fun VehiclePhotoCustomizerSheet(
                                 label = { Text(color) },
                                 leadingIcon = if (isSelected) {
                                     { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(14.dp)) }
-                                } else null
+                                } else {
+                                    null
+                                }
                             )
                         }
                         FilterChip(
@@ -307,7 +309,9 @@ fun VehiclePhotoCustomizerSheet(
                             label = { Text("Custom...") },
                             leadingIcon = if (isCustomColor) {
                                 { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(14.dp)) }
-                            } else null
+                            } else {
+                                null
+                            }
                         )
                     }
 
@@ -354,7 +358,9 @@ fun VehiclePhotoCustomizerSheet(
                                 label = { Text(env) },
                                 leadingIcon = if (isSelected) {
                                     { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(14.dp)) }
-                                } else null
+                                } else {
+                                    null
+                                }
                             )
                         }
                     }

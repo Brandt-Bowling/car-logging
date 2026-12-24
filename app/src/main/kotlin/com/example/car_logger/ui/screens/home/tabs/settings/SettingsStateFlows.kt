@@ -147,8 +147,7 @@ internal fun buildSettingsUiStateFlow(
 
     return combine(
         generalBackupFlow,
-        combine(vehicleSyncFlow, homeChargingFlow, workChargingFlow, publicChargingFlow, localGasPriceFlow) {
-            vehicleSync, homeCharging, workCharging, publicCharging, localGasPrice ->
+        combine(vehicleSyncFlow, homeChargingFlow, workChargingFlow, publicChargingFlow, localGasPriceFlow) { vehicleSync, homeCharging, workCharging, publicCharging, localGasPrice ->
             SettingsSyncSectionsSnapshot(
                 vehicleSync = vehicleSync,
                 homeCharging = homeCharging,

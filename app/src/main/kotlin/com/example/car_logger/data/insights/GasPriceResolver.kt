@@ -368,10 +368,8 @@ internal object GasPriceResolver {
         .values
         .sortedBy { it.epochDay }
 
-    internal fun validSnapshots(snapshots: List<GasPriceSnapshotEntity>): List<GasPriceSnapshotEntity> =
-        snapshots.filter { it.pricePerGallon.isFinite() && it.pricePerGallon > 0.0 }
+    internal fun validSnapshots(snapshots: List<GasPriceSnapshotEntity>): List<GasPriceSnapshotEntity> = snapshots.filter { it.pricePerGallon.isFinite() && it.pricePerGallon > 0.0 }
 
-    internal fun latestSnapshot(snapshots: List<GasPriceSnapshotEntity>): GasPriceSnapshotEntity? =
-        validSnapshots(snapshots)
-            .maxWithOrNull(compareBy<GasPriceSnapshotEntity> { it.epochDay }.thenBy { it.fetchedAtMs })
+    internal fun latestSnapshot(snapshots: List<GasPriceSnapshotEntity>): GasPriceSnapshotEntity? = validSnapshots(snapshots)
+        .maxWithOrNull(compareBy<GasPriceSnapshotEntity> { it.epochDay }.thenBy { it.fetchedAtMs })
 }

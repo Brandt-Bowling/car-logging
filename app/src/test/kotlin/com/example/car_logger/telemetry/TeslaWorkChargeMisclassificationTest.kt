@@ -6,11 +6,11 @@ import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.TeslaChargeSnapshot
 import com.example.car_logger.services.WorkChargeDecision
 import com.example.car_logger.services.WorkLocationConfig
+import java.time.OffsetDateTime
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.OffsetDateTime
-import java.time.ZoneId
 
 /** Regression coverage for home charges being misclassified as Work charging. */
 class TeslaWorkChargeMisclassificationTest {
@@ -25,8 +25,11 @@ class TeslaWorkChargeMisclassificationTest {
         // Morning poll saw the car plugged in at home -> skipped with a non-Work watermark for today.
         val decision = OdometerSyncService.evaluateWorkChargeCandidate(
             snapshot = TeslaChargeSnapshot(
-                vin = vin, chargeEnergyAddedKwh = 22.4, chargingState = "Disconnected",
-                latitude = 42.3315, longitude = -83.0457 // now parked at work, but not plugged in
+                vin = vin,
+                chargeEnergyAddedKwh = 22.4,
+                chargingState = "Disconnected",
+                latitude = 42.3315,
+                longitude = -83.0457 // now parked at work, but not plugged in
             ),
             targetCarId = "m3",
             existingSessions = emptyList(),

@@ -67,9 +67,7 @@ private class TestUri(private val raw: String) : Uri() {
         return null
     }
 
-    override fun buildUpon(): Builder {
-        throw UnsupportedOperationException("TestUri.buildUpon() is not supported on pure JVM")
-    }
+    override fun buildUpon(): Builder = throw UnsupportedOperationException("TestUri.buildUpon() is not supported on pure JVM")
 
     override fun describeContents(): Int = 0
 

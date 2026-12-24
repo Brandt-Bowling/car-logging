@@ -18,6 +18,7 @@ import com.example.car_logger.services.GoogleDriveService
 import com.example.car_logger.services.PlatformDriveAuthResult
 import com.example.car_logger.ui.screens.home.tabs.settings.formatGoogleDriveSettingsSubtitle
 import com.example.car_logger.ui.screens.vehicledetails.tabs.formatGloveboxDriveAccountLabel
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,7 +33,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
 class GoogleDriveAuthorizationTest {
 
@@ -55,137 +55,131 @@ class GoogleDriveAuthorizationTest {
         }
     }
 
-    private fun newTestIntentSender(): IntentSender =
-        IntentSender::class.java.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+    private fun newTestIntentSender(): IntentSender = IntentSender::class.java.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
 
     @Test
-    fun `direct authorization fetches profile, persists account email, and updates connected state`() =
-        withTestPreferences("drive_direct_auth") { prefs ->
-            val authClient = FakeDriveAuthClient(
-                authorizeResult = PlatformDriveAuthResult.Authorized(accessToken = "ya29.direct_token")
-            )
-            val apiClient = FakeDriveApiClient(
-                profile = DriveAccount(email = "driver@example.com", displayName = "Test Driver")
-            )
-            val service = GoogleDriveService(authClient, apiClient, prefs)
+    fun `direct authorization fetches profile, persists account email, and updates connected state`() = withTestPreferences("drive_direct_auth") { prefs ->
+        val authClient = FakeDriveAuthClient(
+            authorizeResult = PlatformDriveAuthResult.Authorized(accessToken = "ya29.direct_token")
+        )
+        val apiClient = FakeDriveApiClient(
+            profile = DriveAccount(email = "driver@example.com", displayName = "Test Driver")
+        )
+        val service = GoogleDriveService(authClient, apiClient, prefs)
 
-            val result = service.requestAuthorization()
+        val result = service.requestAuthorization()
 
-            assertTrue(result is DriveAuthorizationRequestResult.Authorized)
-            val account = (result as DriveAuthorizationRequestResult.Authorized).account
-            assertEquals("driver@example.com", account.email)
-            assertEquals("Test Driver", account.displayName)
-            assertEquals(account, service.currentUser.value)
-            assertEquals(DriveAuthState.Connected(account), service.authState.value)
-            assertEquals("driver@example.com", prefs.getDriveAccountEmail())
-            assertEquals("Test Driver", prefs.getDriveAccountName())
-            assertEquals("ya29.direct_token", apiClient.lastProfileToken)
-        }
-
-    @Test
-    fun `interactive consent flow returns IntentSender and completes on activity result`() =
-        withTestPreferences("drive_consent_flow") { prefs ->
-            val sender = newTestIntentSender()
-            val authClient = FakeDriveAuthClient(
-                authorizeResult = PlatformDriveAuthResult.NeedsResolution(sender),
-                activityResult = PlatformDriveAuthResult.Authorized(accessToken = "ya29.consented_token")
-            )
-            val apiClient = FakeDriveApiClient(
-                profile = DriveAccount(email = "consent@example.com", displayName = "Consented User")
-            )
-            val service = GoogleDriveService(authClient, apiClient, prefs)
-
-            val initial = service.requestAuthorization()
-            assertTrue(initial is DriveAuthorizationRequestResult.ResolutionRequired)
-            assertSame(sender, (initial as DriveAuthorizationRequestResult.ResolutionRequired).intentSender)
-            assertNull(service.currentUser.value)
-            assertEquals(DriveAuthState.Disconnected, service.authState.value)
-
-            val completed = service.handleAuthorizationActivityResult(Activity.RESULT_OK, Intent())
-            assertTrue(completed is DriveAuthorizationRequestResult.Authorized)
-            val account = (completed as DriveAuthorizationRequestResult.Authorized).account
-            assertEquals("consent@example.com", account.email)
-            assertEquals(account, service.currentUser.value)
-            assertEquals(DriveAuthState.Connected(account), service.authState.value)
-            assertEquals("consent@example.com", prefs.getDriveAccountEmail())
-        }
+        assertTrue(result is DriveAuthorizationRequestResult.Authorized)
+        val account = (result as DriveAuthorizationRequestResult.Authorized).account
+        assertEquals("driver@example.com", account.email)
+        assertEquals("Test Driver", account.displayName)
+        assertEquals(account, service.currentUser.value)
+        assertEquals(DriveAuthState.Connected(account), service.authState.value)
+        assertEquals("driver@example.com", prefs.getDriveAccountEmail())
+        assertEquals("Test Driver", prefs.getDriveAccountName())
+        assertEquals("ya29.direct_token", apiClient.lastProfileToken)
+    }
 
     @Test
-    fun `cancelled and failed authorization leave state disconnected without crashing`() =
-        withTestPreferences("drive_cancel_fail") { prefs ->
-            val authClient = FakeDriveAuthClient(
-                authorizeResult = PlatformDriveAuthResult.Failed("Play Services unavailable"),
-                activityResult = PlatformDriveAuthResult.Cancelled
-            )
-            val service = GoogleDriveService(authClient, FakeDriveApiClient(), prefs)
+    fun `interactive consent flow returns IntentSender and completes on activity result`() = withTestPreferences("drive_consent_flow") { prefs ->
+        val sender = newTestIntentSender()
+        val authClient = FakeDriveAuthClient(
+            authorizeResult = PlatformDriveAuthResult.NeedsResolution(sender),
+            activityResult = PlatformDriveAuthResult.Authorized(accessToken = "ya29.consented_token")
+        )
+        val apiClient = FakeDriveApiClient(
+            profile = DriveAccount(email = "consent@example.com", displayName = "Consented User")
+        )
+        val service = GoogleDriveService(authClient, apiClient, prefs)
 
-            val failed = service.requestAuthorization()
-            assertTrue(failed is DriveAuthorizationRequestResult.Failed)
-            assertNull(service.currentUser.value)
-            assertEquals(DriveAuthState.Disconnected, service.authState.value)
+        val initial = service.requestAuthorization()
+        assertTrue(initial is DriveAuthorizationRequestResult.ResolutionRequired)
+        assertSame(sender, (initial as DriveAuthorizationRequestResult.ResolutionRequired).intentSender)
+        assertNull(service.currentUser.value)
+        assertEquals(DriveAuthState.Disconnected, service.authState.value)
 
-            val cancelled = service.handleAuthorizationActivityResult(Activity.RESULT_CANCELED, null)
-            assertEquals(DriveAuthorizationRequestResult.Cancelled, cancelled)
-            assertNull(service.currentUser.value)
-            assertEquals(DriveAuthState.Disconnected, service.authState.value)
-        }
-
-    @Test
-    fun `profile fetch failure still connects with fallback account email`() =
-        withTestPreferences("drive_profile_fallback") { prefs ->
-            prefs.setDriveAccount("saved@example.com", "Saved User")
-            val authClient = FakeDriveAuthClient(
-                authorizeResult = PlatformDriveAuthResult.Authorized(accessToken = "ya29.token")
-            )
-            val apiClient = FakeDriveApiClient(profile = null)
-            val service = GoogleDriveService(authClient, apiClient, prefs)
-
-            val result = service.requestAuthorization()
-            assertTrue(result is DriveAuthorizationRequestResult.Authorized)
-            val account = (result as DriveAuthorizationRequestResult.Authorized).account
-            assertEquals("saved@example.com", account.email)
-            assertEquals(account, service.currentUser.value)
-        }
+        val completed = service.handleAuthorizationActivityResult(Activity.RESULT_OK, Intent())
+        assertTrue(completed is DriveAuthorizationRequestResult.Authorized)
+        val account = (completed as DriveAuthorizationRequestResult.Authorized).account
+        assertEquals("consent@example.com", account.email)
+        assertEquals(account, service.currentUser.value)
+        assertEquals(DriveAuthState.Connected(account), service.authState.value)
+        assertEquals("consent@example.com", prefs.getDriveAccountEmail())
+    }
 
     @Test
-    fun `Drive folder browsing, file listing, and attachment downloads use authorized OAuth token`() =
-        withTestPreferences("drive_operations") { prefs ->
-            val authClient = FakeDriveAuthClient(
-                authorizeResult = PlatformDriveAuthResult.Authorized(accessToken = "ya29.drive_ops_token")
-            )
-            val expectedFolders = listOf(
-                DriveFileItem(id = "fld_1", name = "Miata Receipts", mimeType = "application/vnd.google-apps.folder", isFolder = true)
-            )
-            val expectedFiles = listOf(
-                DriveFileItem(id = "file_1", name = "2025-02-01_Oil_Change.pdf", mimeType = "application/pdf", size = 1024L, isFolder = false)
-            )
-            val expectedBytes = byteArrayOf(0x25, 0x50, 0x44, 0x46)
-            val apiClient = FakeDriveApiClient(
-                profile = DriveAccount("owner@example.com"),
-                folders = expectedFolders,
-                files = expectedFiles,
-                downloadedBytes = expectedBytes
-            )
-            val service = GoogleDriveService(authClient, apiClient, prefs)
+    fun `cancelled and failed authorization leave state disconnected without crashing`() = withTestPreferences("drive_cancel_fail") { prefs ->
+        val authClient = FakeDriveAuthClient(
+            authorizeResult = PlatformDriveAuthResult.Failed("Play Services unavailable"),
+            activityResult = PlatformDriveAuthResult.Cancelled
+        )
+        val service = GoogleDriveService(authClient, FakeDriveApiClient(), prefs)
 
-            // Disconnected returns empty / null safely
-            assertTrue(service.listFolders().isEmpty())
-            assertTrue(service.listFiles("fld_1").isEmpty())
-            assertNull(service.downloadFileBytes("file_1"))
+        val failed = service.requestAuthorization()
+        assertTrue(failed is DriveAuthorizationRequestResult.Failed)
+        assertNull(service.currentUser.value)
+        assertEquals(DriveAuthState.Disconnected, service.authState.value)
 
-            // Authorize and verify Drive operations receive the OAuth access token
-            service.requestAuthorization()
-            val folders = service.listFolders(parentId = "root", searchName = "Miata")
-            val files = service.listFiles("fld_1")
-            val bytes = service.downloadFileBytes("file_1")
+        val cancelled = service.handleAuthorizationActivityResult(Activity.RESULT_CANCELED, null)
+        assertEquals(DriveAuthorizationRequestResult.Cancelled, cancelled)
+        assertNull(service.currentUser.value)
+        assertEquals(DriveAuthState.Disconnected, service.authState.value)
+    }
 
-            assertEquals(expectedFolders, folders)
-            assertEquals(expectedFiles, files)
-            assertArrayEquals(expectedBytes, bytes)
-            assertEquals("ya29.drive_ops_token", apiClient.lastFoldersToken)
-            assertEquals("ya29.drive_ops_token", apiClient.lastFilesToken)
-            assertEquals("ya29.drive_ops_token", apiClient.lastDownloadToken)
-        }
+    @Test
+    fun `profile fetch failure still connects with fallback account email`() = withTestPreferences("drive_profile_fallback") { prefs ->
+        prefs.setDriveAccount("saved@example.com", "Saved User")
+        val authClient = FakeDriveAuthClient(
+            authorizeResult = PlatformDriveAuthResult.Authorized(accessToken = "ya29.token")
+        )
+        val apiClient = FakeDriveApiClient(profile = null)
+        val service = GoogleDriveService(authClient, apiClient, prefs)
+
+        val result = service.requestAuthorization()
+        assertTrue(result is DriveAuthorizationRequestResult.Authorized)
+        val account = (result as DriveAuthorizationRequestResult.Authorized).account
+        assertEquals("saved@example.com", account.email)
+        assertEquals(account, service.currentUser.value)
+    }
+
+    @Test
+    fun `Drive folder browsing, file listing, and attachment downloads use authorized OAuth token`() = withTestPreferences("drive_operations") { prefs ->
+        val authClient = FakeDriveAuthClient(
+            authorizeResult = PlatformDriveAuthResult.Authorized(accessToken = "ya29.drive_ops_token")
+        )
+        val expectedFolders = listOf(
+            DriveFileItem(id = "fld_1", name = "Miata Receipts", mimeType = "application/vnd.google-apps.folder", isFolder = true)
+        )
+        val expectedFiles = listOf(
+            DriveFileItem(id = "file_1", name = "2025-02-01_Oil_Change.pdf", mimeType = "application/pdf", size = 1024L, isFolder = false)
+        )
+        val expectedBytes = byteArrayOf(0x25, 0x50, 0x44, 0x46)
+        val apiClient = FakeDriveApiClient(
+            profile = DriveAccount("owner@example.com"),
+            folders = expectedFolders,
+            files = expectedFiles,
+            downloadedBytes = expectedBytes
+        )
+        val service = GoogleDriveService(authClient, apiClient, prefs)
+
+        // Disconnected returns empty / null safely
+        assertTrue(service.listFolders().isEmpty())
+        assertTrue(service.listFiles("fld_1").isEmpty())
+        assertNull(service.downloadFileBytes("file_1"))
+
+        // Authorize and verify Drive operations receive the OAuth access token
+        service.requestAuthorization()
+        val folders = service.listFolders(parentId = "root", searchName = "Miata")
+        val files = service.listFiles("fld_1")
+        val bytes = service.downloadFileBytes("file_1")
+
+        assertEquals(expectedFolders, folders)
+        assertEquals(expectedFiles, files)
+        assertArrayEquals(expectedBytes, bytes)
+        assertEquals("ya29.drive_ops_token", apiClient.lastFoldersToken)
+        assertEquals("ya29.drive_ops_token", apiClient.lastFilesToken)
+        assertEquals("ya29.drive_ops_token", apiClient.lastDownloadToken)
+    }
 
     @Test
     fun `Settings and Glovebox connected state helpers display account email and status`() {

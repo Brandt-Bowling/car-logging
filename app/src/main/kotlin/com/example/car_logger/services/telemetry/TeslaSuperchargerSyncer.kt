@@ -8,12 +8,12 @@ import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.SuperchargerSyncResult
 import com.example.car_logger.services.TeslaSuperchargerSession
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.net.URLEncoder
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal class TeslaSuperchargerSyncer(
     private val preferencesManager: PreferencesManager,

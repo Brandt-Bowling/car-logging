@@ -8,6 +8,8 @@ import com.example.car_logger.data.local.entity.CarEntity
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.vehicle.VehicleData
 import com.example.car_logger.data.vehicle.VehicleImageRepository
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -20,8 +22,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
-import java.io.IOException
 
 class VehicleImageRepositoryJvmSeamTest {
 

@@ -12,12 +12,12 @@ import com.example.car_logger.services.TeslaChargeSnapshot
 import com.example.car_logger.services.WorkChargeDecision
 import com.example.car_logger.services.WorkChargingSyncResult
 import com.example.car_logger.services.WorkLocationConfig
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal class TeslaWorkChargingSyncer(
     private val preferencesManager: PreferencesManager,

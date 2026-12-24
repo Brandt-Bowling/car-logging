@@ -5,14 +5,14 @@ import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.TeslaSuperchargerSession
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.round
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 
 internal object TeslaSuperchargerParser {
 
@@ -163,7 +163,11 @@ internal object TeslaSuperchargerParser {
                     val netDue = feeObj["netDue"].asDoubleOrNull()
                     val totalDue = feeObj["totalDue"].asDoubleOrNull()
                     val tierTotalsSum = listOf(
-                        "totalBase", "totalTier1", "totalTier2", "totalTier3", "totalTier4"
+                        "totalBase",
+                        "totalTier1",
+                        "totalTier2",
+                        "totalTier3",
+                        "totalTier4"
                     ).sumOf { feeObj[it].asDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0 }
                     val feeCost = (netDue ?: totalDue ?: tierTotalsSum).coerceAtLeast(0.0)
                     totalCost += feeCost

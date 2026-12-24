@@ -108,12 +108,11 @@ private fun VenueOption(venue: ChargingVenue, onClick: () -> Unit) {
     }
 }
 
-internal fun ChargingSessionEntity.chargingVenue(): ChargingVenue =
-    when (ElectricityImportParser.normalizeVenue(venue)) {
-        ElectricityImportParser.VENUE_WORK -> ChargingVenue.WORK
-        ElectricityImportParser.VENUE_PUBLIC -> ChargingVenue.PUBLIC
-        else -> ChargingVenue.HOME
-    }
+internal fun ChargingSessionEntity.chargingVenue(): ChargingVenue = when (ElectricityImportParser.normalizeVenue(venue)) {
+    ElectricityImportParser.VENUE_WORK -> ChargingVenue.WORK
+    ElectricityImportParser.VENUE_PUBLIC -> ChargingVenue.PUBLIC
+    else -> ChargingVenue.HOME
+}
 
 private fun ChargingVenue.icon(): ImageVector = when (this) {
     ChargingVenue.HOME -> Icons.Rounded.Home

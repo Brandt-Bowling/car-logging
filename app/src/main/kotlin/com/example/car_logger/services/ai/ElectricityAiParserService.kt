@@ -7,6 +7,7 @@ import com.example.car_logger.services.ParsedBillLineItem
 import com.example.car_logger.services.ParsedChargerImportResult
 import com.example.car_logger.services.ParsedChargingSessionDraft
 import com.example.car_logger.services.ParsedUtilityBillDraft
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
@@ -18,7 +19,6 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.time.LocalDate
 
 internal class ElectricityAiParserService(
     private val preferencesManager: PreferencesManager? = null,

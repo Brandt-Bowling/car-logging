@@ -1,10 +1,10 @@
 package com.example.car_logger
 
 import com.example.car_logger.ui.screens.home.tabs.DeveloperDashboardUrls
+import java.net.URI
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.net.URI
 
 class DeveloperDashboardUrlsTest {
 

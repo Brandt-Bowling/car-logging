@@ -3,6 +3,8 @@ package com.example.car_logger.services.telemetry
 import android.util.Log
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.services.OdometerSyncService
+import java.net.URLEncoder
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -12,8 +14,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.net.URLEncoder
-import java.util.Locale
 
 internal class TeslaAuthClient(
     private val preferencesManager: PreferencesManager,
@@ -127,16 +127,15 @@ internal class TeslaAuthClient(
         }
     }
 
-    suspend fun executeTeslaGetWithRefresh(url: String, initialToken: String): Triple<Int, String, String> =
-        executeWithRefresh(initialToken) { bearer ->
-            val req = Request.Builder()
-                .url(url)
-                .addHeader("Authorization", "Bearer $bearer")
-                .build()
-            client.newCall(req).execute().use { resp ->
-                Pair(resp.code, resp.body?.string().orEmpty())
-            }
+    suspend fun executeTeslaGetWithRefresh(url: String, initialToken: String): Triple<Int, String, String> = executeWithRefresh(initialToken) { bearer ->
+        val req = Request.Builder()
+            .url(url)
+            .addHeader("Authorization", "Bearer $bearer")
+            .build()
+        client.newCall(req).execute().use { resp ->
+            Pair(resp.code, resp.body?.string().orEmpty())
         }
+    }
 
     suspend fun executeTeslaPostWithRefresh(
         url: String,

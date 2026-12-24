@@ -95,8 +95,7 @@ internal class SecretPreferenceStorage(
         return snapshot to decoded
     }
 
-    suspend fun readSecretWithMigration(key: Preferences.Key<String>): String? =
-        readSecretsWithMigration(key).second[key]
+    suspend fun readSecretWithMigration(key: Preferences.Key<String>): String? = readSecretsWithMigration(key).second[key]
 
     suspend fun migrateKeys(keys: List<Preferences.Key<String>>) {
         val snapshot = dataStore.data.first()

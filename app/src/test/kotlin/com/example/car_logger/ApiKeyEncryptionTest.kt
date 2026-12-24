@@ -10,6 +10,10 @@ import com.example.car_logger.data.security.DecryptResult
 import com.example.car_logger.data.security.SecretKeyProvider
 import com.example.car_logger.services.AutoDevService
 import com.example.car_logger.services.GeminiAiService
+import java.io.File
+import java.security.UnrecoverableKeyException
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,10 +34,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
-import java.security.UnrecoverableKeyException
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
 
 class ApiKeyEncryptionTest {
 
@@ -117,94 +117,91 @@ class ApiKeyEncryptionTest {
     }
 
     @Test
-    fun `Gemini and AutoDev keys are encrypted before persisting to DataStore and cleared on blank`() =
-        withTestDataStore("enc_roundtrip") { dataStore ->
-            val cipher = AesGcmSecretCipher.createInMemory()
-            val prefs = PreferencesManager(dataStore, cipher)
+    fun `Gemini and AutoDev keys are encrypted before persisting to DataStore and cleared on blank`() = withTestDataStore("enc_roundtrip") { dataStore ->
+        val cipher = AesGcmSecretCipher.createInMemory()
+        val prefs = PreferencesManager(dataStore, cipher)
 
-            prefs.setGeminiApiKey("  AIzaSyRealGeminiKey123  ")
-            prefs.setAutoDevApiKey("  at_real_autodev_key_456  ")
+        prefs.setGeminiApiKey("  AIzaSyRealGeminiKey123  ")
+        prefs.setAutoDevApiKey("  at_real_autodev_key_456  ")
 
-            val rawPrefs = dataStore.data.first()
-            val rawGemini = rawPrefs[PreferencesManager.KEY_GEMINI_API_KEY]!!
-            val rawAutoDev = rawPrefs[PreferencesManager.KEY_AUTO_DEV_API_KEY]!!
+        val rawPrefs = dataStore.data.first()
+        val rawGemini = rawPrefs[PreferencesManager.KEY_GEMINI_API_KEY]!!
+        val rawAutoDev = rawPrefs[PreferencesManager.KEY_AUTO_DEV_API_KEY]!!
 
-            assertTrue(rawGemini.startsWith("enc:v1:"))
-            assertTrue(rawAutoDev.startsWith("enc:v1:"))
-            assertFalse(rawGemini.contains("AIzaSyRealGeminiKey123"))
-            assertFalse(rawAutoDev.contains("at_real_autodev_key_456"))
+        assertTrue(rawGemini.startsWith("enc:v1:"))
+        assertTrue(rawAutoDev.startsWith("enc:v1:"))
+        assertFalse(rawGemini.contains("AIzaSyRealGeminiKey123"))
+        assertFalse(rawAutoDev.contains("at_real_autodev_key_456"))
 
-            assertEquals("AIzaSyRealGeminiKey123", prefs.geminiApiKeyFlow.first())
-            assertEquals("AIzaSyRealGeminiKey123", prefs.getGeminiApiKey())
-            assertEquals("at_real_autodev_key_456", prefs.autoDevApiKeyFlow.first())
-            assertEquals("at_real_autodev_key_456", prefs.getAutoDevApiKey())
+        assertEquals("AIzaSyRealGeminiKey123", prefs.geminiApiKeyFlow.first())
+        assertEquals("AIzaSyRealGeminiKey123", prefs.getGeminiApiKey())
+        assertEquals("at_real_autodev_key_456", prefs.autoDevApiKeyFlow.first())
+        assertEquals("at_real_autodev_key_456", prefs.getAutoDevApiKey())
 
-            prefs.setGeminiApiKey("   ")
-            prefs.setAutoDevApiKey(null)
-            assertNull(prefs.getGeminiApiKey())
-            assertNull(prefs.getAutoDevApiKey())
-            assertNull(dataStore.data.first()[PreferencesManager.KEY_GEMINI_API_KEY])
-            assertNull(dataStore.data.first()[PreferencesManager.KEY_AUTO_DEV_API_KEY])
-        }
-
-    @Test
-    fun `legacy plaintext keys are read transparently and migrated to encrypted storage`() =
-        withTestDataStore("legacy_migrate") { dataStore ->
-            dataStore.edit {
-                it[PreferencesManager.KEY_GEMINI_API_KEY] = "AIzaLegacyPlaintextKey"
-                it[PreferencesManager.KEY_AUTO_DEV_API_KEY] = "at_legacy_plaintext"
-            }
-
-            val cipher = AesGcmSecretCipher.createInMemory()
-            val prefs = PreferencesManager(dataStore, cipher)
-
-            assertEquals("AIzaLegacyPlaintextKey", prefs.geminiApiKeyFlow.first())
-            assertEquals("at_legacy_plaintext", prefs.autoDevApiKeyFlow.first())
-
-            assertEquals("AIzaLegacyPlaintextKey", prefs.getGeminiApiKey())
-            assertTrue(dataStore.data.first()[PreferencesManager.KEY_GEMINI_API_KEY]!!.startsWith("enc:v1:"))
-
-            prefs.migrateLegacySecrets()
-            val rawAutoDev = dataStore.data.first()[PreferencesManager.KEY_AUTO_DEV_API_KEY]!!
-            assertTrue(rawAutoDev.startsWith("enc:v1:"))
-            assertEquals("at_legacy_plaintext", prefs.getAutoDevApiKey())
-        }
+        prefs.setGeminiApiKey("   ")
+        prefs.setAutoDevApiKey(null)
+        assertNull(prefs.getGeminiApiKey())
+        assertNull(prefs.getAutoDevApiKey())
+        assertNull(dataStore.data.first()[PreferencesManager.KEY_GEMINI_API_KEY])
+        assertNull(dataStore.data.first()[PreferencesManager.KEY_AUTO_DEV_API_KEY])
+    }
 
     @Test
-    fun `corrupted or invalidated key ciphertext fails safely without crashing`() =
-        withTestDataStore("corrupted_recovery") { dataStore ->
-            val oldCipher = AesGcmSecretCipher.createInMemory()
-            val newCipher = AesGcmSecretCipher.createInMemory()
-
-            val prefsWithOldKey = PreferencesManager(dataStore, oldCipher)
-            prefsWithOldKey.setGeminiApiKey("AIzaSecretBeforeKeyInvalidation")
-
-            dataStore.edit {
-                it[PreferencesManager.KEY_AUTO_DEV_API_KEY] = "enc:v1:corrupted_payload!!"
-            }
-
-            val prefsWithNewKey = PreferencesManager(dataStore, newCipher)
-            assertNull(prefsWithNewKey.geminiApiKeyFlow.first())
-            assertNull(prefsWithNewKey.getGeminiApiKey())
-            assertNull(prefsWithNewKey.autoDevApiKeyFlow.first())
-            assertNull(prefsWithNewKey.getAutoDevApiKey())
-
-            prefsWithNewKey.setGeminiApiKey("AIzaRecoveredKey")
-            prefsWithNewKey.setAutoDevApiKey("at_recovered")
-            assertEquals("AIzaRecoveredKey", prefsWithNewKey.getGeminiApiKey())
-            assertEquals("at_recovered", prefsWithNewKey.getAutoDevApiKey())
+    fun `legacy plaintext keys are read transparently and migrated to encrypted storage`() = withTestDataStore("legacy_migrate") { dataStore ->
+        dataStore.edit {
+            it[PreferencesManager.KEY_GEMINI_API_KEY] = "AIzaLegacyPlaintextKey"
+            it[PreferencesManager.KEY_AUTO_DEV_API_KEY] = "at_legacy_plaintext"
         }
 
-    @Test
-    fun `AutoDevService and GeminiAiService work end-to-end with encrypted and corrupted keys`() =
-        withTestDataStore("service_e2e") { dataStore ->
-            val prefs = PreferencesManager(dataStore, AesGcmSecretCipher.createInMemory())
-            prefs.setAutoDevApiKey("at_encrypted_e2e_key")
+        val cipher = AesGcmSecretCipher.createInMemory()
+        val prefs = PreferencesManager(dataStore, cipher)
 
-            var seenAuthHeader: String? = null
-            var seenApiKeyHeader: String? = null
-            val mockClient = OkHttpClient.Builder()
-                .addInterceptor(Interceptor { chain ->
+        assertEquals("AIzaLegacyPlaintextKey", prefs.geminiApiKeyFlow.first())
+        assertEquals("at_legacy_plaintext", prefs.autoDevApiKeyFlow.first())
+
+        assertEquals("AIzaLegacyPlaintextKey", prefs.getGeminiApiKey())
+        assertTrue(dataStore.data.first()[PreferencesManager.KEY_GEMINI_API_KEY]!!.startsWith("enc:v1:"))
+
+        prefs.migrateLegacySecrets()
+        val rawAutoDev = dataStore.data.first()[PreferencesManager.KEY_AUTO_DEV_API_KEY]!!
+        assertTrue(rawAutoDev.startsWith("enc:v1:"))
+        assertEquals("at_legacy_plaintext", prefs.getAutoDevApiKey())
+    }
+
+    @Test
+    fun `corrupted or invalidated key ciphertext fails safely without crashing`() = withTestDataStore("corrupted_recovery") { dataStore ->
+        val oldCipher = AesGcmSecretCipher.createInMemory()
+        val newCipher = AesGcmSecretCipher.createInMemory()
+
+        val prefsWithOldKey = PreferencesManager(dataStore, oldCipher)
+        prefsWithOldKey.setGeminiApiKey("AIzaSecretBeforeKeyInvalidation")
+
+        dataStore.edit {
+            it[PreferencesManager.KEY_AUTO_DEV_API_KEY] = "enc:v1:corrupted_payload!!"
+        }
+
+        val prefsWithNewKey = PreferencesManager(dataStore, newCipher)
+        assertNull(prefsWithNewKey.geminiApiKeyFlow.first())
+        assertNull(prefsWithNewKey.getGeminiApiKey())
+        assertNull(prefsWithNewKey.autoDevApiKeyFlow.first())
+        assertNull(prefsWithNewKey.getAutoDevApiKey())
+
+        prefsWithNewKey.setGeminiApiKey("AIzaRecoveredKey")
+        prefsWithNewKey.setAutoDevApiKey("at_recovered")
+        assertEquals("AIzaRecoveredKey", prefsWithNewKey.getGeminiApiKey())
+        assertEquals("at_recovered", prefsWithNewKey.getAutoDevApiKey())
+    }
+
+    @Test
+    fun `AutoDevService and GeminiAiService work end-to-end with encrypted and corrupted keys`() = withTestDataStore("service_e2e") { dataStore ->
+        val prefs = PreferencesManager(dataStore, AesGcmSecretCipher.createInMemory())
+        prefs.setAutoDevApiKey("at_encrypted_e2e_key")
+
+        var seenAuthHeader: String? = null
+        var seenApiKeyHeader: String? = null
+        val mockClient = OkHttpClient.Builder()
+            .addInterceptor(
+                Interceptor { chain ->
                     val req = chain.request()
                     seenAuthHeader = req.header("Authorization")
                     seenApiKeyHeader = req.header("X-API-Key")
@@ -215,77 +212,76 @@ class ApiKeyEncryptionTest {
                         .message("OK")
                         .body("""{"make":"Mazda","model":"MX-5 Miata","year":1994}""".toResponseBody("application/json".toMediaType()))
                         .build()
-                })
-                .build()
+                }
+            )
+            .build()
 
-            val autoDev = AutoDevService(prefs, mockClient)
-            val vinInfo = autoDev.decodeVin("JM1NA3535R0501234")
-            assertTrue(vinInfo.vinValid)
-            assertEquals("Mazda", vinInfo.make)
-            assertEquals("Bearer at_encrypted_e2e_key", seenAuthHeader)
-            assertEquals("at_encrypted_e2e_key", seenApiKeyHeader)
+        val autoDev = AutoDevService(prefs, mockClient)
+        val vinInfo = autoDev.decodeVin("JM1NA3535R0501234")
+        assertTrue(vinInfo.vinValid)
+        assertEquals("Mazda", vinInfo.make)
+        assertEquals("Bearer at_encrypted_e2e_key", seenAuthHeader)
+        assertEquals("at_encrypted_e2e_key", seenApiKeyHeader)
 
-            dataStore.edit { it[PreferencesManager.KEY_GEMINI_API_KEY] = "enc:v1:invalid" }
-            val gemini = GeminiAiService(prefs, mockClient)
-            val parsed = gemini.parseReceipt("2024-01-20_Oil_Change_45000mi_\$65.00.pdf", "application/pdf", byteArrayOf(1, 2, 3))
-            assertEquals("filename", parsed.source)
-            assertEquals("Oil & Filter Change", parsed.title)
-        }
-
-    @Test
-    fun `OilPriceAPI key is encrypted, migrated from legacy plaintext, and cleared safely`() =
-        withTestDataStore("oil_price_key") { dataStore ->
-            val cipher = AesGcmSecretCipher.createInMemory()
-            val prefs = PreferencesManager(dataStore, cipher)
-
-            prefs.setOilPriceApiKey("  oil_live_secret_789  ")
-
-            val rawPrefs = dataStore.data.first()
-            val rawOil = rawPrefs[PreferencesManager.KEY_OIL_PRICE_API_KEY]!!
-            assertTrue(rawOil.startsWith("enc:v1:"))
-            assertFalse(rawOil.contains("oil_live_secret_789"))
-            assertEquals("oil_live_secret_789", prefs.oilPriceApiKeyFlow.first())
-            assertEquals("oil_live_secret_789", prefs.getOilPriceApiKey())
-
-            prefs.setOilPriceApiKey("   ")
-            assertNull(prefs.getOilPriceApiKey())
-            assertNull(dataStore.data.first()[PreferencesManager.KEY_OIL_PRICE_API_KEY])
-
-            dataStore.edit {
-                it[PreferencesManager.KEY_OIL_PRICE_API_KEY] = "oil_legacy_plaintext"
-            }
-            assertEquals("oil_legacy_plaintext", prefs.oilPriceApiKeyFlow.first())
-            prefs.migrateLegacySecrets()
-            val migratedRaw = dataStore.data.first()[PreferencesManager.KEY_OIL_PRICE_API_KEY]!!
-            assertTrue(migratedRaw.startsWith("enc:v1:"))
-            assertEquals("oil_legacy_plaintext", prefs.getOilPriceApiKey())
-        }
+        dataStore.edit { it[PreferencesManager.KEY_GEMINI_API_KEY] = "enc:v1:invalid" }
+        val gemini = GeminiAiService(prefs, mockClient)
+        val parsed = gemini.parseReceipt("2024-01-20_Oil_Change_45000mi_\$65.00.pdf", "application/pdf", byteArrayOf(1, 2, 3))
+        assertEquals("filename", parsed.source)
+        assertEquals("Oil & Filter Change", parsed.title)
+    }
 
     @Test
-    fun `pricing gas price preferences round-trip state code, custom mode, and sync metadata`() =
-        withTestDataStore("gas_price_prefs") { dataStore ->
-            val prefs = PreferencesManager(dataStore, AesGcmSecretCipher.createInMemory())
+    fun `OilPriceAPI key is encrypted, migrated from legacy plaintext, and cleared safely`() = withTestDataStore("oil_price_key") { dataStore ->
+        val cipher = AesGcmSecretCipher.createInMemory()
+        val prefs = PreferencesManager(dataStore, cipher)
 
-            assertNull(prefs.getGasPriceStateCode())
-            assertFalse(prefs.getUseCustomGasPrice())
-            assertEquals(0L, prefs.getLastGasPriceSyncTimeMs())
-            assertNull(prefs.getLastGasPriceSyncStatus())
+        prefs.setOilPriceApiKey("  oil_live_secret_789  ")
 
-            prefs.setGasPriceStateCode(" oh ")
-            prefs.setUseCustomGasPrice(true)
-            prefs.setLastGasPriceSyncTimeMs(1_732_000_000_000L)
-            prefs.setLastGasPriceSyncStatus("Synced OH ($3.15/gal)")
+        val rawPrefs = dataStore.data.first()
+        val rawOil = rawPrefs[PreferencesManager.KEY_OIL_PRICE_API_KEY]!!
+        assertTrue(rawOil.startsWith("enc:v1:"))
+        assertFalse(rawOil.contains("oil_live_secret_789"))
+        assertEquals("oil_live_secret_789", prefs.oilPriceApiKeyFlow.first())
+        assertEquals("oil_live_secret_789", prefs.getOilPriceApiKey())
 
-            assertEquals("OH", prefs.gasPriceStateCodeFlow.first())
-            assertEquals("OH", prefs.getGasPriceStateCode())
-            assertTrue(prefs.useCustomGasPriceFlow.first())
-            assertTrue(prefs.getUseCustomGasPrice())
-            assertEquals(1_732_000_000_000L, prefs.lastGasPriceSyncTimeMsFlow.first())
-            assertEquals(1_732_000_000_000L, prefs.getLastGasPriceSyncTimeMs())
-            assertEquals("Synced OH ($3.15/gal)", prefs.lastGasPriceSyncStatusFlow.first())
-            assertEquals("Synced OH ($3.15/gal)", prefs.getLastGasPriceSyncStatus())
+        prefs.setOilPriceApiKey("   ")
+        assertNull(prefs.getOilPriceApiKey())
+        assertNull(dataStore.data.first()[PreferencesManager.KEY_OIL_PRICE_API_KEY])
 
-            prefs.setGasPriceStateCode("  ")
-            assertNull(prefs.getGasPriceStateCode())
+        dataStore.edit {
+            it[PreferencesManager.KEY_OIL_PRICE_API_KEY] = "oil_legacy_plaintext"
         }
+        assertEquals("oil_legacy_plaintext", prefs.oilPriceApiKeyFlow.first())
+        prefs.migrateLegacySecrets()
+        val migratedRaw = dataStore.data.first()[PreferencesManager.KEY_OIL_PRICE_API_KEY]!!
+        assertTrue(migratedRaw.startsWith("enc:v1:"))
+        assertEquals("oil_legacy_plaintext", prefs.getOilPriceApiKey())
+    }
+
+    @Test
+    fun `pricing gas price preferences round-trip state code, custom mode, and sync metadata`() = withTestDataStore("gas_price_prefs") { dataStore ->
+        val prefs = PreferencesManager(dataStore, AesGcmSecretCipher.createInMemory())
+
+        assertNull(prefs.getGasPriceStateCode())
+        assertFalse(prefs.getUseCustomGasPrice())
+        assertEquals(0L, prefs.getLastGasPriceSyncTimeMs())
+        assertNull(prefs.getLastGasPriceSyncStatus())
+
+        prefs.setGasPriceStateCode(" oh ")
+        prefs.setUseCustomGasPrice(true)
+        prefs.setLastGasPriceSyncTimeMs(1_732_000_000_000L)
+        prefs.setLastGasPriceSyncStatus("Synced OH ($3.15/gal)")
+
+        assertEquals("OH", prefs.gasPriceStateCodeFlow.first())
+        assertEquals("OH", prefs.getGasPriceStateCode())
+        assertTrue(prefs.useCustomGasPriceFlow.first())
+        assertTrue(prefs.getUseCustomGasPrice())
+        assertEquals(1_732_000_000_000L, prefs.lastGasPriceSyncTimeMsFlow.first())
+        assertEquals(1_732_000_000_000L, prefs.getLastGasPriceSyncTimeMs())
+        assertEquals("Synced OH ($3.15/gal)", prefs.lastGasPriceSyncStatusFlow.first())
+        assertEquals("Synced OH ($3.15/gal)", prefs.getLastGasPriceSyncStatus())
+
+        prefs.setGasPriceStateCode("  ")
+        assertNull(prefs.getGasPriceStateCode())
+    }
 }

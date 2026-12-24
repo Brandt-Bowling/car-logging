@@ -224,8 +224,10 @@ internal fun ComparisonVehiclePickerContent(
             AnimatedContent(
                 targetState = selectedMode,
                 transitionSpec = {
-                    (fadeIn(animationSpec = ExpressiveMotionTokens.SnappySpring) +
-                        scaleIn(initialScale = 0.98f, animationSpec = ExpressiveMotionTokens.SnappySpring)) togetherWith
+                    (
+                        fadeIn(animationSpec = ExpressiveMotionTokens.SnappySpring) +
+                            scaleIn(initialScale = 0.98f, animationSpec = ExpressiveMotionTokens.SnappySpring)
+                        ) togetherWith
                         fadeOut(animationSpec = ExpressiveMotionTokens.SnappySpring)
                 },
                 label = "comparison_picker_mode"
@@ -1646,12 +1648,11 @@ internal fun formatEpaCatalogSubtitle(
     }
 }.joinToString(" · ")
 
-internal fun formatEditableMpg(mpg: Float): String =
-    if (mpg == mpg.toInt().toFloat()) {
-        mpg.toInt().toString()
-    } else {
-        String.format(Locale.US, "%.1f", mpg)
-    }
+internal fun formatEditableMpg(mpg: Float): String = if (mpg == mpg.toInt().toFloat()) {
+    mpg.toInt().toString()
+} else {
+    String.format(Locale.US, "%.1f", mpg)
+}
 
 private val previewCatalogResults = listOf(
     EpaCatalogVehicle(2025, "Ford", "Escape HEV FWD", "Hybrid", 39f),

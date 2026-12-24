@@ -9,15 +9,15 @@ import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.TeslaWallConnectorChargeSession
 import com.example.car_logger.services.TeslaWallConnectorDevice
 import com.example.car_logger.services.WallConnectorSyncResult
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonObject
 import java.net.URLEncoder
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 
 internal class WallConnectorSyncer(
     private val preferencesManager: PreferencesManager,
@@ -291,14 +291,13 @@ internal class WallConnectorSyncer(
         Log.i(TAG, "Site $siteId telemetry_history HTTP $code -> 0 parsed sessions ($keysSummary)")
     }
 
-    private fun classifyWallConnectorAuthError(code: Int, body: String): TeslaAuthErrorOutcome? =
-        classifyTeslaAuthError(
-            code = code,
-            body = body,
-            unauthorizedWithDetail = { "Tesla authorization failed (401: $it) — reconnect or update token in Settings" },
-            unauthorizedNoDetail = UNAUTHORIZED_NO_DETAIL_MSG,
-            missingScopeMessage = MISSING_ENERGY_SCOPE_MSG
-        )
+    private fun classifyWallConnectorAuthError(code: Int, body: String): TeslaAuthErrorOutcome? = classifyTeslaAuthError(
+        code = code,
+        body = body,
+        unauthorizedWithDetail = { "Tesla authorization failed (401: $it) — reconnect or update token in Settings" },
+        unauthorizedNoDetail = UNAUTHORIZED_NO_DETAIL_MSG,
+        missingScopeMessage = MISSING_ENERGY_SCOPE_MSG
+    )
 
     private suspend fun enrichWallConnectorDevices(
         discoveredDevices: List<TeslaWallConnectorDevice>,

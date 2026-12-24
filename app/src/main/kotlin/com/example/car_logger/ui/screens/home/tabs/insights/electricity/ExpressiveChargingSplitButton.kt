@@ -147,27 +147,42 @@ private fun ChargingSplitActionMenu(
         DropdownMenuItem(
             text = { Text("Sync Wall Connectors") },
             leadingIcon = { Icon(Icons.Rounded.EvStation, contentDescription = null) },
-            onClick = { onDismiss(); onSyncWallConnectors() }
+            onClick = {
+                onDismiss()
+                onSyncWallConnectors()
+            }
         )
         DropdownMenuItem(
             text = { Text("Sync work charge") },
             leadingIcon = { Icon(Icons.Rounded.Work, contentDescription = null) },
-            onClick = { onDismiss(); onSyncWorkCharging() }
+            onClick = {
+                onDismiss()
+                onSyncWorkCharging()
+            }
         )
         DropdownMenuItem(
             text = { Text("Sync Superchargers & DC") },
             leadingIcon = { Icon(Icons.Rounded.Bolt, contentDescription = null) },
-            onClick = { onDismiss(); onSyncPublicCharging() }
+            onClick = {
+                onDismiss()
+                onSyncPublicCharging()
+            }
         )
         DropdownMenuItem(
             text = { Text("Add electric bill") },
             leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ReceiptLong, contentDescription = null) },
-            onClick = { onDismiss(); onOpenManualBillSheet() }
+            onClick = {
+                onDismiss()
+                onOpenManualBillSheet()
+            }
         )
         DropdownMenuItem(
             text = { Text("Import file") },
             leadingIcon = { Icon(Icons.Rounded.UploadFile, contentDescription = null) },
-            onClick = { onDismiss(); onUploadChargerUsage() }
+            onClick = {
+                onDismiss()
+                onUploadChargerUsage()
+            }
         )
     }
 }

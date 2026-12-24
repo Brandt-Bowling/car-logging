@@ -4,6 +4,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.vehicle.VehicleData
 import com.example.car_logger.services.GeminiAiService
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,7 +22,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
 class VehicleImagePromptAndRepositoryTest {
 
@@ -35,15 +35,17 @@ class VehicleImagePromptAndRepositoryTest {
         val prefs = PreferencesManager(dataStore)
         runBlocking { prefs.setGeminiApiKey("img-test-key") }
         val client = OkHttpClient.Builder()
-            .addInterceptor(Interceptor { chain ->
-                Response.Builder()
-                    .request(chain.request())
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(code)
-                    .message("HTTP $code")
-                    .body(body.toResponseBody("application/json".toMediaType()))
-                    .build()
-            })
+            .addInterceptor(
+                Interceptor { chain ->
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(code)
+                        .message("HTTP $code")
+                        .body(body.toResponseBody("application/json".toMediaType()))
+                        .build()
+                }
+            )
             .build()
         return GeminiAiService(preferencesManager = prefs, client = client) to scope
     }

@@ -4,6 +4,8 @@ import android.net.Uri
 import android.net.testUri
 import com.example.car_logger.data.local.LocalReceiptAttachmentRepository
 import com.example.car_logger.data.local.UriContentReader
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -12,8 +14,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
-import java.io.IOException
 
 class LocalReceiptAttachmentRepositoryTest {
 
@@ -116,8 +116,7 @@ class LocalReceiptAttachmentRepositoryTest {
         private val throwOnRead: Throwable? = null
     ) : UriContentReader {
         override fun resolveFileName(uri: Uri): String? = nameByUri[uri.toString()] ?: uri.lastPathSegment
-        override fun resolveMimeType(uri: Uri, fileName: String): String =
-            mimeByUri[uri.toString()] ?: "image/jpeg"
+        override fun resolveMimeType(uri: Uri, fileName: String): String = mimeByUri[uri.toString()] ?: "image/jpeg"
         override fun readBytes(uri: Uri): ByteArray? {
             throwOnRead?.let { throw it }
             return bytesByUri[uri.toString()]

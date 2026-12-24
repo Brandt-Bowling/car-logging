@@ -1,0 +1,575 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>AbstractClassCanBeInterface:TelemetryModels.kt:OdometerSyncResult$OdometerSyncResult</ID>
+    <ID>AbstractClassCanBeInterface:TelemetryModels.kt:SmartcarDcSyncResult$SmartcarDcSyncResult</ID>
+    <ID>AbstractClassCanBeInterface:TelemetryModels.kt:SuperchargerSyncResult$SuperchargerSyncResult</ID>
+    <ID>AbstractClassCanBeInterface:TelemetryModels.kt:WallConnectorSyncResult$WallConnectorSyncResult</ID>
+    <ID>AbstractClassCanBeInterface:TelemetryModels.kt:WorkChargeDecision$WorkChargeDecision</ID>
+    <ID>AbstractClassCanBeInterface:TelemetryModels.kt:WorkChargingSyncResult$WorkChargingSyncResult</ID>
+    <ID>ComplexCondition:Car.kt:Car$compYear != null &amp;&amp; compYear &gt; 0 &amp;&amp; !name.startsWith("$compYear ") &amp;&amp; name != compYear.toString()</ID>
+    <ID>ComplexCondition:GarageBackupManager.kt:GarageBackupManager$trimmedDate.isEmpty() || validState == null || !snapshot.pricePerGallon.isFinite() || snapshot.pricePerGallon &lt;= 0.0</ID>
+    <ID>ComplexCondition:InsightsCalculationEngine.kt:InsightsCalculationEngine$input.periodOffset == 0 &amp;&amp; ( input.granularity == InsightsTimeGranularity.YTD || input.granularity == InsightsTimeGranularity.THREE_MONTHS ) &amp;&amp; rawWindowEndDay.isAfter(today) &amp;&amp; !today.isBefore(windowStartDay)</ID>
+    <ID>ComplexCondition:TeslaWorkChargeEvaluator.kt:TeslaWorkChargeEvaluator$isPluggedIn &amp;&amp; workLocation != null &amp;&amp; snapshot.latitude != null &amp;&amp; snapshot.longitude != null</ID>
+    <ID>ComplexCondition:VehicleDetailsDialogs.kt:parsedYear != null &amp;&amp; parsedYear in 1900..2100 &amp;&amp; makeText.isNotBlank() &amp;&amp; modelText.isNotBlank()</ID>
+    <ID>ComplexCondition:WallConnectorDeviceParser.kt:WallConnectorDeviceParser$effectivePart.startsWith("1457768") || effectivePart.startsWith("1529455") || effectivePart.startsWith("1509549") || effectivePart.contains("GEN3") || effectivePart.contains("GEN 3") || nameLower.contains("gen 3") || nameLower.contains("gen3") || nameLower.contains("model 3") || nameLower.contains("tesla") || nameLower.contains("nacs") || vinUpper.startsWith("5YJ") || vinUpper.startsWith("7SA") || vinUpper.startsWith("7G2")</ID>
+    <ID>ComplexCondition:WallConnectorDeviceParser.kt:WallConnectorDeviceParser$effectivePart.startsWith("1734412") || effectivePart.contains("UNIVERSAL") || nameLower.contains("universal") || nameLower.contains("j1772") || nameLower.contains("blazer") || nameLower.contains("chevy") || nameLower.contains("chevrolet") || nameLower.contains("gm") || (vinUpper.length == 17 &amp;&amp; !vinUpper.startsWith("5YJ") &amp;&amp; !vinUpper.startsWith("7SA") &amp;&amp; !vinUpper.startsWith("7G2"))</ID>
+    <ID>ComplexCondition:WallConnectorDeviceParser.kt:WallConnectorDeviceParser$energySiteId == null &amp;&amp; wallConnectorsArr == null &amp;&amp; (resourceType == "vehicle" || (hasVin &amp;&amp; resourceType.isEmpty()))</ID>
+    <ID>ComplexCondition:WinterMpgDegradationCalculator.kt:WinterMpgDegradationCalculator$parsed == null || !parsed.isFinite() || parsed &lt; MIN_CUSTOM_LOSS_PCT || parsed &gt; MAX_CUSTOM_LOSS_PCT</ID>
+    <ID>ComplexCondition:WorkLocationGeocoder.kt:AndroidWorkLocationGeocoder$!lat.isFinite() || !lng.isFinite() || lat !in -90.0..90.0 || lng !in -180.0..180.0</ID>
+    <ID>ComplexCondition:WorkLocationGeocoder.kt:AndroidWorkLocationGeocoder.Companion$!lat.isFinite() || !lng.isFinite() || lat !in -90.0..90.0 || lng !in -180.0..180.0</ID>
+    <ID>ComplexCondition:WorkLocationGeocoder.kt:AndroidWorkLocationGeocoder.Companion$name != null &amp;&amp; !name.equals(road, ignoreCase = true) &amp;&amp; !name.equals(houseNumber, ignoreCase = true) &amp;&amp; !street.contains(name, ignoreCase = true) &amp;&amp; !name.equals(city, ignoreCase = true)</ID>
+    <ID>ComplexCondition:WorkLocationGeocoder.kt:AndroidWorkLocationGeocoder.Companion$trimmedFeature != null &amp;&amp; !trimmedFeature.equals(subThoroughfare?.trim(), ignoreCase = true) &amp;&amp; !trimmedFeature.equals(thoroughfare?.trim(), ignoreCase = true) &amp;&amp; (streetLine == null || !streetLine.contains(trimmedFeature, ignoreCase = true))</ID>
+    <ID>CyclomaticComplexMethod:AutoDevService.kt:AutoDevService$suspend fun decodeVin: AutoDevVehicleInfo</ID>
+    <ID>CyclomaticComplexMethod:AutoDevService.kt:AutoDevService$suspend fun getVehiclePhotos: List&lt;String&gt;</ID>
+    <ID>CyclomaticComplexMethod:ChargerUsageReviewState.kt:ChargerUsageReviewState$fun submitManualEntry</ID>
+    <ID>CyclomaticComplexMethod:ElectricityAiParserService.kt:ElectricityAiParserService.Companion$internal fun parseUtilityBillJsonResponse: ParsedUtilityBillDraft</ID>
+    <ID>CyclomaticComplexMethod:ElectricityCostCalculator.kt:ElectricityCostCalculator$private fun assembleElectricityCostData: ElectricityCostData</ID>
+    <ID>CyclomaticComplexMethod:ElectricityCostCalculator.kt:ElectricityCostCalculator$private fun resolveHomeRateSummary: HomeRateSummary</ID>
+    <ID>CyclomaticComplexMethod:ElectricityImportParser.kt:ElectricityImportParser$fun parseChargerCsv: List&lt;ParsedChargingSessionDraft&gt;</ID>
+    <ID>CyclomaticComplexMethod:FlutterDataMigrator.kt:FlutterDataMigrator$suspend fun migrateIfNeeded</ID>
+    <ID>CyclomaticComplexMethod:FuelMetricsCalculator.kt:FuelMetricsCalculator$fun calculateTankToTankMpg: TankToTankMpgResult</ID>
+    <ID>CyclomaticComplexMethod:FuelMetricsCalculator.kt:FuelMetricsCalculator$fun computeFuelInsights: FuelInsightsData</ID>
+    <ID>CyclomaticComplexMethod:GarageBackupManager.kt:GarageBackupManager$internal suspend fun restorePayload: BackupSummary</ID>
+    <ID>CyclomaticComplexMethod:GasPriceSyncService.kt:GasPriceSyncService$private suspend fun performOneOffTrialBackfill: Int</ID>
+    <ID>CyclomaticComplexMethod:GasPriceSyncService.kt:GasPriceSyncService.Companion$fun formatSyncStatusSubtitle: String</ID>
+    <ID>CyclomaticComplexMethod:InsightsCalculationEngine.kt:InsightsCalculationEngine$fun computeUiState: InsightsUiState</ID>
+    <ID>CyclomaticComplexMethod:InsightsCalculationEngine.kt:InsightsCalculationEngine$private fun computeGasComparison: Pair&lt;GasComparisonData, GasPricePeriodMetadata&gt;</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt:MainActivity$@OptIn(ExperimentalMaterial3Api::class) override fun onCreate</ID>
+    <ID>CyclomaticComplexMethod:ReceiptParserService.kt:ReceiptParserService.Companion$fun parseFromFileName: ParsedReceiptResult</ID>
+    <ID>CyclomaticComplexMethod:SettingsSyncFormatters.kt:internal fun formatSmartcarDcSubtitle: String</ID>
+    <ID>CyclomaticComplexMethod:SmartDocumentScanController.kt:SmartDocumentScanController$fun scanDocumentUri</ID>
+    <ID>CyclomaticComplexMethod:SmartDocumentScanService.kt:SmartDocumentScanService.Companion$internal fun parseClassificationJsonResponse: SmartDocumentScanResult</ID>
+    <ID>CyclomaticComplexMethod:SmartcarAuthClient.kt:SmartcarAuthClient$suspend fun getValidSmartcarAccessToken: String?</ID>
+    <ID>CyclomaticComplexMethod:SmartcarAuthClient.kt:SmartcarAuthClient.Companion$fun parseSmartcarErrorDetail: String?</ID>
+    <ID>CyclomaticComplexMethod:SmartcarAuthClient.kt:SmartcarAuthClient.Companion$fun parseSmartcarV3Connection: Pair&lt;String, String?&gt;?</ID>
+    <ID>CyclomaticComplexMethod:SmartcarDcChargingParser.kt:SmartcarDcChargingParser$fun parseSmartcarChargeRecords: List&lt;SmartcarChargeRecord&gt;</ID>
+    <ID>CyclomaticComplexMethod:SmartcarDcChargingSyncer.kt:SmartcarDcChargingSyncer$suspend fun probeSmartcarLiveDcSnapshot: SmartcarDcSyncResult</ID>
+    <ID>CyclomaticComplexMethod:SmartcarDcChargingSyncer.kt:SmartcarDcChargingSyncer$suspend fun syncSmartcarDcCharging: SmartcarDcSyncResult</ID>
+    <ID>CyclomaticComplexMethod:SmartcarOdometerSyncer.kt:SmartcarOdometerSyncer$private suspend fun syncSmartcarV3Vehicle: OdometerSyncResult</ID>
+    <ID>CyclomaticComplexMethod:SmartcarOdometerSyncer.kt:SmartcarOdometerSyncer$suspend fun syncSmartcarVehicle: OdometerSyncResult</ID>
+    <ID>CyclomaticComplexMethod:SmartcarOdometerSyncer.kt:SmartcarOdometerSyncer.Companion$fun parseSmartcarOdometerMiles: Int?</ID>
+    <ID>CyclomaticComplexMethod:TelemetryJsonUtils.kt:TelemetryJsonUtils$fun parseFlexibleDurationSeconds: Long?</ID>
+    <ID>CyclomaticComplexMethod:TelemetryJsonUtils.kt:TelemetryJsonUtils$fun parseFlexibleTimestampMs: Long?</ID>
+    <ID>CyclomaticComplexMethod:TelemetryStatusFormatters.kt:TelemetryStatusFormatters$fun formatDailyPollSummary: String</ID>
+    <ID>CyclomaticComplexMethod:TeslaAuthClient.kt:TeslaAuthClient$suspend fun getValidTeslaAccessToken: String?</ID>
+    <ID>CyclomaticComplexMethod:TeslaOdometerSyncer.kt:TeslaOdometerSyncer$suspend fun syncTeslaVehicle: OdometerSyncResult</ID>
+    <ID>CyclomaticComplexMethod:TeslaOdometerSyncer.kt:TeslaOdometerSyncer.Companion$fun parseTeslaVehicleListState: Pair&lt;String, String&gt;?</ID>
+    <ID>CyclomaticComplexMethod:TeslaSuperchargerParser.kt:TeslaSuperchargerParser$fun parseTeslaSuperchargerHistory: Pair&lt;List&lt;TeslaSuperchargerSession&gt;, Boolean&gt;</ID>
+    <ID>CyclomaticComplexMethod:TeslaSuperchargerParser.kt:TeslaSuperchargerParser$private fun resolveCarForSupercharger: Car?</ID>
+    <ID>CyclomaticComplexMethod:TeslaSuperchargerSyncer.kt:TeslaSuperchargerSyncer$private suspend fun fetchWindowPages: WindowFetchResult</ID>
+    <ID>CyclomaticComplexMethod:TeslaWorkChargeEvaluator.kt:TeslaWorkChargeEvaluator$fun evaluateWorkChargeCandidate: WorkChargeDecision</ID>
+    <ID>CyclomaticComplexMethod:UtilityBillReviewState.kt:UtilityBillReviewState$fun submit</ID>
+    <ID>CyclomaticComplexMethod:VehicleCostHistoryCalculator.kt:VehicleCostHistoryCalculator$fun calculate: VehicleCostHistory</ID>
+    <ID>CyclomaticComplexMethod:VehicleImageGeneratorService.kt:VehicleImageGeneratorService$suspend fun generateVehicleImage: Result&lt;ByteArray&gt;</ID>
+    <ID>CyclomaticComplexMethod:VehicleInsightsBentoModels.kt:VehicleInsightsBentoCalculator$fun compute: VehicleInsightsBentoState</ID>
+    <ID>CyclomaticComplexMethod:VehicleInsightsBentoModels.kt:VehicleInsightsBentoCalculator$private fun computeLifetimeChargingCostForCar: Double</ID>
+    <ID>CyclomaticComplexMethod:VehicleInsightsBentoModels.kt:VehicleInsightsBentoCalculator$private fun computePeriodMetrics: VehicleBentoPeriodMetrics</ID>
+    <ID>CyclomaticComplexMethod:WallConnectorDeviceParser.kt:WallConnectorDeviceParser$fun classifyWallConnectorType: WallConnectorType</ID>
+    <ID>CyclomaticComplexMethod:WallConnectorDeviceParser.kt:WallConnectorDeviceParser$fun parseTeslaEnergySites: List&lt;TeslaWallConnectorDevice&gt;</ID>
+    <ID>CyclomaticComplexMethod:WallConnectorDeviceParser.kt:WallConnectorDeviceParser$fun parseTeslaSiteInfoWallConnectors: List&lt;TeslaWallConnectorDevice&gt;</ID>
+    <ID>CyclomaticComplexMethod:WallConnectorDeviceParser.kt:WallConnectorDeviceParser$fun resolveCarForWallConnector: Car?</ID>
+    <ID>CyclomaticComplexMethod:WallConnectorParser.kt:WallConnectorParser$fun buildWallConnectorSessionEntities: List&lt;ChargingSessionEntity&gt;</ID>
+    <ID>CyclomaticComplexMethod:WallConnectorParser.kt:WallConnectorParser$fun parseTeslaWallConnectorChargeHistory: List&lt;TeslaWallConnectorChargeSession&gt;</ID>
+    <ID>CyclomaticComplexMethod:WallConnectorSyncer.kt:WallConnectorSyncer$suspend fun syncWallConnectorCharging: WallConnectorSyncResult</ID>
+    <ID>CyclomaticComplexMethod:WorkLocationGeocoder.kt:AndroidWorkLocationGeocoder.Companion$private fun formatNominatimAddress: String</ID>
+    <ID>InjectDispatcher:AutoDevService.kt:AutoDevService$IO</ID>
+    <ID>InjectDispatcher:CarLoggerApplication.kt:CarLoggerApplication$IO</ID>
+    <ID>InjectDispatcher:ComparisonCatalogController.kt:ComparisonCatalogController$IO</ID>
+    <ID>InjectDispatcher:DailyChargerSyncWorker.kt:DailyChargerSyncWorker$IO</ID>
+    <ID>InjectDispatcher:DailyGasPriceSyncWorker.kt:DailyGasPriceSyncWorker$IO</ID>
+    <ID>InjectDispatcher:DailyOdometerSyncWorker.kt:DailyOdometerSyncWorker$IO</ID>
+    <ID>InjectDispatcher:DriveAttachmentViewerSheet.kt:IO</ID>
+    <ID>InjectDispatcher:ElectricityAiParserService.kt:ElectricityAiParserService$IO</ID>
+    <ID>InjectDispatcher:ElectricityImportController.kt:ElectricityImportController$IO</ID>
+    <ID>InjectDispatcher:FuelEconomyApiClient.kt:FuelEconomyApiClient$IO</ID>
+    <ID>InjectDispatcher:GarageBackupManager.kt:GarageBackupManager$IO</ID>
+    <ID>InjectDispatcher:GasPriceSyncService.kt:GasPriceSyncService$IO</ID>
+    <ID>InjectDispatcher:GoogleDriveAuth.kt:GoogleDriveApiClient$IO</ID>
+    <ID>InjectDispatcher:GoogleDriveAuth.kt:GoogleOAuthTokenRevoker$IO</ID>
+    <ID>InjectDispatcher:GoogleDriveAuth.kt:PlayServicesDriveAuthorizationClient$IO</ID>
+    <ID>InjectDispatcher:GoogleDriveService.kt:GoogleDriveService$IO</ID>
+    <ID>InjectDispatcher:LocalReceiptAttachmentRepository.kt:LocalReceiptAttachmentRepository$IO</ID>
+    <ID>InjectDispatcher:OdometerSyncService.kt:OdometerSyncService$IO</ID>
+    <ID>InjectDispatcher:ReceiptParserService.kt:ReceiptParserService$IO</ID>
+    <ID>InjectDispatcher:SmartDocumentScanController.kt:SmartDocumentScanController$IO</ID>
+    <ID>InjectDispatcher:SmartDocumentScanService.kt:SmartDocumentScanService$IO</ID>
+    <ID>InjectDispatcher:SmartcarAuthClient.kt:SmartcarAuthClient$IO</ID>
+    <ID>InjectDispatcher:SmartcarDcChargingSyncer.kt:SmartcarDcChargingSyncer$IO</ID>
+    <ID>InjectDispatcher:TeslaAuthClient.kt:TeslaAuthClient$IO</ID>
+    <ID>InjectDispatcher:TeslaSuperchargerSyncer.kt:TeslaSuperchargerSyncer$IO</ID>
+    <ID>InjectDispatcher:TeslaWorkChargingSyncer.kt:TeslaWorkChargingSyncer$IO</ID>
+    <ID>InjectDispatcher:VehicleImageGeneratorService.kt:VehicleImageGeneratorService$IO</ID>
+    <ID>InjectDispatcher:VehicleImageRepository.kt:VehicleImageRepository$IO</ID>
+    <ID>InjectDispatcher:WallConnectorSyncer.kt:WallConnectorSyncer$IO</ID>
+    <ID>InjectDispatcher:WorkChargingSyncWorker.kt:WorkChargingSyncWorker$IO</ID>
+    <ID>InjectDispatcher:WorkLocationGeocoder.kt:AndroidWorkLocationGeocoder$IO</ID>
+    <ID>LargeClass:HomeViewModel.kt:HomeViewModel : ViewModel</ID>
+    <ID>LargeClass:SettingsViewModel.kt:SettingsViewModel : ViewModel</ID>
+    <ID>LongMethod:AutoDevService.kt:AutoDevService$suspend fun decodeVin: AutoDevVehicleInfo</ID>
+    <ID>LongMethod:ElectricityAiParserService.kt:ElectricityAiParserService$suspend fun parseChargerUsage: ParsedChargerImportResult</ID>
+    <ID>LongMethod:ElectricityAiParserService.kt:ElectricityAiParserService$suspend fun parseUtilityBill: ParsedUtilityBillDraft</ID>
+    <ID>LongMethod:ElectricityAiParserService.kt:ElectricityAiParserService.Companion$internal fun parseUtilityBillJsonResponse: ParsedUtilityBillDraft</ID>
+    <ID>LongMethod:ElectricityCostCalculator.kt:ElectricityCostCalculator$private fun assembleElectricityCostData: ElectricityCostData</ID>
+    <ID>LongMethod:ElectricityImportParser.kt:ElectricityImportParser$fun parseChargerCsv: List&lt;ParsedChargingSessionDraft&gt;</ID>
+    <ID>LongMethod:FlutterDataMigrator.kt:FlutterDataMigrator$private suspend fun seedDefaultCars</ID>
+    <ID>LongMethod:FlutterDataMigrator.kt:FlutterDataMigrator$suspend fun migrateIfNeeded</ID>
+    <ID>LongMethod:FuelMetricsCalculator.kt:FuelMetricsCalculator$fun computeFuelInsights: FuelInsightsData</ID>
+    <ID>LongMethod:GasPriceResolver.kt:GasPriceResolver$fun buildPeriodHistory: GasPricePeriodHistory</ID>
+    <ID>LongMethod:GasPriceSyncService.kt:GasPriceSyncService$private suspend fun performOneOffTrialBackfill: Int</ID>
+    <ID>LongMethod:GeminiHttpClient.kt:GeminiHttpClient$fun executeMultimodalJsonRequest: String</ID>
+    <ID>LongMethod:InsightsCalculationEngine.kt:InsightsCalculationEngine$fun computeUiState: InsightsUiState</ID>
+    <ID>LongMethod:InsightsCalculationEngine.kt:InsightsCalculationEngine$private fun computeGasComparison: Pair&lt;GasComparisonData, GasPricePeriodMetadata&gt;</ID>
+    <ID>LongMethod:InsightsDateIntervals.kt:InsightsDateIntervals$fun generateIntervals: List&lt;DateInterval&gt;</ID>
+    <ID>LongMethod:InsightsStateFallbacks.kt:InsightsStateFallbacks$fun buildEmptyOrInsufficientState: InsightsUiState</ID>
+    <ID>LongMethod:MainActivity.kt:MainActivity$@OptIn(ExperimentalMaterial3Api::class) override fun onCreate</ID>
+    <ID>LongMethod:MockDataSeeder.kt:MockDataSeeder$fun buildMockPayload: GarageBackupPayload</ID>
+    <ID>LongMethod:SettingsStateFlows.kt:private fun buildWorkChargingFlow: Flow&lt;WorkChargingSettingsState&gt;</ID>
+    <ID>LongMethod:SettingsViewModel.kt:SettingsViewModel$fun saveWorkLocation</ID>
+    <ID>LongMethod:SettingsViewModel.kt:SettingsViewModel$fun searchWorkLocationAddress</ID>
+    <ID>LongMethod:SmartDocumentScanController.kt:SmartDocumentScanController$fun scanDocumentUri</ID>
+    <ID>LongMethod:SmartDocumentScanService.kt:SmartDocumentScanService$suspend fun classifyAndExtractDocument: SmartDocumentScanResult</ID>
+    <ID>LongMethod:SmartDocumentScanService.kt:SmartDocumentScanService.Companion$internal fun parseClassificationJsonResponse: SmartDocumentScanResult</ID>
+    <ID>LongMethod:SmartcarDcChargingSyncer.kt:SmartcarDcChargingSyncer$private suspend fun handleChargeRecordsResponse: SmartcarDcSyncResult</ID>
+    <ID>LongMethod:SmartcarDcChargingSyncer.kt:SmartcarDcChargingSyncer$suspend fun probeSmartcarLiveDcSnapshot: SmartcarDcSyncResult</ID>
+    <ID>LongMethod:SmartcarDcChargingSyncer.kt:SmartcarDcChargingSyncer$suspend fun syncSmartcarDcCharging: SmartcarDcSyncResult</ID>
+    <ID>LongMethod:SmartcarOdometerSyncer.kt:SmartcarOdometerSyncer$private suspend fun syncSmartcarV3Vehicle: OdometerSyncResult</ID>
+    <ID>LongMethod:SmartcarOdometerSyncer.kt:SmartcarOdometerSyncer$suspend fun syncSmartcarVehicle: OdometerSyncResult</ID>
+    <ID>LongMethod:TeslaOdometerSyncer.kt:TeslaOdometerSyncer$suspend fun syncTeslaVehicle: OdometerSyncResult</ID>
+    <ID>LongMethod:TeslaSuperchargerParser.kt:TeslaSuperchargerParser$fun parseTeslaSuperchargerHistory: Pair&lt;List&lt;TeslaSuperchargerSession&gt;, Boolean&gt;</ID>
+    <ID>LongMethod:TeslaWorkChargeEvaluator.kt:TeslaWorkChargeEvaluator$fun evaluateWorkChargeCandidate: WorkChargeDecision</ID>
+    <ID>LongMethod:TeslaWorkChargingSyncer.kt:TeslaWorkChargingSyncer$private suspend fun applyDecision: WorkChargingSyncResult</ID>
+    <ID>LongMethod:TeslaWorkChargingSyncer.kt:TeslaWorkChargingSyncer$suspend fun syncTeslaWorkCharging: WorkChargingSyncResult</ID>
+    <ID>LongMethod:VehicleInsightsBentoModels.kt:VehicleInsightsBentoCalculator$fun compute: VehicleInsightsBentoState</ID>
+    <ID>LongMethod:VehicleInsightsBentoModels.kt:VehicleInsightsBentoCalculator$private fun computePeriodMetrics: VehicleBentoPeriodMetrics</ID>
+    <ID>LongMethod:WallConnectorDeviceParser.kt:WallConnectorDeviceParser$fun parseTeslaEnergySites: List&lt;TeslaWallConnectorDevice&gt;</ID>
+    <ID>LongMethod:WallConnectorParser.kt:WallConnectorParser$fun buildWallConnectorSessionEntities: List&lt;ChargingSessionEntity&gt;</ID>
+    <ID>LongMethod:WallConnectorParser.kt:WallConnectorParser$fun parseTeslaWallConnectorChargeHistory: List&lt;TeslaWallConnectorChargeSession&gt;</ID>
+    <ID>LongMethod:WallConnectorSyncer.kt:WallConnectorSyncer$suspend fun syncWallConnectorCharging: WallConnectorSyncResult</ID>
+    <ID>LongParameterList:AppContainer.kt:AppContainer</ID>
+    <ID>LongParameterList:AppContainer.kt:AppContainer.Companion$internal fun forTest: AppContainer</ID>
+    <ID>LongParameterList:CarDao.kt:CarDao$@Query( "UPDATE cars SET comparisonVehicleName = :name, comparisonVehicleMpg = :mpg, " + "comparisonVehicleYear = :year, comparisonVehicleSource = :source, " + "comparisonVehiclePowertrain = :powertrain, " + "comparisonVehicleWinterLossPct = :winterLossPct WHERE id = :carId" ) suspend fun updateComparisonVehicle</ID>
+    <ID>LongParameterList:ElectricityCostCalculator.kt:ElectricityCostCalculator$private fun assembleElectricityCostData: ElectricityCostData</ID>
+    <ID>LongParameterList:ElectricityCostCalculator.kt:ElectricityCostCalculator$private fun resolveHomeRateSummary: HomeRateSummary</ID>
+    <ID>LongParameterList:ElectricityImportController.kt:ElectricityImportController</ID>
+    <ID>LongParameterList:ElectricityImportParser.kt:ElectricityImportParser$fun buildFingerprint: String</ID>
+    <ID>LongParameterList:ElectricitySessionSlicer.kt:ElectricitySessionSlicer$private fun appendPeriodLog</ID>
+    <ID>LongParameterList:ElectricitySessionSlicer.kt:ElectricitySessionSlicer$private fun buildVenueSlice: EnergySlice</ID>
+    <ID>LongParameterList:FuelMetricsCalculator.kt:FuelMetricsCalculator$fun computeFuelInsights: FuelInsightsData</ID>
+    <ID>LongParameterList:GarageBackupManager.kt:GarageBackupManager.BackupDaos</ID>
+    <ID>LongParameterList:GasPriceResolver.kt:GasPriceResolver$fun buildPeriodMetadata: GasPricePeriodMetadata</ID>
+    <ID>LongParameterList:GasPriceSyncService.kt:GasPriceSyncService</ID>
+    <ID>LongParameterList:GeminiAiService.kt:GeminiAiService$fun buildVehiclePrompt: String</ID>
+    <ID>LongParameterList:HomeTelemetryController.kt:HomeTelemetryController</ID>
+    <ID>LongParameterList:HomeViewModel.kt:HomeViewModel</ID>
+    <ID>LongParameterList:HomeViewModel.kt:HomeViewModel$fun updateVehicleComparisonVehicle</ID>
+    <ID>LongParameterList:HomeViewModel.kt:HomeViewModel$suspend fun generateVehicleAiImage: Result&lt;ByteArray&gt;</ID>
+    <ID>LongParameterList:InsightsCalculationContext.kt:InsightsCalculationInput$fun toElectricityContext: ElectricityCalculationContext</ID>
+    <ID>LongParameterList:InsightsCalculationEngine.kt:InsightsCalculationEngine$fun computeUiState: InsightsUiState</ID>
+    <ID>LongParameterList:InsightsCalculationEngine.kt:InsightsCalculationEngine$private fun computeGasComparison: Pair&lt;GasComparisonData, GasPricePeriodMetadata&gt;</ID>
+    <ID>LongParameterList:InsightsScopeHeaderResolver.kt:InsightsScopeHeaderResolver$fun resolve: InsightsScopeHeaderState</ID>
+    <ID>LongParameterList:InsightsStateFallbacks.kt:InsightsStateFallbacks$fun buildEmptyOrInsufficientState: InsightsUiState</ID>
+    <ID>LongParameterList:InsightsStateFallbacks.kt:InsightsStateFallbacks$fun buildInsufficientLogsState: InsightsUiState</ID>
+    <ID>LongParameterList:LocalGasPriceSheet.kt:private fun computeSparklineXPositions: List&lt;Float&gt;</ID>
+    <ID>LongParameterList:LocalGasPriceSheet.kt:private fun resolveChartPageHistory: GasPricePeriodHistory</ID>
+    <ID>LongParameterList:OdometerSyncService.kt:OdometerSyncService.Companion$fun buildWallConnectorSessionEntities: List&lt;ChargingSessionEntity&gt;</ID>
+    <ID>LongParameterList:OdometerSyncService.kt:OdometerSyncService.Companion$fun evaluateWorkChargeCandidate: WorkChargeDecision</ID>
+    <ID>LongParameterList:OdometerSyncService.kt:OdometerSyncService.Companion$internal suspend fun recordOdometerReading</ID>
+    <ID>LongParameterList:PredictiveBackTransformMath.kt:PredictiveBackTransformCalculator$fun computeCancelFrame: ContainerTransformFrame</ID>
+    <ID>LongParameterList:PredictiveBackTransformMath.kt:PredictiveBackTransformCalculator$fun computeExpandFrame: ContainerTransformFrame</ID>
+    <ID>LongParameterList:PredictiveBackTransformMath.kt:PredictiveBackTransformCalculator$fun computePreCommitFrame: ContainerTransformFrame</ID>
+    <ID>LongParameterList:SettingsChargingActionsDelegate.kt:SettingsChargingActionsDelegate</ID>
+    <ID>LongParameterList:SettingsStateFlows.kt:internal fun buildSettingsUiStateFlow: Flow&lt;SettingsUiState&gt;</ID>
+    <ID>LongParameterList:SettingsSyncFormatters.kt:internal fun formatSmartcarDcSubtitle: String</ID>
+    <ID>LongParameterList:SettingsSyncFormatters.kt:internal fun formatSuperchargerSubtitle: String</ID>
+    <ID>LongParameterList:SettingsSyncFormatters.kt:internal fun formatWallConnectorSubtitle: String</ID>
+    <ID>LongParameterList:SettingsSyncFormatters.kt:internal fun formatWorkChargingSubtitle: String</ID>
+    <ID>LongParameterList:SettingsViewModel.kt:SettingsViewModel</ID>
+    <ID>LongParameterList:SmartDocumentScanController.kt:SmartDocumentScanController</ID>
+    <ID>LongParameterList:SmartcarDcChargingSyncer.kt:SmartcarDcChargingSyncer$private suspend fun handleChargeRecordsResponse: SmartcarDcSyncResult</ID>
+    <ID>LongParameterList:SmartcarDcChargingSyncer.kt:SmartcarDcChargingSyncer$private suspend fun persistLiveDcSession: SmartcarDcSyncResult</ID>
+    <ID>LongParameterList:SmartcarDcChargingSyncer.kt:SmartcarDcChargingSyncer$suspend fun probeSmartcarLiveDcSnapshot: SmartcarDcSyncResult</ID>
+    <ID>LongParameterList:SmartcarOdometerSyncer.kt:SmartcarOdometerSyncer</ID>
+    <ID>LongParameterList:SyncSchedulerController.kt:AndroidSyncSchedulerController</ID>
+    <ID>LongParameterList:TelemetryJsonUtils.kt:TelemetryJsonUtils$suspend fun recordOdometerReading</ID>
+    <ID>LongParameterList:TeslaWorkChargeEvaluator.kt:TeslaWorkChargeEvaluator$fun evaluateWorkChargeCandidate: WorkChargeDecision</ID>
+    <ID>LongParameterList:TeslaWorkChargingSyncer.kt:TeslaWorkChargingSyncer</ID>
+    <ID>LongParameterList:TeslaWorkChargingSyncer.kt:TeslaWorkChargingSyncer$private suspend fun applyDecision: WorkChargingSyncResult</ID>
+    <ID>LongParameterList:TeslaWorkChargingSyncer.kt:TeslaWorkChargingSyncer$private suspend fun maybeSyncHomeChargersBeforeWork</ID>
+    <ID>LongParameterList:UtilityBillDetailUiModel.kt:UtilityBillRateFormatter$fun formatRateSummary: UtilityBillRateSummary</ID>
+    <ID>LongParameterList:VehicleDetailsViewModel.kt:VehicleDetailsViewModel</ID>
+    <ID>LongParameterList:VehicleImageGeneratorService.kt:VehicleImageGeneratorService$fun buildVehiclePrompt: String</ID>
+    <ID>LongParameterList:VehicleInsightsBentoModels.kt:VehicleInsightsBentoCalculator$fun compute: VehicleInsightsBentoState</ID>
+    <ID>LongParameterList:VehicleInsightsBentoModels.kt:VehicleInsightsBentoCalculator$private fun computeLifetimeChargingCostForCar: Double</ID>
+    <ID>LongParameterList:WallConnectorParser.kt:WallConnectorParser$fun buildWallConnectorSessionEntities: List&lt;ChargingSessionEntity&gt;</ID>
+    <ID>LongParameterList:WorkChargingSyncScheduler.kt:WorkChargingSyncScheduler$fun calculateInitialDelay: Long</ID>
+    <ID>LongParameterList:WorkChargingSyncScheduler.kt:WorkChargingSyncScheduler$fun isWithinWindow: Boolean</ID>
+    <ID>LongParameterList:WorkChargingSyncWorker.kt:WorkChargingSyncWorker.Companion$suspend fun executeSyncLogic: Result</ID>
+    <ID>LongParameterList:WorkLocationGeocoder.kt:AndroidWorkLocationGeocoder.Companion$internal fun formatAddressLines: String</ID>
+    <ID>LoopWithTooManyJumpStatements:ChargerUsageReviewState.kt:for</ID>
+    <ID>LoopWithTooManyJumpStatements:ElectricityImportParser.kt:ElectricityImportParser$for</ID>
+    <ID>LoopWithTooManyJumpStatements:FlutterDataMigrator.kt:FlutterDataMigrator$for</ID>
+    <ID>LoopWithTooManyJumpStatements:FuelMetricsCalculator.kt:FuelMetricsCalculator$for</ID>
+    <ID>LoopWithTooManyJumpStatements:InsightsDateIntervals.kt:InsightsDateIntervals$for</ID>
+    <ID>LoopWithTooManyJumpStatements:SmartcarDcChargingParser.kt:SmartcarDcChargingParser$for</ID>
+    <ID>LoopWithTooManyJumpStatements:TeslaOdometerSyncer.kt:TeslaOdometerSyncer.Companion$for</ID>
+    <ID>LoopWithTooManyJumpStatements:TeslaSuperchargerParser.kt:TeslaSuperchargerParser$for</ID>
+    <ID>LoopWithTooManyJumpStatements:WallConnectorDeviceParser.kt:WallConnectorDeviceParser$for</ID>
+    <ID>LoopWithTooManyJumpStatements:WallConnectorParser.kt:WallConnectorParser$for</ID>
+    <ID>LoopWithTooManyJumpStatements:WorkLocationGeocoder.kt:AndroidWorkLocationGeocoder.Companion$for</ID>
+    <ID>NestedBlockDepth:FlutterDataMigrator.kt:FlutterDataMigrator$suspend fun migrateIfNeeded</ID>
+    <ID>NestedBlockDepth:GasPriceSyncService.kt:GasPriceSyncService$private suspend fun performOneOffTrialBackfill: Int</ID>
+    <ID>NestedBlockDepth:TeslaOdometerSyncer.kt:TeslaOdometerSyncer$suspend fun syncTeslaVehicle: OdometerSyncResult</ID>
+    <ID>NestedBlockDepth:TeslaSuperchargerParser.kt:TeslaSuperchargerParser$fun parseTeslaSuperchargerHistory: Pair&lt;List&lt;TeslaSuperchargerSession&gt;, Boolean&gt;</ID>
+    <ID>NestedBlockDepth:WallConnectorDeviceParser.kt:WallConnectorDeviceParser$fun parseTeslaEnergySites: List&lt;TeslaWallConnectorDevice&gt;</ID>
+    <ID>NoNameShadowing:VehicleImageGeneratorService.kt:VehicleImageGeneratorService${ ": $it" }</ID>
+    <ID>RethrowCaughtException:HomeViewModel.kt:HomeViewModel$throw e</ID>
+    <ID>RethrowCaughtException:SettingsViewModel.kt:SettingsViewModel$throw e</ID>
+    <ID>ReturnCount:AddCarViewModel.kt:AddCarViewModel$fun buildCar: Car?</ID>
+    <ID>ReturnCount:ComparisonVehicleCatalog.kt:ComparisonVehicleCatalog$fun searchBundled: List&lt;EpaCatalogVehicle&gt;</ID>
+    <ID>ReturnCount:ComparisonVehiclePickerSheet.kt:internal fun isCatalogVehicleSelected: Boolean</ID>
+    <ID>ReturnCount:ElectricityImportController.kt:ElectricityImportController$private suspend fun readAndParseChargerUsage: ParsedChargerImportResult</ID>
+    <ID>ReturnCount:ElectricityImportParser.kt:ElectricityImportParser$fun classifyVenue: String</ID>
+    <ID>ReturnCount:ElectricityImportParser.kt:ElectricityImportParser$fun parseChargerCsv: List&lt;ParsedChargingSessionDraft&gt;</ID>
+    <ID>ReturnCount:ElectricityImportParser.kt:ElectricityImportParser$fun parseDateToLocalDate: LocalDate?</ID>
+    <ID>ReturnCount:ElectricityImportParser.kt:ElectricityImportParser$fun resolveLastUploadBatch: List&lt;ChargingSessionEntity&gt;</ID>
+    <ID>ReturnCount:FuelEconomyApiClient.kt:FuelEconomyApiClient$private fun parseSingleMenuItem: FuelEconomyMenuOption?</ID>
+    <ID>ReturnCount:FuelEconomyApiClient.kt:FuelEconomyApiClient$suspend fun fetchVehicleDetail: FuelEconomyVehicleDetail?</ID>
+    <ID>ReturnCount:FuelFillUpCalculator.kt:FuelFillUpCalculator$fun recalculateFromGallons: Pair&lt;String, String&gt;</ID>
+    <ID>ReturnCount:FuelFillUpCalculator.kt:FuelFillUpCalculator$fun recalculateFromPricePerGallon: Pair&lt;String, String&gt;</ID>
+    <ID>ReturnCount:FuelFillUpCalculator.kt:FuelFillUpCalculator$fun recalculateFromTotalCost: Pair&lt;String, String&gt;</ID>
+    <ID>ReturnCount:FuelSavingsCalculator.kt:FuelSavingsCalculator$fun computeNetFuelSavings: Double?</ID>
+    <ID>ReturnCount:GasPriceResolver.kt:GasPriceResolver$fun buildAreaLabel: String</ID>
+    <ID>ReturnCount:GasPriceResolver.kt:GasPriceResolver$fun resolvePriceForDate: ResolvedGasPrice</ID>
+    <ID>ReturnCount:GasPriceResolver.kt:GasPriceResolver$fun resolveStaleStatus: GasPriceStaleStatus</ID>
+    <ID>ReturnCount:GasPriceSyncService.kt:GasPriceSyncService$private fun extractErrorCode: String?</ID>
+    <ID>ReturnCount:GasPriceSyncService.kt:GasPriceSyncService$private fun extractErrorMessage: String?</ID>
+    <ID>ReturnCount:GasPriceSyncService.kt:GasPriceSyncService$private fun parseHistoricalSnapshots: List&lt;GasPriceSnapshotEntity&gt;?</ID>
+    <ID>ReturnCount:GasPriceSyncService.kt:GasPriceSyncService$private fun parsePricePerGallon: Double?</ID>
+    <ID>ReturnCount:GasPriceSyncService.kt:GasPriceSyncService$private suspend fun performOneOffTrialBackfill: Int</ID>
+    <ID>ReturnCount:GasPriceSyncService.kt:GasPriceSyncService.Companion$fun formatSyncStatusSubtitle: String</ID>
+    <ID>ReturnCount:HomeFabState.kt:HomeFabResolver$fun resolve: HomeFabState</ID>
+    <ID>ReturnCount:InsightsCalculationEngine.kt:InsightsCalculationEngine$fun computeUiState: InsightsUiState</ID>
+    <ID>ReturnCount:InsightsScrollAnchorResolver.kt:InsightsScrollAnchorResolver$fun resolveTarget: InsightsScrollAnchorTarget?</ID>
+    <ID>ReturnCount:LocalGasPriceSheet.kt:private fun resolveChartPageHistory: GasPricePeriodHistory</ID>
+    <ID>ReturnCount:LocalReceiptAttachmentRepository.kt:LocalReceiptAttachmentRepository.Companion$private fun inferExtension: String</ID>
+    <ID>ReturnCount:MockDataSeeder.kt:MockDataSeeder$suspend fun seedIfFirstLaunch: Boolean</ID>
+    <ID>ReturnCount:PeriodChargingLogsSheet.kt:private fun formatLogTimestamp: String</ID>
+    <ID>ReturnCount:SecretCipher.kt:AesGcmSecretCipher$override fun decrypt: DecryptResult</ID>
+    <ID>ReturnCount:SettingsSyncFormatters.kt:internal fun formatSuperchargerSubtitle: String</ID>
+    <ID>ReturnCount:SettingsSyncFormatters.kt:internal fun formatWallConnectorSubtitle: String</ID>
+    <ID>ReturnCount:SettingsSyncFormatters.kt:internal fun formatWorkChargingSubtitle: String</ID>
+    <ID>ReturnCount:SettingsSyncFormatters.kt:private fun compactWallConnectorStatus: String?</ID>
+    <ID>ReturnCount:SettingsViewModel.kt:SettingsViewModel$fun saveWorkLocation</ID>
+    <ID>ReturnCount:SmartcarAuthClient.kt:SmartcarAuthClient$suspend fun exchangeSmartcarCode: Boolean</ID>
+    <ID>ReturnCount:SmartcarAuthClient.kt:SmartcarAuthClient$suspend fun getValidSmartcarAccessToken: String?</ID>
+    <ID>ReturnCount:SmartcarAuthClient.kt:SmartcarAuthClient.Companion$fun parseSmartcarErrorDetail: String?</ID>
+    <ID>ReturnCount:SmartcarAuthClient.kt:SmartcarAuthClient.Companion$fun parseSmartcarV3ApplicationId: String?</ID>
+    <ID>ReturnCount:SmartcarAuthClient.kt:SmartcarAuthClient.Companion$fun parseSmartcarV3Connection: Pair&lt;String, String?&gt;?</ID>
+    <ID>ReturnCount:SmartcarAuthClient.kt:SmartcarAuthClient.Companion$fun parseSmartcarV3ErrorCode: Pair&lt;String?, String?&gt;</ID>
+    <ID>ReturnCount:SmartcarDcChargingParser.kt:SmartcarDcChargingParser$fun parseSmartcarChargeRecords: List&lt;SmartcarChargeRecord&gt;</ID>
+    <ID>ReturnCount:SmartcarDcChargingSyncer.kt:SmartcarDcChargingSyncer$private suspend fun handleChargeRecordsResponse: SmartcarDcSyncResult</ID>
+    <ID>ReturnCount:SmartcarDcChargingSyncer.kt:SmartcarDcChargingSyncer$private suspend fun resolveConnectionId: ResolvedConnection</ID>
+    <ID>ReturnCount:SmartcarDcChargingSyncer.kt:SmartcarDcChargingSyncer$suspend fun probeSmartcarLiveDcSnapshot: SmartcarDcSyncResult</ID>
+    <ID>ReturnCount:SmartcarOdometerSyncer.kt:SmartcarOdometerSyncer$private suspend fun syncSmartcarV3Vehicle: OdometerSyncResult</ID>
+    <ID>ReturnCount:SmartcarOdometerSyncer.kt:SmartcarOdometerSyncer$suspend fun syncSmartcarVehicle: OdometerSyncResult</ID>
+    <ID>ReturnCount:TelemetryJsonUtils.kt:TelemetryJsonUtils$fun extractJwtScopes: Set&lt;String&gt;?</ID>
+    <ID>ReturnCount:TelemetryJsonUtils.kt:TelemetryJsonUtils$fun parseFlexibleDurationSeconds: Long?</ID>
+    <ID>ReturnCount:TelemetryJsonUtils.kt:TelemetryJsonUtils$fun parseFlexibleTimestampMs: Long?</ID>
+    <ID>ReturnCount:TelemetryJsonUtils.kt:TelemetryJsonUtils$fun shouldRecordOdometerLog: Boolean</ID>
+    <ID>ReturnCount:TeslaAuthClient.kt:TeslaAuthClient$suspend fun exchangeTeslaCode: Boolean</ID>
+    <ID>ReturnCount:TeslaAuthClient.kt:TeslaAuthClient$suspend fun getValidTeslaAccessToken: String?</ID>
+    <ID>ReturnCount:TeslaAuthClient.kt:TeslaAuthClient.Companion$fun isTeslaScopeError: Boolean</ID>
+    <ID>ReturnCount:TeslaAuthClient.kt:TeslaAuthClient.Companion$fun parseTeslaErrorDetail: String?</ID>
+    <ID>ReturnCount:TeslaAuthClient.kt:TeslaAuthClient.Companion$suspend fun wakeAndPollUntilOnline: Boolean</ID>
+    <ID>ReturnCount:TeslaOdometerSyncer.kt:TeslaOdometerSyncer$suspend fun syncTeslaVehicle: OdometerSyncResult</ID>
+    <ID>ReturnCount:TeslaOdometerSyncer.kt:TeslaOdometerSyncer.Companion$fun parseTeslaVehicleListState: Pair&lt;String, String&gt;?</ID>
+    <ID>ReturnCount:TeslaSuperchargerParser.kt:TeslaSuperchargerParser$private fun resolveCarForSupercharger: Car?</ID>
+    <ID>ReturnCount:TeslaSuperchargerSyncer.kt:TeslaSuperchargerSyncer$private suspend fun fetchWindowPages: WindowFetchResult</ID>
+    <ID>ReturnCount:TeslaWorkChargeEvaluator.kt:TeslaWorkChargeEvaluator$fun evaluateWorkChargeCandidate: WorkChargeDecision</ID>
+    <ID>ReturnCount:TeslaWorkChargeEvaluator.kt:TeslaWorkChargeEvaluator$fun parseTeslaChargeSnapshot: TeslaChargeSnapshot?</ID>
+    <ID>ReturnCount:TeslaWorkChargingSyncer.kt:TeslaWorkChargingSyncer$private suspend fun fetchTargetVehicleState: VehicleLookupResult</ID>
+    <ID>ReturnCount:TeslaWorkChargingSyncer.kt:TeslaWorkChargingSyncer$private suspend fun resolveChargeSnapshot: Pair&lt;TeslaChargeSnapshot?, WorkChargingSyncResult?&gt;</ID>
+    <ID>ReturnCount:UtilityBillReviewState.kt:UtilityBillReviewState$fun findExactMatchingBill: UtilityBillEntity?</ID>
+    <ID>ReturnCount:UtilityRateResolver.kt:UtilityRateResolver$fun buildHomeRateSourceLabel: String</ID>
+    <ID>ReturnCount:UtilityRateResolver.kt:UtilityRateResolver$fun resolveHomeSourceBill: UtilityBillEntity?</ID>
+    <ID>ReturnCount:UtilityRateResolver.kt:UtilityRateResolver$fun resolveRateForTimestamp: ResolvedBillRate</ID>
+    <ID>ReturnCount:VehicleContainerTransformHost.kt:fun launchCollapse</ID>
+    <ID>ReturnCount:VehicleContainerTransformHost.kt:private fun View.resolveDeviceCornerRadiusPx: Float</ID>
+    <ID>ReturnCount:WallConnectorDeviceParser.kt:WallConnectorDeviceParser$fun classifyWallConnectorType: WallConnectorType</ID>
+    <ID>ReturnCount:WallConnectorDeviceParser.kt:WallConnectorDeviceParser$fun parseTeslaEnergySites: List&lt;TeslaWallConnectorDevice&gt;</ID>
+    <ID>ReturnCount:WallConnectorDeviceParser.kt:WallConnectorDeviceParser$fun resolveCarForWallConnector: Car?</ID>
+    <ID>ReturnCount:WallConnectorParser.kt:WallConnectorParser$fun parseTeslaWallConnectorChargeHistory: List&lt;TeslaWallConnectorChargeSession&gt;</ID>
+    <ID>ReturnCount:WallConnectorSyncer.kt:WallConnectorSyncer$private suspend fun fetchProducts: ProductsFetchResult</ID>
+    <ID>ReturnCount:WallConnectorSyncer.kt:WallConnectorSyncer$private suspend fun fetchSiteTelemetryHistory: SiteTelemetryResult</ID>
+    <ID>ReturnCount:WinterMpgDegradationCalculator.kt:ComparisonPowertrain.Companion$fun inferFromFuelEconomy: ComparisonPowertrain</ID>
+    <ID>ReturnCount:WinterMpgDegradationCalculator.kt:ComparisonPowertrain.Companion$fun inferFromText: ComparisonPowertrain</ID>
+    <ID>ReturnCount:WinterMpgDegradationCalculator.kt:WinterMpgDegradationCalculator$fun effectiveMpgForDateRange: Double</ID>
+    <ID>ReturnCount:WinterMpgDegradationCalculator.kt:WinterMpgDegradationCalculator$fun formatSettingsSubtitle: String</ID>
+    <ID>ReturnCount:WinterMpgDegradationCalculator.kt:WinterMpgDegradationCalculator$fun parseCustomWinterLossInput: CustomWinterLossParseResult</ID>
+    <ID>ReturnCount:WorkChargingSyncWorker.kt:WorkChargingSyncWorker.Companion$suspend fun executeSyncLogic: Result</ID>
+    <ID>ReturnCount:WorkLocationGeocoder.kt:AndroidWorkLocationGeocoder$override suspend fun geocodeAddress: WorkLocationGeocodeResult</ID>
+    <ID>ReturnCount:WorkLocationGeocoder.kt:AndroidWorkLocationGeocoder$private fun addressToWorkLocation: GeocodedWorkLocation?</ID>
+    <ID>ReturnCount:WorkLocationGeocoder.kt:AndroidWorkLocationGeocoder$private suspend fun lookupWithAndroidGeocoder: PlatformGeocodeOutcome</ID>
+    <ID>ReturnCount:WorkLocationGeocoder.kt:AndroidWorkLocationGeocoder.Companion$internal fun parseDirectCoordinates: GeocodedWorkLocation?</ID>
+    <ID>ReturnCount:WorkLocationGeocoder.kt:AndroidWorkLocationGeocoder.Companion$internal fun parseNominatimResponse: List&lt;GeocodedWorkLocation&gt;</ID>
+    <ID>SuspendFunSwallowedCancellation:CarLoggerApplication.kt:CarLoggerApplication$catch (e: Exception) { Log.e("CarLoggerApplication", "Drive silent restore error: ${e.message}", e) }</ID>
+    <ID>SuspendFunSwallowedCancellation:CarLoggerApplication.kt:CarLoggerApplication$catch (e: Exception) { Log.e("CarLoggerApplication", "Migration error: ${e.message}", e) }</ID>
+    <ID>SuspendFunSwallowedCancellation:CarLoggerApplication.kt:CarLoggerApplication$catch (e: Exception) { Log.e("CarLoggerApplication", "Mock seed error: ${e.message}", e) }</ID>
+    <ID>SuspendFunSwallowedCancellation:CarLoggerApplication.kt:CarLoggerApplication$catch (e: Exception) { Log.e("CarLoggerApplication", "Scheduler init error: ${e.message}", e) }</ID>
+    <ID>SuspendFunSwallowedCancellation:CarLoggerApplication.kt:CarLoggerApplication$catch (e: Exception) { Log.e("CarLoggerApplication", "Secret migration error: ${e.message}", e) }</ID>
+    <ID>SuspendFunSwallowedCancellation:FlutterDataMigrator.kt:FlutterDataMigrator$catch (_: Exception) {}</ID>
+    <ID>SuspendFunSwallowedCancellation:FlutterDataMigrator.kt:FlutterDataMigrator$catch (e: Exception) { Log.e(TAG, "Error migrating data from FlutterSharedPreferences: ${e.message}", e) }</ID>
+    <ID>SuspendFunSwallowedCancellation:FlutterDataMigrator.kt:FlutterDataMigrator$catch (e: Exception) { Log.e(TAG, "Error sanitizing database: ${e.message}", e) }</ID>
+    <ID>SuspendFunSwallowedCancellation:HomeScreen.kt:catch (_: CancellationException) { predictiveBackProgress = 0f }</ID>
+    <ID>SuspendFunSwallowedCancellation:LocalReceiptAttachmentRepository.kt:LocalReceiptAttachmentRepository$catch (e: Exception) { Result.failure(e) }</ID>
+    <ID>SuspendFunSwallowedCancellation:SecretPreferenceStorage.kt:SecretPreferenceStorage$catch (e: Exception) { Log.w(TAG, "Failed to migrate legacy secrets: ${e.message}") }</ID>
+    <ID>SuspendFunSwallowedCancellation:SettingsViewModel.kt:SettingsViewModel$catch (e: Exception) { _events.emit(SettingsUiEvent.ShowToast(e.message ?: "Couldn't export backup")) }</ID>
+    <ID>SuspendFunSwallowedCancellation:SettingsViewModel.kt:SettingsViewModel$catch (e: Exception) { _events.emit(SettingsUiEvent.ShowToast(e.message ?: "Couldn't import backup")) }</ID>
+    <ID>SuspendFunSwallowedCancellation:SettingsViewModel.kt:SettingsViewModel$catch (e: Exception) { _events.emit(SettingsUiEvent.ShowToast(e.message ?: "Couldn't load mock data")) }</ID>
+    <ID>SuspendFunSwallowedCancellation:SettingsViewModel.kt:SettingsViewModel$catch (e: Exception) { _events.emit(SettingsUiEvent.ShowToast(e.message ?: "Couldn't reset database")) }</ID>
+    <ID>SuspendFunSwallowedCancellation:SmartcarAuthClient.kt:SmartcarAuthClient$catch (_: Exception) { fallbackIfUnexpired }</ID>
+    <ID>SuspendFunSwallowedCancellation:SmartcarAuthClient.kt:SmartcarAuthClient$catch (_: Exception) { false }</ID>
+    <ID>SuspendFunSwallowedCancellation:SmartcarAuthClient.kt:SmartcarAuthClient$catch (_: Exception) {}</ID>
+    <ID>SuspendFunSwallowedCancellation:SmartcarAuthClient.kt:SmartcarAuthClient$catch (e: Exception) { Log.e(TAG, "Smartcar code exchange failed", e) false }</ID>
+    <ID>SuspendFunSwallowedCancellation:SmartcarDcChargingSyncer.kt:SmartcarDcChargingSyncer$catch (e: Exception) { val err = SmartcarDcSyncResult.Error("Network error: ${e.message ?: e.javaClass.simpleName}") val msg = TelemetryStatusFormatters.formatSmartcarDcSyncMessage(err) preferencesManager.recordSmartcarDcSyncResult(System.currentTimeMillis(), msg) stateSink.setMessage(msg) err }</ID>
+    <ID>SuspendFunSwallowedCancellation:SmartcarOdometerSyncer.kt:SmartcarOdometerSyncer$catch (_: Exception) { OdometerSyncResult.Error(car.id, "Failed to read Smartcar odometer") }</ID>
+    <ID>SuspendFunSwallowedCancellation:SmartcarOdometerSyncer.kt:SmartcarOdometerSyncer$catch (_: Exception) { return OdometerSyncResult.Error(car.id, "Network error") }</ID>
+    <ID>SuspendFunSwallowedCancellation:SmartcarOdometerSyncer.kt:SmartcarOdometerSyncer$catch (_: Exception) { val msg = "Network error contacting Smartcar" stateSink.setMessage(msg) return OdometerSyncResult.Error(car.id, msg) }</ID>
+    <ID>SuspendFunSwallowedCancellation:SmartcarOdometerSyncer.kt:SmartcarOdometerSyncer$catch (e: Exception) { val msg = "Failed to read Smartcar v3 odometer (${e.javaClass.simpleName})" stateSink.setMessage(msg) OdometerSyncResult.Error(car.id, msg) }</ID>
+    <ID>SuspendFunSwallowedCancellation:SmartcarOdometerSyncer.kt:SmartcarOdometerSyncer$runCatching</ID>
+    <ID>SuspendFunSwallowedCancellation:TelemetryJsonUtils.kt:TelemetryJsonUtils$catch (_: Exception) {}</ID>
+    <ID>SuspendFunSwallowedCancellation:TeslaAuthClient.kt:TeslaAuthClient$catch (_: Exception) { fallbackIfUnexpired }</ID>
+    <ID>SuspendFunSwallowedCancellation:TeslaAuthClient.kt:TeslaAuthClient$catch (e: Exception) { Log.e(TAG, "Tesla code exchange failed", e) stateSink.setMessage("Tesla connect failed: ${e.message ?: e.javaClass.simpleName}") false }</ID>
+    <ID>SuspendFunSwallowedCancellation:TeslaAuthClient.kt:TeslaAuthClient.Companion$catch (_: Exception) { null }</ID>
+    <ID>SuspendFunSwallowedCancellation:TeslaOdometerSyncer.kt:TeslaOdometerSyncer$catch (_: Exception) { null }</ID>
+    <ID>SuspendFunSwallowedCancellation:TeslaOdometerSyncer.kt:TeslaOdometerSyncer$catch (_: Exception) { return OdometerSyncResult.Error(car.id, "Failed to read Tesla odometer") }</ID>
+    <ID>SuspendFunSwallowedCancellation:TeslaOdometerSyncer.kt:TeslaOdometerSyncer$catch (_: Exception) { return OdometerSyncResult.Error(car.id, "Network error") }</ID>
+    <ID>SuspendFunSwallowedCancellation:TeslaOdometerSyncer.kt:TeslaOdometerSyncer$runCatching</ID>
+    <ID>SuspendFunSwallowedCancellation:TeslaSuperchargerSyncer.kt:TeslaSuperchargerSyncer$catch (e: Exception) { val err = SuperchargerSyncResult.Error("Network error: ${e.message ?: e.javaClass.simpleName}") return WindowFetchResult.Failure(recordFormattedResult(System.currentTimeMillis(), err)) }</ID>
+    <ID>SuspendFunSwallowedCancellation:TeslaWorkChargingSyncer.kt:TeslaWorkChargingSyncer$catch (e: Exception) { VehicleLookupResult.Failed( WorkChargingSyncResult.Error("Network error: ${e.message ?: e.javaClass.simpleName}") ) }</ID>
+    <ID>SuspendFunSwallowedCancellation:TeslaWorkChargingSyncer.kt:TeslaWorkChargingSyncer$runCatching</ID>
+    <ID>SuspendFunSwallowedCancellation:VehicleContainerTransformHost.kt:catch (e: CancellationException) { if (activeSession != null &amp;&amp; phase != TransformPhase.COLLAPSING &amp;&amp; phase != TransformPhase.IDLE) { val cancelStart = currentFrameState.value if (cancelStart != null) { coroutineScope.launch { launchCancel(fromFrame = cancelStart) } } else { phase = TransformPhase.OPEN } } throw e }</ID>
+    <ID>SuspendFunSwallowedCancellation:VehicleDetailsViewModel.kt:VehicleDetailsViewModel$catch (_: Exception) {}</ID>
+    <ID>SuspendFunSwallowedCancellation:VehicleImageRepository.kt:VehicleImageRepository$catch (e: Exception) { Log.e(TAG, "Failed to import image from URI for ${car.displayName}", e) Result.failure(e) }</ID>
+    <ID>SuspendFunSwallowedCancellation:VehicleImageRepository.kt:VehicleImageRepository$catch (e: Exception) { Log.e(TAG, "Failed to reset image for ${car.displayName}", e) Result.failure(e) }</ID>
+    <ID>SuspendFunSwallowedCancellation:VehicleImageRepository.kt:VehicleImageRepository$catch (e: Exception) { Log.e(TAG, "Failed to save custom vehicle image for ${car.displayName}", e) Result.failure(e) }</ID>
+    <ID>SuspendFunSwallowedCancellation:WallConnectorSyncer.kt:WallConnectorSyncer$catch (_: Exception) { emptyList() }</ID>
+    <ID>SuspendFunSwallowedCancellation:WallConnectorSyncer.kt:WallConnectorSyncer$catch (e: Exception) { Log.w(TAG, "Wall Connector telemetry_history fetch failed for $siteId: ${e.message}") SiteTelemetryResult.SiteFailure("Site $siteId (${e.message ?: e.javaClass.simpleName})", token) }</ID>
+    <ID>SuspendFunSwallowedCancellation:WallConnectorSyncer.kt:WallConnectorSyncer$catch (e: Exception) { val res = WallConnectorSyncResult.Error("Network error: ${e.message ?: e.javaClass.simpleName}") return ProductsFetchResult.Failure(recordErrorStatus(res)) }</ID>
+    <ID>SwallowedException:GeminiHttpClient.kt:GeminiHttpClient.Companion$e: Exception</ID>
+    <ID>ThrowsCount:GarageBackupManager.kt:GarageBackupManager$fun decodeFromJson: GarageBackupPayload</ID>
+    <ID>ThrowsCount:GeminiHttpClient.kt:GeminiHttpClient$fun executeMultimodalJsonRequest: String</ID>
+    <ID>TooGenericExceptionCaught:AutoDevService.kt:AutoDevService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:CarLoggerApplication.kt:CarLoggerApplication$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ComparisonVehicleCatalog.kt:ComparisonVehicleCatalog$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DailyChargerSyncWorker.kt:DailyChargerSyncWorker$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DailyChargerSyncWorker.kt:DailyChargerSyncWorker.Companion$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DailyGasPriceSyncWorker.kt:DailyGasPriceSyncWorker.Companion$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DailyOdometerSyncWorker.kt:DailyOdometerSyncWorker.Companion$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ElectricityAiParserService.kt:ElectricityAiParserService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:FlutterDataMigrator.kt:FlutterDataMigrator$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:GarageBackupManager.kt:GarageBackupManager$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:GasPriceSyncService.kt:GasPriceSyncService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:GeminiHttpClient.kt:GeminiHttpClient.Companion$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:GoogleDriveAuth.kt:GoogleDriveApiClient$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:GoogleDriveAuth.kt:GoogleOAuthTokenRevoker$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:GoogleDriveAuth.kt:PlayServicesDriveAuthorizationClient$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:GoogleDriveService.kt:GoogleDriveService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:LocalReceiptAttachmentRepository.kt:LocalReceiptAttachmentRepository$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ReceiptParserService.kt:ReceiptParserService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SecretCipher.kt:AesGcmSecretCipher$e: RuntimeException</ID>
+    <ID>TooGenericExceptionCaught:SecretPreferenceStorage.kt:SecretPreferenceStorage$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SettingsChargingActionsDelegate.kt:SettingsChargingActionsDelegate$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SettingsViewModel.kt:SettingsViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SmartDocumentScanService.kt:SmartDocumentScanService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SmartcarAuthClient.kt:SmartcarAuthClient$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SmartcarDcChargingSyncer.kt:SmartcarDcChargingSyncer$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SmartcarOdometerSyncer.kt:SmartcarOdometerSyncer$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:TeslaAuthClient.kt:TeslaAuthClient$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:TeslaSuperchargerSyncer.kt:TeslaSuperchargerSyncer$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:TeslaWorkChargingSyncer.kt:TeslaWorkChargingSyncer$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:VehicleImageGeneratorService.kt:VehicleImageGeneratorService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:VehicleImageRepository.kt:VehicleImageRepository$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:WallConnectorSyncer.kt:WallConnectorSyncer$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:WorkChargingSyncWorker.kt:WorkChargingSyncWorker.Companion$e: Exception</ID>
+    <ID>TooManyFunctions:AddCarViewModel.kt:AddCarViewModel : ViewModel</ID>
+    <ID>TooManyFunctions:CarDao.kt:CarDao</ID>
+    <ID>TooManyFunctions:ChargerUsageReviewState.kt:ChargerUsageReviewState</ID>
+    <ID>TooManyFunctions:ChargingSyncPreferencesStore.kt:ChargingSyncPreferencesStore</ID>
+    <ID>TooManyFunctions:ComparisonVehiclePickerSheet.kt:com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerSheet.kt</ID>
+    <ID>TooManyFunctions:ElectricityImportController.kt:ElectricityImportController</ID>
+    <ID>TooManyFunctions:ElectricityImportParser.kt:ElectricityImportParser</ID>
+    <ID>TooManyFunctions:GarageBackupManager.kt:GarageBackupManager</ID>
+    <ID>TooManyFunctions:GasComparisonDisplayFormatter.kt:GasComparisonDisplayFormatter</ID>
+    <ID>TooManyFunctions:GasPriceResolver.kt:GasPriceResolver</ID>
+    <ID>TooManyFunctions:GeneralPreferencesStore.kt:GeneralPreferencesStore</ID>
+    <ID>TooManyFunctions:GoogleDriveService.kt:GoogleDriveService</ID>
+    <ID>TooManyFunctions:HomeViewModel.kt:HomeViewModel : ViewModel</ID>
+    <ID>TooManyFunctions:InsightsCalculationEngine.kt:InsightsCalculationEngine</ID>
+    <ID>TooManyFunctions:InsightsTabPreviews.kt:com.example.car_logger.ui.screens.home.tabs.insights.InsightsTabPreviews.kt</ID>
+    <ID>TooManyFunctions:LocalGasPriceSheet.kt:com.example.car_logger.ui.screens.home.tabs.insights.LocalGasPriceSheet.kt</ID>
+    <ID>TooManyFunctions:MaintenanceRecordDao.kt:MaintenanceRecordDao</ID>
+    <ID>TooManyFunctions:OdometerLogDao.kt:OdometerLogDao</ID>
+    <ID>TooManyFunctions:OdometerSyncService.kt:OdometerSyncService</ID>
+    <ID>TooManyFunctions:OdometerSyncService.kt:OdometerSyncService$Companion</ID>
+    <ID>TooManyFunctions:PreferencesManager.kt:PreferencesManager</ID>
+    <ID>TooManyFunctions:PricingPreferencesStore.kt:PricingPreferencesStore</ID>
+    <ID>TooManyFunctions:SettingsChargingActionsDelegate.kt:SettingsChargingActionsDelegate</ID>
+    <ID>TooManyFunctions:SettingsSyncFormatters.kt:com.example.car_logger.ui.screens.home.tabs.settings.SettingsSyncFormatters.kt</ID>
+    <ID>TooManyFunctions:SettingsViewModel.kt:SettingsViewModel : ViewModel</ID>
+    <ID>TooManyFunctions:TelemetryJsonUtils.kt:TelemetryJsonUtils</ID>
+    <ID>TooManyFunctions:TelemetryPreferencesStore.kt:TelemetryPreferencesStore</ID>
+    <ID>TooManyFunctions:UtilityBillFormSections.kt:com.example.car_logger.ui.screens.home.tabs.insights.review.UtilityBillFormSections.kt</ID>
+    <ID>TooManyFunctions:UtilityBillReviewState.kt:UtilityBillReviewState</ID>
+    <ID>TooManyFunctions:VehicleDetailsViewModel.kt:VehicleDetailsViewModel : ViewModel</ID>
+    <ID>TooManyFunctions:WinterMpgDegradationCalculator.kt:WinterMpgDegradationCalculator</ID>
+    <ID>UnnecessaryBracesAroundTrailingLambda:VehicleContainerTransformHost.kt:detailContent</ID>
+    <ID>UnnecessaryFilter:SmartDocumentScanController.kt:SmartDocumentScanController$filter { !it.isArchived }</ID>
+    <ID>UnnecessaryFilter:TeslaSuperchargerParser.kt:TeslaSuperchargerParser$filter { it.isEv &amp;&amp; TelemetryJsonUtils.resolveProviderForCar(it) != OdometerSyncService.PROVIDER_TESLA }</ID>
+    <ID>UnnecessaryNotNullOperator:MaintenanceRecordDialog.kt:record!!</ID>
+    <ID>UnnecessaryNotNullOperator:SecretPreferenceStorage.kt:SecretPreferenceStorage$legacyRaw!!</ID>
+    <ID>UnnecessaryNotNullOperator:SettingsViewModel.kt:SettingsViewModel$lat!!</ID>
+    <ID>UnnecessaryNotNullOperator:SettingsViewModel.kt:SettingsViewModel$lng!!</ID>
+    <ID>UnnecessaryNotNullOperator:TeslaSuperchargerSyncer.kt:TeslaSuperchargerSyncer$initialToken!!</ID>
+    <ID>UnnecessarySafeCall:GoogleDriveService.kt:GoogleDriveService$preferencesManager?.getDriveAccountName()</ID>
+    <ID>UnnecessarySafeCall:TelemetryJsonUtils.kt:TelemetryJsonUtils$odometerLogDao?.insertLog( OdometerLogEntity( id = UUID.randomUUID().toString(), carId = carId, odometer = odometer, timestamp = syncTime, source = provider ) )</ID>
+    <ID>UnreachableCode:VehicleContainerTransformHost.kt:initialTouchY ?: backEvent.touchY</ID>
+    <ID>UnsafeCallOnNullableType:AddCarModalSheet.kt:decodedInfo!!</ID>
+    <ID>UnsafeCallOnNullableType:AddCarModalSheet.kt:selectedMake!!</ID>
+    <ID>UnsafeCallOnNullableType:DriveAttachmentViewerSheet.kt:fileBytes!!</ID>
+    <ID>UnsafeCallOnNullableType:DriveAttachmentViewerSheet.kt:pdfBitmap!!</ID>
+    <ID>UnsafeCallOnNullableType:GarageTab.kt:carForPhotoCustomizer!!</ID>
+    <ID>UnsafeCallOnNullableType:GarageTab.kt:carForRotationInterval!!</ID>
+    <ID>UnsafeCallOnNullableType:GarageTab.kt:carToDelete!!</ID>
+    <ID>UnsafeCallOnNullableType:GasPriceResolver.kt:GasPriceResolver$validSnapshots .minWithOrNull(compareBy&lt;GasPriceSnapshotEntity&gt; { it.epochDay }.thenBy { it.fetchedAtMs })!!</ID>
+    <ID>UnsafeCallOnNullableType:MainActivity.kt:MainActivity$activeAttachment!!</ID>
+    <ID>UnsafeCallOnNullableType:PeriodChargingLogsSheet.kt:inputError!!</ID>
+    <ID>UnsafeCallOnNullableType:SmartcarDcChargingSyncer.kt:SmartcarDcChargingSyncer$resolved.vehicleId!!</ID>
+    <ID>UnsafeCallOnNullableType:TeslaOdometerSyncer.kt:TeslaOdometerSyncer$cachedResult.first!!</ID>
+    <ID>UnsafeCallOnNullableType:UtilityRateResolver.kt:UtilityRateResolver$matchedBills.maxByOrNull { it.endDateMs }!!</ID>
+    <ID>UnsafeCallOnNullableType:UtilityRateResolver.kt:UtilityRateResolver$matchingBills.maxWithOrNull(compareBy&lt;UtilityBillEntity&gt; { it.uploadedAtMs }.thenBy { it.id })!!</ID>
+    <ID>UnsafeCallOnNullableType:VehiclePhotoCustomizerSheet.kt:generatedBytes!!</ID>
+    <ID>UnsafeCallOnNullableType:WorkLocationGeocoder.kt:AndroidWorkLocationGeocoder$appContext!!</ID>
+    <ID>UnusedImport:ActivityTab.kt:import androidx.compose.material.icons.filled.Build</ID>
+    <ID>UnusedImport:AddCarModalSheet.kt:import androidx.compose.animation.AnimatedVisibility</ID>
+    <ID>UnusedImport:AddCarModalSheet.kt:import androidx.compose.foundation.background</ID>
+    <ID>UnusedImport:AddCarModalSheet.kt:import androidx.compose.foundation.layout.PaddingValues</ID>
+    <ID>UnusedImport:AddCarModalSheet.kt:import androidx.compose.material.icons.filled.DirectionsCar</ID>
+    <ID>UnusedImport:AddCarModalSheet.kt:import androidx.compose.material.icons.filled.QrCodeScanner</ID>
+    <ID>UnusedImport:AddCarModalSheet.kt:import androidx.compose.material3.FilledTonalButton</ID>
+    <ID>UnusedImport:DriveAttachmentViewerSheet.kt:import androidx.compose.foundation.layout.Row</ID>
+    <ID>UnusedImport:EvElectricityCostCard.kt:import com.example.car_logger.ui.screens.home.tabs.insights.ElectricityCostCardCallbacks</ID>
+    <ID>UnusedImport:ExpressiveMotion.kt:import androidx.compose.runtime.Composable</ID>
+    <ID>UnusedImport:FlutterDataMigrator.kt:import com.example.car_logger.data.local.entity.OdometerLogEntity</ID>
+    <ID>UnusedImport:FuelEconomyInsightsCard.kt:import androidx.compose.foundation.layout.height</ID>
+    <ID>UnusedImport:GarageNavigationBar.kt:import androidx.compose.material3.Badge</ID>
+    <ID>UnusedImport:GarageNavigationBar.kt:import androidx.compose.material3.BadgedBox</ID>
+    <ID>UnusedImport:GarageNavigationBar.kt:import com.example.car_logger.ui.theme.AmberUrgent</ID>
+    <ID>UnusedImport:GarageTab.kt:import androidx.compose.animation.AnimatedVisibility</ID>
+    <ID>UnusedImport:GarageTab.kt:import androidx.compose.foundation.clickable</ID>
+    <ID>UnusedImport:GarageTab.kt:import androidx.compose.material.icons.filled.Warning</ID>
+    <ID>UnusedImport:GarageTab.kt:import com.example.car_logger.ui.theme.AmberUrgent</ID>
+    <ID>UnusedImport:GloveboxDao.kt:import androidx.room.Update</ID>
+    <ID>UnusedImport:HomeViewModel.kt:import com.example.car_logger.data.gas.UsStateCatalog</ID>
+    <ID>UnusedImport:MaintenanceRecordDialog.kt:import androidx.compose.foundation.layout.height</ID>
+    <ID>UnusedImport:MaintenanceRecordDialog.kt:import androidx.compose.foundation.layout.padding</ID>
+    <ID>UnusedImport:MaintenanceRecordDialog.kt:import androidx.compose.foundation.shape.RoundedCornerShape</ID>
+    <ID>UnusedImport:ManageElectricityDataSheet.kt:import androidx.compose.foundation.layout.height</ID>
+    <ID>UnusedImport:ManageElectricityDataSheet.kt:import com.example.car_logger.data.insights.ChargingVenue</ID>
+    <ID>UnusedImport:SmartDocumentScanService.kt:import kotlinx.serialization.encodeToString</ID>
+    <ID>UnusedImport:SmartDocumentScanUi.kt:import androidx.compose.material3.Button</ID>
+    <ID>UnusedImport:SpeedDialFab.kt:import androidx.compose.animation.core.spring</ID>
+    <ID>UnusedImport:Theme.kt:import androidx.compose.material3.ColorScheme</ID>
+    <ID>UnusedImport:VehicleCostHistoryCard.kt:import androidx.compose.animation.animateColorAsState</ID>
+    <ID>UnusedImport:VehicleCostHistoryCard.kt:import androidx.compose.foundation.background</ID>
+    <ID>UnusedImport:VehicleCostHistoryCard.kt:import androidx.compose.material.icons.filled.AttachMoney</ID>
+    <ID>UnusedImport:VehicleCostHistoryCard.kt:import androidx.compose.material.icons.filled.BarChart</ID>
+    <ID>UnusedImport:VehicleCostHistoryCard.kt:import androidx.compose.material.icons.filled.CalendarMonth</ID>
+    <ID>UnusedImport:VehicleCostHistoryCard.kt:import androidx.compose.material.icons.filled.Speed</ID>
+    <ID>UnusedImport:VehicleCostHistoryCard.kt:import java.text.NumberFormat</ID>
+    <ID>UnusedImport:VehicleHeroCard.kt:import androidx.compose.material3.FilledTonalButton</ID>
+    <ID>UnusedImport:VehicleHeroCard.kt:import androidx.compose.material3.IconButton</ID>
+    <ID>UnusedImport:VehicleHeroCard.kt:import com.example.car_logger.services.OdometerSyncService</ID>
+    <ID>UnusedImport:VehiclePhotoCustomizerSheet.kt:import androidx.compose.foundation.clickable</ID>
+    <ID>UnusedImport:VehiclePhotoCustomizerSheet.kt:import androidx.compose.foundation.layout.PaddingValues</ID>
+    <ID>UnusedImport:VehiclePhotoCustomizerSheet.kt:import androidx.compose.material3.ButtonDefaults</ID>
+    <ID>UnusedImport:VehiclePhotoCustomizerSheet.kt:import androidx.compose.material3.FilterChipDefaults</ID>
+    <ID>UnusedParameter:GarageNavigationBar.kt:hasUrgentService: Boolean = false</ID>
+    <ID>UnusedPrivateProperty:HomeViewModel.kt:HomeViewModel$val</ID>
+    <ID>UnusedPrivateProperty:OdometerSyncService.kt:OdometerSyncService$val</ID>
+    <ID>UnusedPrivateProperty:PreferencesManager.kt:PreferencesManager$val</ID>
+    <ID>UnusedPrivateProperty:SettingsViewModel.kt:SettingsViewModel$val</ID>
+    <ID>UnusedPrivateProperty:VehicleDetailsViewModel.kt:VehicleDetailsViewModel$val</ID>
+    <ID>UnusedVariable:AddCarModalSheet.kt:val selectedOdometer by viewModel.selectedOdometer.collectAsStateWithLifecycle()</ID>
+    <ID>UnusedVariable:TeslaAuthClient.kt:TeslaAuthClient.Companion$attempt</ID>
+    <ID>UseCheckOrError:GarageBackupManager.kt:GarageBackupManager$throw IllegalStateException("Unable to open backup file for reading")</ID>
+    <ID>UseCheckOrError:GarageBackupManager.kt:GarageBackupManager$throw IllegalStateException("Unable to open destination file for writing")</ID>
+    <ID>UseCheckOrError:GeminiHttpClient.kt:GeminiHttpClient$throw IllegalStateException("Empty candidates from Gemini")</ID>
+    <ID>UseCheckOrError:GeminiHttpClient.kt:GeminiHttpClient$throw IllegalStateException("No text part returned from Gemini")</ID>
+    <ID>UseCheckOrError:GeminiHttpClient.kt:GeminiHttpClient$throw IllegalStateException(message)</ID>
+    <ID>UseOrEmpty:AddCarModalSheet.kt:info.make ?: ""</ID>
+    <ID>UseOrEmpty:AddCarModalSheet.kt:info.model ?: ""</ID>
+    <ID>UseOrEmpty:AddCarModalSheet.kt:selectedMake ?: ""</ID>
+    <ID>UseOrEmpty:AddCarModalSheet.kt:selectedModel ?: ""</ID>
+    <ID>UseOrEmpty:AutoDevService.kt:AutoDevService$response.body?.string() ?: ""</ID>
+    <ID>UseOrEmpty:DrivingPaceBento.kt:metrics.milesPerKwh?.takeIf { it &gt; 0.0 }?.let { eff -&gt; " · ~${String.format(Locale.US, "%.1f", activeBar.car1Miles / eff)} kWh" } ?: ""</ID>
+    <ID>UseOrEmpty:EvEfficiencyBento.kt:metrics.energyCostPerMile?.let { " · $${String.format(Locale.US, "%.3f", it)}/mi energy cost" } ?: ""</ID>
+    <ID>UseOrEmpty:FlutterDataMigrator.kt:FlutterDataMigrator$asStringOrNull(obj["make"]) ?: ""</ID>
+    <ID>UseOrEmpty:FlutterDataMigrator.kt:FlutterDataMigrator$asStringOrNull(obj["model"]) ?: ""</ID>
+    <ID>UseOrEmpty:FlutterDataMigrator.kt:FlutterDataMigrator$asStringOrNull(recObj["date"]) ?: ""</ID>
+    <ID>UseOrEmpty:FlutterDataMigrator.kt:FlutterDataMigrator$asStringOrNull(recObj["title"]) ?: ""</ID>
+    <ID>UseOrEmpty:FuelFillUpSheet.kt:car.odometer?.takeIf { it &gt; 0 }?.toString() ?: ""</ID>
+    <ID>UseOrEmpty:FuelFillUpSheet.kt:seed?.carId?.takeIf { id -&gt; selectableCars.any { it.id == id } } ?: initialCarId?.takeIf { id -&gt; selectableCars.any { it.id == id } } ?: selectableCars.firstOrNull()?.id ?: ""</ID>
+    <ID>UseOrEmpty:FuelFillUpSheet.kt:seed?.gallons?.takeIf { it &gt; 0.0 }?.let { String.format(Locale.US, "%.3f", it).trimEnd('0').trimEnd('.') } ?: ""</ID>
+    <ID>UseOrEmpty:FuelFillUpSheet.kt:seed?.notes ?: ""</ID>
+    <ID>UseOrEmpty:FuelFillUpSheet.kt:seed?.odometer?.takeIf { it &gt; 0 }?.toString() ?: selectableCars.find { it.id == selectedCarId }?.odometer?.toString() ?: ""</ID>
+    <ID>UseOrEmpty:FuelFillUpSheet.kt:seed?.pricePerGallon?.takeIf { it &gt; 0.0 }?.let { String.format(Locale.US, "%.3f", it) } ?: ""</ID>
+    <ID>UseOrEmpty:FuelFillUpSheet.kt:seed?.stationName ?: ""</ID>
+    <ID>UseOrEmpty:FuelFillUpSheet.kt:seed?.totalCost?.takeIf { it &gt; 0.0 }?.let { String.format(Locale.US, "%.2f", it) } ?: ""</ID>
+    <ID>UseOrEmpty:GeminiHttpClient.kt:GeminiHttpClient$response.body?.string() ?: ""</ID>
+    <ID>UseOrEmpty:GoogleDriveAuth.kt:GoogleDriveApiClient$result.files?.map { file -&gt; DriveFileItem( id = file.id, name = file.name, mimeType = file.mimeType, isFolder = true ) } ?: emptyList()</ID>
+    <ID>UseOrEmpty:GoogleDriveAuth.kt:GoogleDriveApiClient$result.files?.map { file -&gt; DriveFileItem( id = file.id, name = file.name, mimeType = file.mimeType, size = file.getSize(), webViewLink = file.webViewLink, createdTime = file.createdTime?.toStringRfc3339(), isFolder = false ) } ?: emptyList()</ID>
+    <ID>UseOrEmpty:HomeViewModel.kt:HomeViewModel$matchedGasCarId?.takeIf { id -&gt; activeGasCars.any { it.id == id } } ?: activeGasCars.firstOrNull()?.id ?: ""</ID>
+    <ID>UseOrEmpty:InsightsCalculationEngine.kt:InsightsCalculationEngine$car1?.model ?: car1?.displayName ?: ""</ID>
+    <ID>UseOrEmpty:InsightsCalculationEngine.kt:InsightsCalculationEngine$car1?.model?.ifBlank { car1.displayName } ?: ""</ID>
+    <ID>UseOrEmpty:InsightsCalculationEngine.kt:InsightsCalculationEngine$car2?.model ?: car2?.displayName ?: ""</ID>
+    <ID>UseOrEmpty:InsightsCalculationEngine.kt:InsightsCalculationEngine$car2?.model?.ifBlank { car2.displayName } ?: ""</ID>
+    <ID>UseOrEmpty:InsightsStateFallbacks.kt:InsightsStateFallbacks$car1?.model?.ifBlank { car1.displayName } ?: ""</ID>
+    <ID>UseOrEmpty:InsightsStateFallbacks.kt:InsightsStateFallbacks$car2?.model?.ifBlank { car2.displayName } ?: ""</ID>
+    <ID>UseOrEmpty:LocalReceiptAttachmentRepository.kt:LocalReceiptAttachmentRepository.Companion$fileName?.trim() ?.substringBefore('?') ?.substringBefore('#') ?.lowercase(Locale.US) ?: ""</ID>
+    <ID>UseOrEmpty:MaintenanceRecordDialog.kt:seed?.carId?.takeIf { id -&gt; selectableCars.any { it.id == id } } ?: initialCarId?.takeIf { id -&gt; selectableCars.any { it.id == id } } ?: selectableCars.firstOrNull()?.id ?: ""</ID>
+    <ID>UseOrEmpty:MaintenanceRecordDialog.kt:seed?.cost?.toString() ?: ""</ID>
+    <ID>UseOrEmpty:MaintenanceRecordDialog.kt:seed?.description ?: ""</ID>
+    <ID>UseOrEmpty:MaintenanceRecordDialog.kt:seed?.odometer?.takeIf { it &gt; 0 }?.toString() ?: selectableCars.find { it.id == selectedCarId }?.odometer?.toString() ?: ""</ID>
+    <ID>UseOrEmpty:MaintenanceRecordDialog.kt:seed?.title ?: ""</ID>
+    <ID>UseOrEmpty:SmartDocumentScanController.kt:SmartDocumentScanController$firstCar?.id ?: ""</ID>
+    <ID>UseOrEmpty:SmartDocumentScanController.kt:SmartDocumentScanController$parsed?.title ?: ""</ID>
+    <ID>UseOrEmpty:SmartDocumentScanController.kt:SmartDocumentScanController$scanResult.matchedVehicleId ?.takeIf { id -&gt; activeCars.any { it.id == id } } ?: activeCars.firstOrNull()?.id ?: ""</ID>
+    <ID>UseOrEmpty:SmartcarOdometerSyncer.kt:SmartcarOdometerSyncer.Companion$bodyObj["unit"]?.jsonPrimitive?.content ?: attrsObj?.get("unit")?.jsonPrimitive?.content ?: dataObj?.get("unit")?.jsonPrimitive?.content ?: root["unit"]?.jsonPrimitive?.content ?: ""</ID>
+    <ID>UseOrEmpty:TelemetryJsonUtils.kt:TelemetryJsonUtils$scpElem.contentOrNull ?.split(Regex("[\\s,]+")) ?.map { it.trim() } ?.filter { it.isNotEmpty() } ?: emptyList()</ID>
+    <ID>UseOrEmpty:UtilityBillBreakdownCard.kt:offPeakSharePct?.let { " ($it%)" } ?: ""</ID>
+    <ID>UseOrEmpty:UtilityBillBreakdownCard.kt:offPeakSharePct?.let { " (${(100 - it).coerceIn(0, 100)}%)" } ?: ""</ID>
+    <ID>UseOrEmpty:UtilityBillReviewState.kt:UtilityBillReviewState$draft?.providerName?.ifBlank { "" } ?: editingBill?.providerName ?: ""</ID>
+    <ID>UseOrEmpty:UtilityBillReviewState.kt:UtilityBillReviewState$editingBill.overrideRate?.let(::formatRateForInput) ?: initialTouOffPeakTotal?.let(::formatRateForInput) ?: ""</ID>
+    <ID>UseOrEmpty:UtilityBillReviewState.kt:UtilityBillReviewState$initialAmount?.takeIf { it &gt; 0.0 }?.let { String.format(Locale.US, "%.2f", it) } ?: ""</ID>
+    <ID>UseOrEmpty:UtilityBillReviewState.kt:UtilityBillReviewState$initialDistRate?.takeIf { it &gt;= 0.0 }?.let(::formatRateForInput) ?: ""</ID>
+    <ID>UseOrEmpty:UtilityBillReviewState.kt:UtilityBillReviewState$initialKwh?.takeIf { it &gt; 0.0 }?.let { String.format(Locale.US, "%.1f", it) } ?: ""</ID>
+    <ID>UseOrEmpty:UtilityBillReviewState.kt:UtilityBillReviewState$initialOffPeakSupply?.takeIf { it &gt; 0.0 }?.let(::formatRateForInput) ?: ""</ID>
+    <ID>UseOrEmpty:UtilityBillReviewState.kt:UtilityBillReviewState$initialTouOffPeakTotal?.let(::formatRateForInput) ?: editingBill?.overrideRate?.let(::formatRateForInput) ?: ""</ID>
+    <ID>UseOrEmpty:VehicleData.kt:VehicleData$vehicleMakeModels[make] ?: emptyList()</ID>
+    <ID>UseOrEmpty:VehicleDetailsDialogs.kt:car.trim ?: ""</ID>
+    <ID>UseOrEmpty:VehicleDetailsDialogs.kt:currentPlate ?: ""</ID>
+    <ID>UseOrEmpty:VehicleDetailsDialogs.kt:currentVin ?: ""</ID>
+    <ID>UseOrEmpty:VehicleImageGeneratorService.kt:VehicleImageGeneratorService$environment.takeIf { it.isNotBlank() }?.let { " parked on a $it" } ?: ""</ID>
+    <ID>UseOrEmpty:VehicleImageGeneratorService.kt:VehicleImageGeneratorService$response.body?.string() ?: ""</ID>
+    <ID>UseOrEmpty:VehicleImageGeneratorService.kt:VehicleImageGeneratorService$textExplanation?.let { ": $it" } ?: ""</ID>
+    <ID>UseOrEmpty:VehicleImageGeneratorService.kt:VehicleImageGeneratorService$trim?.takeIf { it.isNotBlank() }?.let { " $it" } ?: ""</ID>
+    <ID>UseOrEmpty:VehiclePhotoCustomizerSheet.kt:car.trim ?: ""</ID>
+    <ID>UseOrEmpty:VehiclePhotoCustomizerSheet.kt:generationError ?: ""</ID>
+    <ID>UseOrEmpty:VehicleSyncSettingsSection.kt:lastDailyPollStatus?.let { " • $it" } ?: ""</ID>
+    <ID>UseRequire:GarageBackupManager.kt:GarageBackupManager$throw IllegalArgumentException("Backup file is empty")</ID>
+    <ID>UseRequire:GarageBackupManager.kt:GarageBackupManager$throw IllegalArgumentException("Unsupported backup schema version: ${parsed.schemaVersion}")</ID>
+  </CurrentIssues>
+</SmellBaseline>

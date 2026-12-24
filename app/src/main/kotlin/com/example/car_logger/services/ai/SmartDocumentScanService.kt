@@ -8,6 +8,8 @@ import com.example.car_logger.services.ParsedFuelReceiptDraft
 import com.example.car_logger.services.ScanVehicleHint
 import com.example.car_logger.services.SmartDocumentScanResult
 import com.example.car_logger.services.SmartScanDocumentType
+import java.time.LocalDate
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -23,8 +25,6 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import java.time.LocalDate
-import java.util.Locale
 
 internal class SmartDocumentScanService(
     private val preferencesManager: PreferencesManager? = null,

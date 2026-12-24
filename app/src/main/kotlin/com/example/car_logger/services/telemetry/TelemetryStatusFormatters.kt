@@ -64,31 +64,29 @@ internal object TelemetryStatusFormatters {
         }
     }
 
-    fun formatWallConnectorSyncMessage(result: WallConnectorSyncResult): String {
-        return when (result) {
-            is WallConnectorSyncResult.Synced -> {
-                when {
-                    result.insertedCount > 0 -> {
-                        val kwhStr = String.format(Locale.US, "%.1f", result.totalKwhAdded)
-                        val label = if (result.insertedCount == 1) "session" else "sessions"
-                        "Synced ${result.insertedCount} Wall Connector $label (+$kwhStr kWh)"
-                    }
-                    result.totalSessionsScanned > 0 -> {
-                        val label = if (result.totalSessionsScanned == 1) "session" else "sessions"
-                        "Wall Connectors up to date (${result.totalSessionsScanned} $label checked)"
-                    }
-                    else -> "Wall Connectors synced (no new sessions)"
+    fun formatWallConnectorSyncMessage(result: WallConnectorSyncResult): String = when (result) {
+        is WallConnectorSyncResult.Synced -> {
+            when {
+                result.insertedCount > 0 -> {
+                    val kwhStr = String.format(Locale.US, "%.1f", result.totalKwhAdded)
+                    val label = if (result.insertedCount == 1) "session" else "sessions"
+                    "Synced ${result.insertedCount} Wall Connector $label (+$kwhStr kWh)"
                 }
+                result.totalSessionsScanned > 0 -> {
+                    val label = if (result.totalSessionsScanned == 1) "session" else "sessions"
+                    "Wall Connectors up to date (${result.totalSessionsScanned} $label checked)"
+                }
+                else -> "Wall Connectors synced (no new sessions)"
             }
-            is WallConnectorSyncResult.NotConfigured ->
-                "Tesla isn't connected — set up in Settings"
-            is WallConnectorSyncResult.NoDevices ->
-                result.message
-            is WallConnectorSyncResult.MissingScope ->
-                result.message
-            is WallConnectorSyncResult.Error ->
-                "Wall Connector sync failed: ${result.message}"
         }
+        is WallConnectorSyncResult.NotConfigured ->
+            "Tesla isn't connected — set up in Settings"
+        is WallConnectorSyncResult.NoDevices ->
+            result.message
+        is WallConnectorSyncResult.MissingScope ->
+            result.message
+        is WallConnectorSyncResult.Error ->
+            "Wall Connector sync failed: ${result.message}"
     }
 
     fun formatWorkChargingSyncMessage(result: WorkChargingSyncResult): String = when (result) {

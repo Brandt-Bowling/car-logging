@@ -10,10 +10,10 @@ import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.SmartcarDcSyncResult
 import com.example.car_logger.services.SuperchargerSyncResult
 import com.example.car_logger.services.WallConnectorSyncResult
+import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import java.time.Instant
 
 internal class HomeTelemetryController(
     private val scope: CoroutineScope,

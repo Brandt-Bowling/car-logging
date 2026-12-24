@@ -378,8 +378,11 @@ fun DrivingActivityCard(
                                         .fillMaxSize()
                                         .clip(CircleShape)
                                         .background(
-                                            if (isSelected) MaterialTheme.colorScheme.surfaceContainerHighest
-                                            else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
+                                            if (isSelected) {
+                                                MaterialTheme.colorScheme.surfaceContainerHighest
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
+                                            }
                                         )
                                 )
 

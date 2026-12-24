@@ -48,6 +48,11 @@ import com.example.car_logger.ui.screens.addcar.AddCarViewModel
 import com.example.car_logger.ui.screens.home.HomeViewModel
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScopeHeaderResolver
 import com.example.car_logger.ui.screens.vehicledetails.VehicleDetailsViewModel
+import java.io.File
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -78,11 +83,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
-import java.time.DayOfWeek
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.temporal.TemporalAdjusters
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ViewModelUdfStateTest {
@@ -1329,7 +1329,9 @@ class ViewModelUdfStateTest {
         override fun cancelChargerSync() = Unit
         override fun scheduleWorkChargingSync(startHour: Int, startMinute: Int, endHour: Int, endMinute: Int) = Unit
         override fun cancelWorkChargingSync() = Unit
-        override fun scheduleDailyGasPriceSync() { scheduleGasSyncCalls += 1 }
+        override fun scheduleDailyGasPriceSync() {
+            scheduleGasSyncCalls += 1
+        }
         override fun cancelDailyGasPriceSync() = Unit
     }
 
@@ -1352,8 +1354,7 @@ class ViewModelUdfStateTest {
         override fun getAllCars(): Flow<List<CarEntity>> = carsFlow
         override suspend fun getAllCarsList(): List<CarEntity> = carsFlow.value
         override suspend fun getCarById(carId: String): CarEntity? = carsFlow.value.firstOrNull { it.id == carId }
-        override fun observeCarById(carId: String): Flow<CarEntity?> =
-            carsFlow.map { list -> list.firstOrNull { it.id == carId } }
+        override fun observeCarById(carId: String): Flow<CarEntity?> = carsFlow.map { list -> list.firstOrNull { it.id == carId } }
         override suspend fun updateComparisonVehicle(
             carId: String,
             name: String?,
@@ -1394,7 +1395,9 @@ class ViewModelUdfStateTest {
                 }
             }
         }
-        override suspend fun deleteAllCars() { carsFlow.value = emptyList() }
+        override suspend fun deleteAllCars() {
+            carsFlow.value = emptyList()
+        }
         override suspend fun getCarCount(): Int = carsFlow.value.size
     }
 
@@ -1405,10 +1408,8 @@ class ViewModelUdfStateTest {
         override suspend fun getAllRecordsList(): List<MaintenanceRecordEntity> = recordsFlow.value
         override fun getRecordsForCar(carId: String): Flow<List<MaintenanceRecordEntity>> = recordsFlow
         override suspend fun getRecordsListForCar(carId: String): List<MaintenanceRecordEntity> = recordsFlow.value
-        override suspend fun getRecordByDriveFileId(driveFileId: String): MaintenanceRecordEntity? =
-            recordsFlow.value.firstOrNull { it.driveFileId == driveFileId }
-        override suspend fun getRecordById(id: String): MaintenanceRecordEntity? =
-            recordsFlow.value.firstOrNull { it.id == id }
+        override suspend fun getRecordByDriveFileId(driveFileId: String): MaintenanceRecordEntity? = recordsFlow.value.firstOrNull { it.driveFileId == driveFileId }
+        override suspend fun getRecordById(id: String): MaintenanceRecordEntity? = recordsFlow.value.firstOrNull { it.id == id }
         override suspend fun insertRecord(record: MaintenanceRecordEntity) {
             recordsFlow.value = recordsFlow.value.filterNot { it.id == record.id } + record
         }
@@ -1420,7 +1421,9 @@ class ViewModelUdfStateTest {
             recordsFlow.value = recordsFlow.value.filterNot { it.id == id }
         }
         override suspend fun deleteRecordsForCar(carId: String) = Unit
-        override suspend fun deleteAllRecords() { recordsFlow.value = emptyList() }
+        override suspend fun deleteAllRecords() {
+            recordsFlow.value = emptyList()
+        }
     }
 
     private class NoOpTireDao : TireDao {
@@ -1463,23 +1466,26 @@ class ViewModelUdfStateTest {
         val logsFlow = MutableStateFlow<List<OdometerLogEntity>>(emptyList())
         override fun getAllLogs(): Flow<List<OdometerLogEntity>> = logsFlow
         override suspend fun getAllLogsList(): List<OdometerLogEntity> = logsFlow.value
-        override fun getLogsForCar(carId: String): Flow<List<OdometerLogEntity>> =
-            logsFlow.map { list -> list.filter { it.carId == carId } }
-        override suspend fun getLogsForCarList(carId: String): List<OdometerLogEntity> =
-            logsFlow.value.filter { it.carId == carId }
-        override suspend fun getLatestLogForCar(carId: String): OdometerLogEntity? =
-            logsFlow.value.lastOrNull { it.carId == carId }
+        override fun getLogsForCar(carId: String): Flow<List<OdometerLogEntity>> = logsFlow.map { list -> list.filter { it.carId == carId } }
+        override suspend fun getLogsForCarList(carId: String): List<OdometerLogEntity> = logsFlow.value.filter { it.carId == carId }
+        override suspend fun getLatestLogForCar(carId: String): OdometerLogEntity? = logsFlow.value.lastOrNull { it.carId == carId }
         override suspend fun deleteNonTelemetryLogs() = Unit
         override suspend fun getLogCount(): Int = logsFlow.value.size
-        override suspend fun insertLog(log: OdometerLogEntity) { logsFlow.value = logsFlow.value + log }
-        override suspend fun insertLogs(logs: List<OdometerLogEntity>) { logsFlow.value = logsFlow.value + logs }
+        override suspend fun insertLog(log: OdometerLogEntity) {
+            logsFlow.value = logsFlow.value + log
+        }
+        override suspend fun insertLogs(logs: List<OdometerLogEntity>) {
+            logsFlow.value = logsFlow.value + logs
+        }
         override suspend fun deleteLogById(id: String) {
             logsFlow.value = logsFlow.value.filterNot { it.id == id }
         }
         override suspend fun deleteLogsForCar(carId: String) {
             logsFlow.value = logsFlow.value.filterNot { it.carId == carId }
         }
-        override suspend fun deleteAllLogs() { logsFlow.value = emptyList() }
+        override suspend fun deleteAllLogs() {
+            logsFlow.value = emptyList()
+        }
     }
 
     private class NoOpUtilityBillDao : UtilityBillDao {
@@ -1528,7 +1534,9 @@ class ViewModelUdfStateTest {
         override suspend fun deleteSessionsByBatchId(batchId: String) {
             sessionsFlow.value = sessionsFlow.value.filterNot { it.uploadBatchId == batchId }
         }
-        override suspend fun deleteAllSessions() { sessionsFlow.value = emptyList() }
+        override suspend fun deleteAllSessions() {
+            sessionsFlow.value = emptyList()
+        }
     }
 
     private class NoOpUriContentReader : UriContentReader {

@@ -57,14 +57,28 @@ class OdometerSyncService(
     private val smartcarAuthClient = SmartcarAuthClient(preferencesManager, client, stateSink)
     private val wallConnectorSyncer = WallConnectorSyncer(preferencesManager, chargingSessionDao, teslaAuthClient, stateSink)
     private val teslaWorkChargingSyncer = TeslaWorkChargingSyncer(
-        preferencesManager, carDao, odometerLogDao, chargingSessionDao, teslaAuthClient, wallConnectorSyncer, stateSink
+        preferencesManager,
+        carDao,
+        odometerLogDao,
+        chargingSessionDao,
+        teslaAuthClient,
+        wallConnectorSyncer,
+        stateSink
     )
     private val teslaSuperchargerSyncer = TeslaSuperchargerSyncer(preferencesManager, chargingSessionDao, teslaAuthClient, stateSink)
     private val smartcarDcChargingSyncer = SmartcarDcChargingSyncer(
-        preferencesManager, chargingSessionDao, client, smartcarAuthClient, stateSink
+        preferencesManager,
+        chargingSessionDao,
+        client,
+        smartcarAuthClient,
+        stateSink
     )
     private val teslaOdometerSyncer = TeslaOdometerSyncer(
-        preferencesManager, carDao, odometerLogDao, teslaAuthClient, stateSink
+        preferencesManager,
+        carDao,
+        odometerLogDao,
+        teslaAuthClient,
+        stateSink
     ) { jsonBody, vin, car, nowMs, isCached ->
         if (chargingSessionDao != null && preferencesManager.getWorkChargingSyncEnabled()) {
             parseTeslaChargeSnapshot(jsonBody, vin, isCached)?.let {
@@ -73,7 +87,12 @@ class OdometerSyncService(
         }
     }
     private val smartcarOdometerSyncer = SmartcarOdometerSyncer(
-        preferencesManager, carDao, odometerLogDao, client, smartcarAuthClient, stateSink
+        preferencesManager,
+        carDao,
+        odometerLogDao,
+        client,
+        smartcarAuthClient,
+        stateSink
     ) { vehicleId, userId, token, car, nowMs ->
         val dao = chargingSessionDao ?: return@SmartcarOdometerSyncer
         if (preferencesManager.getSmartcarDcSyncEnabled() &&
@@ -83,8 +102,7 @@ class OdometerSyncService(
         }
     }
 
-    internal suspend fun recordOdometerReading(carId: String, odometer: Int, provider: String, syncTime: Long) =
-        TelemetryJsonUtils.recordOdometerReading(carDao, odometerLogDao, carId, odometer, provider, syncTime)
+    internal suspend fun recordOdometerReading(carId: String, odometer: Int, provider: String, syncTime: Long) = TelemetryJsonUtils.recordOdometerReading(carDao, odometerLogDao, carId, odometer, provider, syncTime)
 
     fun buildSmartcarAuthUrl(clientOrAppId: String): String = Companion.buildSmartcarAuthUrl(clientOrAppId)
 
@@ -118,22 +136,21 @@ class OdometerSyncService(
         }
     }
 
-    suspend fun syncAllEligibleVehicles(cars: List<Car>, isPostDrive: Boolean = false): List<OdometerSyncResult> =
-        withContext(Dispatchers.IO) {
-            val policy = preferencesManager.getWakePolicy()
-            if (policy == WakeProtectionPolicy.MANUAL_ONLY) {
-                return@withContext cars.map { OdometerSyncResult.SkippedPolicy(it.id, policy) }
-            }
-            if (policy == WakeProtectionPolicy.POST_DRIVE && !isPostDrive) {
-                return@withContext cars.map { OdometerSyncResult.SkippedPolicy(it.id, policy) }
-            }
-            val results = mutableListOf<OdometerSyncResult>()
-            for (car in cars) {
-                if (car.isArchived || resolveProviderForCar(car) == null) continue
-                results.add(syncVehicle(car = car, isManual = false, forceWake = false))
-            }
-            results
+    suspend fun syncAllEligibleVehicles(cars: List<Car>, isPostDrive: Boolean = false): List<OdometerSyncResult> = withContext(Dispatchers.IO) {
+        val policy = preferencesManager.getWakePolicy()
+        if (policy == WakeProtectionPolicy.MANUAL_ONLY) {
+            return@withContext cars.map { OdometerSyncResult.SkippedPolicy(it.id, policy) }
         }
+        if (policy == WakeProtectionPolicy.POST_DRIVE && !isPostDrive) {
+            return@withContext cars.map { OdometerSyncResult.SkippedPolicy(it.id, policy) }
+        }
+        val results = mutableListOf<OdometerSyncResult>()
+        for (car in cars) {
+            if (car.isArchived || resolveProviderForCar(car) == null) continue
+            results.add(syncVehicle(car = car, isManual = false, forceWake = false))
+        }
+        results
+    }
 
     suspend fun syncDailyEndOfDay(cars: List<Car>): List<OdometerSyncResult> = withContext(Dispatchers.IO) {
         val eligibleCars = cars.filter { !it.isArchived && resolveProviderForCar(it) != null }
@@ -171,8 +188,7 @@ class OdometerSyncService(
         }
     }
 
-    suspend fun syncWallConnectorCharging(cars: List<Car>, lookbackDays: Int? = null): WallConnectorSyncResult =
-        wallConnectorSyncer.syncWallConnectorCharging(cars, lookbackDays)
+    suspend fun syncWallConnectorCharging(cars: List<Car>, lookbackDays: Int? = null): WallConnectorSyncResult = wallConnectorSyncer.syncWallConnectorCharging(cars, lookbackDays)
 
     suspend fun syncTeslaWorkCharging(
         cars: List<Car>,
@@ -222,7 +238,12 @@ class OdometerSyncService(
         internal const val SUPERCHARGER_INCREMENTAL_OVERLAP_DAYS = 1
 
         internal suspend fun recordOdometerReading(
-            carDao: CarDao, odometerLogDao: OdometerLogDao?, carId: String, odometer: Int, provider: String, syncTime: Long
+            carDao: CarDao,
+            odometerLogDao: OdometerLogDao?,
+            carId: String,
+            odometer: Int,
+            provider: String,
+            syncTime: Long
         ) = TelemetryJsonUtils.recordOdometerReading(carDao, odometerLogDao, carId, odometer, provider, syncTime)
 
         internal fun parseJwtClaims(token: String): JsonObject? = TelemetryJsonUtils.parseJwtClaims(token)
@@ -233,156 +254,177 @@ class OdometerSyncService(
         internal fun parseTeslaErrorDetail(rawBody: String): String? = TeslaAuthClient.parseTeslaErrorDetail(rawBody)
         internal fun isTeslaScopeError(httpCode: Int, errorDetail: String?): Boolean = TeslaAuthClient.isTeslaScopeError(httpCode, errorDetail)
 
-        fun isCooldownActive(lastSyncMs: Long?, cooldownHours: Int, nowMs: Long = System.currentTimeMillis()): Boolean =
-            TelemetryJsonUtils.isCooldownActive(lastSyncMs, cooldownHours, nowMs)
+        fun isCooldownActive(lastSyncMs: Long?, cooldownHours: Int, nowMs: Long = System.currentTimeMillis()): Boolean = TelemetryJsonUtils.isCooldownActive(lastSyncMs, cooldownHours, nowMs)
 
-        fun remainingCooldownHours(lastSyncMs: Long?, cooldownHours: Int, nowMs: Long = System.currentTimeMillis()): Int =
-            TelemetryJsonUtils.remainingCooldownHours(lastSyncMs, cooldownHours, nowMs)
+        fun remainingCooldownHours(lastSyncMs: Long?, cooldownHours: Int, nowMs: Long = System.currentTimeMillis()): Int = TelemetryJsonUtils.remainingCooldownHours(lastSyncMs, cooldownHours, nowMs)
 
-        fun formatRelativeTime(timestampMs: Long?, nowMs: Long = System.currentTimeMillis()): String? =
-            TelemetryJsonUtils.formatRelativeTime(timestampMs, nowMs)
+        fun formatRelativeTime(timestampMs: Long?, nowMs: Long = System.currentTimeMillis()): String? = TelemetryJsonUtils.formatRelativeTime(timestampMs, nowMs)
 
         fun parseSmartcarOdometerMiles(jsonBody: String): Int? = SmartcarOdometerSyncer.parseSmartcarOdometerMiles(jsonBody)
-        fun parseSmartcarV3Connection(jsonBody: String, preferredUserId: String? = null): Pair<String, String?>? =
-            SmartcarAuthClient.parseSmartcarV3Connection(jsonBody, preferredUserId)
+        fun parseSmartcarV3Connection(jsonBody: String, preferredUserId: String? = null): Pair<String, String?>? = SmartcarAuthClient.parseSmartcarV3Connection(jsonBody, preferredUserId)
         fun parseSmartcarV3ApplicationId(jsonBody: String): String? = SmartcarAuthClient.parseSmartcarV3ApplicationId(jsonBody)
         fun parseSmartcarErrorDetail(jsonBody: String): String? = SmartcarAuthClient.parseSmartcarErrorDetail(jsonBody)
 
-        fun formatSyncResultMessage(car: Car, result: OdometerSyncResult): String =
-            TelemetryStatusFormatters.formatSyncResultMessage(car, result)
+        fun formatSyncResultMessage(car: Car, result: OdometerSyncResult): String = TelemetryStatusFormatters.formatSyncResultMessage(car, result)
 
-        fun formatDailyPollSummary(cars: List<Car>, results: List<OdometerSyncResult>, chargerResult: WallConnectorSyncResult? = null): String =
-            TelemetryStatusFormatters.formatDailyPollSummary(cars, results, chargerResult)
+        fun formatDailyPollSummary(cars: List<Car>, results: List<OdometerSyncResult>, chargerResult: WallConnectorSyncResult? = null): String = TelemetryStatusFormatters.formatDailyPollSummary(cars, results, chargerResult)
 
-        fun formatWallConnectorSyncMessage(result: WallConnectorSyncResult): String =
-            TelemetryStatusFormatters.formatWallConnectorSyncMessage(result)
+        fun formatWallConnectorSyncMessage(result: WallConnectorSyncResult): String = TelemetryStatusFormatters.formatWallConnectorSyncMessage(result)
 
         fun classifyWallConnectorType(
-            din: String? = null, partNumber: String? = null, siteName: String? = null, sessionVin: String? = null, index: Int = 0
+            din: String? = null,
+            partNumber: String? = null,
+            siteName: String? = null,
+            sessionVin: String? = null,
+            index: Int = 0
         ): WallConnectorType = WallConnectorDeviceParser.classifyWallConnectorType(din, partNumber, siteName, sessionVin, index)
 
-        fun parseTeslaEnergySites(productsJson: String): List<TeslaWallConnectorDevice> =
-            WallConnectorDeviceParser.parseTeslaEnergySites(productsJson)
+        fun parseTeslaEnergySites(productsJson: String): List<TeslaWallConnectorDevice> = WallConnectorDeviceParser.parseTeslaEnergySites(productsJson)
 
         fun parseTeslaSiteInfoWallConnectors(
-            siteInfoJson: String, energySiteId: String, fallbackSiteName: String? = null, startingIndex: Int = 0
-        ): List<TeslaWallConnectorDevice> =
-            WallConnectorDeviceParser.parseTeslaSiteInfoWallConnectors(siteInfoJson, energySiteId, fallbackSiteName, startingIndex)
+            siteInfoJson: String,
+            energySiteId: String,
+            fallbackSiteName: String? = null,
+            startingIndex: Int = 0
+        ): List<TeslaWallConnectorDevice> = WallConnectorDeviceParser.parseTeslaSiteInfoWallConnectors(siteInfoJson, energySiteId, fallbackSiteName, startingIndex)
 
         fun resolveCarForWallConnector(
-            connectorType: WallConnectorType, sessionVin: String? = null, cars: List<Car>,
-            gen3OverrideCarId: String? = null, universalOverrideCarId: String? = null
+            connectorType: WallConnectorType,
+            sessionVin: String? = null,
+            cars: List<Car>,
+            gen3OverrideCarId: String? = null,
+            universalOverrideCarId: String? = null
         ): Car? = WallConnectorDeviceParser.resolveCarForWallConnector(
-            connectorType, sessionVin, cars, gen3OverrideCarId, universalOverrideCarId
+            connectorType,
+            sessionVin,
+            cars,
+            gen3OverrideCarId,
+            universalOverrideCarId
         )
 
-        fun parseTeslaWallConnectorChargeHistory(jsonBody: String, energySiteId: String): List<TeslaWallConnectorChargeSession> =
-            WallConnectorParser.parseTeslaWallConnectorChargeHistory(jsonBody, energySiteId)
+        fun parseTeslaWallConnectorChargeHistory(jsonBody: String, energySiteId: String): List<TeslaWallConnectorChargeSession> = WallConnectorParser.parseTeslaWallConnectorChargeHistory(jsonBody, energySiteId)
 
         fun buildWallConnectorSessionEntities(
-            rawSessions: List<TeslaWallConnectorChargeSession>, devices: List<TeslaWallConnectorDevice>, cars: List<Car>,
-            gen3OverrideCarId: String? = null, universalOverrideCarId: String? = null,
-            existingIds: Set<String> = emptySet(), existingFingerprints: Set<String> = emptySet(),
-            uploadedAtMs: Long = System.currentTimeMillis(), zoneId: ZoneId = ZoneId.systemDefault()
+            rawSessions: List<TeslaWallConnectorChargeSession>,
+            devices: List<TeslaWallConnectorDevice>,
+            cars: List<Car>,
+            gen3OverrideCarId: String? = null,
+            universalOverrideCarId: String? = null,
+            existingIds: Set<String> = emptySet(),
+            existingFingerprints: Set<String> = emptySet(),
+            uploadedAtMs: Long = System.currentTimeMillis(),
+            zoneId: ZoneId = ZoneId.systemDefault()
         ): List<ChargingSessionEntity> = WallConnectorParser.buildWallConnectorSessionEntities(
             rawSessions, devices, cars, gen3OverrideCarId, universalOverrideCarId,
             existingIds, existingFingerprints, uploadedAtMs, zoneId
         )
 
-        fun parseTeslaVehicleListState(jsonBody: String, targetVin: String?): Pair<String, String>? =
-            TeslaOdometerSyncer.parseTeslaVehicleListState(jsonBody, targetVin)
+        fun parseTeslaVehicleListState(jsonBody: String, targetVin: String?): Pair<String, String>? = TeslaOdometerSyncer.parseTeslaVehicleListState(jsonBody, targetVin)
 
         fun parseTeslaOdometerMiles(jsonBody: String): Int? = TeslaOdometerSyncer.parseTeslaOdometerMiles(jsonBody)
         fun parseTeslaWakeState(jsonBody: String): String? = TeslaAuthClient.parseTeslaWakeState(jsonBody)
 
-        suspend fun waitForTeslaWakeUp(maxAttempts: Int = 6, delayMs: Long = 5_000L, pollWakeState: suspend () -> String?): Boolean =
-            TeslaAuthClient.waitForTeslaWakeUp(maxAttempts, delayMs, pollWakeState)
+        suspend fun waitForTeslaWakeUp(maxAttempts: Int = 6, delayMs: Long = 5_000L, pollWakeState: suspend () -> String?): Boolean = TeslaAuthClient.waitForTeslaWakeUp(maxAttempts, delayMs, pollWakeState)
 
         suspend fun wakeAndPollUntilOnline(
-            maxStatePolls: Int = 6, delayMs: Long = 5_000L, sendWake: suspend () -> String?, pollState: suspend () -> String?
+            maxStatePolls: Int = 6,
+            delayMs: Long = 5_000L,
+            sendWake: suspend () -> String?,
+            pollState: suspend () -> String?
         ): Boolean = TeslaAuthClient.wakeAndPollUntilOnline(maxStatePolls, delayMs, sendWake, pollState)
 
         fun shouldRecordOdometerLog(
-            latestLog: OdometerLogEntity?, newOdometer: Int, syncTimeMs: Long, zoneId: ZoneId = ZoneId.systemDefault()
+            latestLog: OdometerLogEntity?,
+            newOdometer: Int,
+            syncTimeMs: Long,
+            zoneId: ZoneId = ZoneId.systemDefault()
         ): Boolean = TelemetryJsonUtils.shouldRecordOdometerLog(latestLog, newOdometer, syncTimeMs, zoneId)
 
         fun resolveProviderForCar(car: Car): String? = TelemetryJsonUtils.resolveProviderForCar(car)
-        fun haversineMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double =
-            TelemetryJsonUtils.haversineMeters(lat1, lng1, lat2, lng2)
+        fun haversineMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double = TelemetryJsonUtils.haversineMeters(lat1, lng1, lat2, lng2)
 
-        fun parseTeslaChargeSnapshot(jsonBody: String, vin: String, isCachedResponse: Boolean = false): TeslaChargeSnapshot? =
-            TeslaWorkChargeEvaluator.parseTeslaChargeSnapshot(jsonBody, vin, isCachedResponse)
+        fun parseTeslaChargeSnapshot(jsonBody: String, vin: String, isCachedResponse: Boolean = false): TeslaChargeSnapshot? = TeslaWorkChargeEvaluator.parseTeslaChargeSnapshot(jsonBody, vin, isCachedResponse)
 
         fun evaluateWorkChargeCandidate(
-            snapshot: TeslaChargeSnapshot, targetCarId: String?, existingSessions: List<ChargingSessionEntity>,
-            workLocation: WorkLocationConfig? = null, lastWatermarkEnergy: Double = -1.0,
-            lastWatermarkDateIso: String? = null, lastWatermarkVenue: String? = null,
-            nowMs: Long = System.currentTimeMillis(), zoneId: ZoneId = ZoneId.systemDefault()
+            snapshot: TeslaChargeSnapshot,
+            targetCarId: String?,
+            existingSessions: List<ChargingSessionEntity>,
+            workLocation: WorkLocationConfig? = null,
+            lastWatermarkEnergy: Double = -1.0,
+            lastWatermarkDateIso: String? = null,
+            lastWatermarkVenue: String? = null,
+            nowMs: Long = System.currentTimeMillis(),
+            zoneId: ZoneId = ZoneId.systemDefault()
         ): WorkChargeDecision = TeslaWorkChargeEvaluator.evaluateWorkChargeCandidate(
             snapshot, targetCarId, existingSessions, workLocation,
             lastWatermarkEnergy, lastWatermarkDateIso, lastWatermarkVenue, nowMs, zoneId
         )
 
-        fun formatWorkChargingSyncMessage(result: WorkChargingSyncResult): String =
-            TelemetryStatusFormatters.formatWorkChargingSyncMessage(result)
+        fun formatWorkChargingSyncMessage(result: WorkChargingSyncResult): String = TelemetryStatusFormatters.formatWorkChargingSyncMessage(result)
 
         internal fun buildSuperchargerDateWindows(
-            endInstant: Instant, lookbackDays: Int, zoneId: ZoneId = ZoneId.systemDefault(),
+            endInstant: Instant,
+            lookbackDays: Int,
+            zoneId: ZoneId = ZoneId.systemDefault(),
             maxWindowDays: Int = TESLA_CHARGING_HISTORY_MAX_WINDOW_DAYS
-        ): List<Pair<Instant, Instant>> =
-            TeslaSuperchargerParser.buildSuperchargerDateWindows(endInstant, lookbackDays, zoneId, maxWindowDays)
+        ): List<Pair<Instant, Instant>> = TeslaSuperchargerParser.buildSuperchargerDateWindows(endInstant, lookbackDays, zoneId, maxWindowDays)
 
         internal fun buildSuperchargerDateWindowsForRange(
-            startInstant: Instant, endInstant: Instant, nowInstant: Instant = Instant.now(),
+            startInstant: Instant,
+            endInstant: Instant,
+            nowInstant: Instant = Instant.now(),
             maxWindowDays: Int = TESLA_CHARGING_HISTORY_MAX_WINDOW_DAYS
-        ): List<Pair<Instant, Instant>> =
-            TeslaSuperchargerParser.buildSuperchargerDateWindowsForRange(startInstant, endInstant, nowInstant, maxWindowDays)
+        ): List<Pair<Instant, Instant>> = TeslaSuperchargerParser.buildSuperchargerDateWindowsForRange(startInstant, endInstant, nowInstant, maxWindowDays)
 
         internal fun resolveIncrementalSuperchargerWindows(
-            existingSessions: List<ChargingSessionEntity>, nowInstant: Instant = Instant.now(),
-            zoneId: ZoneId = ZoneId.systemDefault(), maxWindowDays: Int = TESLA_CHARGING_HISTORY_MAX_WINDOW_DAYS,
+            existingSessions: List<ChargingSessionEntity>,
+            nowInstant: Instant = Instant.now(),
+            zoneId: ZoneId = ZoneId.systemDefault(),
+            maxWindowDays: Int = TESLA_CHARGING_HISTORY_MAX_WINDOW_DAYS,
             overlapDays: Int = SUPERCHARGER_INCREMENTAL_OVERLAP_DAYS
         ): List<Pair<Instant, Instant>> = TeslaSuperchargerParser.resolveIncrementalSuperchargerWindows(
-            existingSessions, nowInstant, zoneId, maxWindowDays, overlapDays
+            existingSessions,
+            nowInstant,
+            zoneId,
+            maxWindowDays,
+            overlapDays
         )
 
-        fun parseTeslaSuperchargerHistory(rawJson: String): Pair<List<TeslaSuperchargerSession>, Boolean> =
-            TeslaSuperchargerParser.parseTeslaSuperchargerHistory(rawJson)
+        fun parseTeslaSuperchargerHistory(rawJson: String): Pair<List<TeslaSuperchargerSession>, Boolean> = TeslaSuperchargerParser.parseTeslaSuperchargerHistory(rawJson)
 
         fun buildSuperchargerSessionEntities(
-            rawSessions: List<TeslaSuperchargerSession>, cars: List<Car>,
+            rawSessions: List<TeslaSuperchargerSession>,
+            cars: List<Car>,
             existingSessions: List<ChargingSessionEntity> = emptyList(),
-            uploadedAtMs: Long = System.currentTimeMillis(), zoneId: ZoneId = ZoneId.systemDefault()
-        ): List<ChargingSessionEntity> =
-            TeslaSuperchargerParser.buildSuperchargerSessionEntities(rawSessions, cars, existingSessions, uploadedAtMs, zoneId)
+            uploadedAtMs: Long = System.currentTimeMillis(),
+            zoneId: ZoneId = ZoneId.systemDefault()
+        ): List<ChargingSessionEntity> = TeslaSuperchargerParser.buildSuperchargerSessionEntities(rawSessions, cars, existingSessions, uploadedAtMs, zoneId)
 
-        fun formatSuperchargerSyncMessage(result: SuperchargerSyncResult): String =
-            TelemetryStatusFormatters.formatSuperchargerSyncMessage(result)
+        fun formatSuperchargerSyncMessage(result: SuperchargerSyncResult): String = TelemetryStatusFormatters.formatSuperchargerSyncMessage(result)
 
         fun parseSmartcarV3ErrorCode(rawBody: String): Pair<String?, String?> = SmartcarAuthClient.parseSmartcarV3ErrorCode(rawBody)
-        fun isSmartcarNotCapableError(httpCode: Int, rawBody: String): Boolean =
-            SmartcarAuthClient.isSmartcarNotCapableError(httpCode, rawBody)
-        fun isSmartcarPermissionError(httpCode: Int, rawBody: String): Boolean =
-            SmartcarAuthClient.isSmartcarPermissionError(httpCode, rawBody)
-        fun parseSmartcarChargeRecords(rawJson: String): List<SmartcarChargeRecord> =
-            SmartcarDcChargingParser.parseSmartcarChargeRecords(rawJson)
+        fun isSmartcarNotCapableError(httpCode: Int, rawBody: String): Boolean = SmartcarAuthClient.isSmartcarNotCapableError(httpCode, rawBody)
+        fun isSmartcarPermissionError(httpCode: Int, rawBody: String): Boolean = SmartcarAuthClient.isSmartcarPermissionError(httpCode, rawBody)
+        fun parseSmartcarChargeRecords(rawJson: String): List<SmartcarChargeRecord> = SmartcarDcChargingParser.parseSmartcarChargeRecords(rawJson)
         fun parseSmartcarSignalBoolean(rawJson: String): Boolean? = SmartcarDcChargingParser.parseSmartcarSignalBoolean(rawJson)
         fun parseSmartcarSignalDouble(rawJson: String): Double? = SmartcarDcChargingParser.parseSmartcarSignalDouble(rawJson)
         fun parseSmartcarSignalString(rawJson: String): String? = SmartcarDcChargingParser.parseSmartcarSignalString(rawJson)
 
         fun buildSmartcarDcSessionEntities(
-            records: List<SmartcarChargeRecord>, targetCar: Car?,
+            records: List<SmartcarChargeRecord>,
+            targetCar: Car?,
             existingSessions: List<ChargingSessionEntity> = emptyList(),
-            uploadedAtMs: Long = System.currentTimeMillis(), zoneId: ZoneId = ZoneId.systemDefault()
-        ): List<ChargingSessionEntity> =
-            SmartcarDcChargingParser.buildSmartcarDcSessionEntities(records, targetCar, existingSessions, uploadedAtMs, zoneId)
+            uploadedAtMs: Long = System.currentTimeMillis(),
+            zoneId: ZoneId = ZoneId.systemDefault()
+        ): List<ChargingSessionEntity> = SmartcarDcChargingParser.buildSmartcarDcSessionEntities(records, targetCar, existingSessions, uploadedAtMs, zoneId)
 
-        fun formatSmartcarDcSyncMessage(result: SmartcarDcSyncResult): String =
-            TelemetryStatusFormatters.formatSmartcarDcSyncMessage(result)
+        fun formatSmartcarDcSyncMessage(result: SmartcarDcSyncResult): String = TelemetryStatusFormatters.formatSmartcarDcSyncMessage(result)
         fun buildSmartcarAuthUrl(clientOrAppId: String): String = SmartcarAuthClient.buildSmartcarAuthUrl(clientOrAppId)
 
         fun buildTeslaAuthUrl(
-            clientId: String, includeLocationScope: Boolean = false, includeChargingHistoryScope: Boolean = false
+            clientId: String,
+            includeLocationScope: Boolean = false,
+            includeChargingHistoryScope: Boolean = false
         ): String = TeslaAuthClient.buildTeslaAuthUrl(clientId, includeLocationScope, includeChargingHistoryScope)
     }
 }

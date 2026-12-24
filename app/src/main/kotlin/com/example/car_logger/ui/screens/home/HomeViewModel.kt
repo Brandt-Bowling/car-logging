@@ -49,6 +49,7 @@ import com.example.car_logger.services.UtilityBillSaveRequest
 import com.example.car_logger.ui.components.GarageNavigationTab
 import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerUiState
 import com.example.car_logger.ui.screens.home.tabs.insights.UtilityBillSheetMode
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,7 +62,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 @Immutable
 data class FuelFillUpSheetState(
@@ -331,29 +331,22 @@ class HomeViewModel(
 
     fun saveUtilityBill(request: UtilityBillSaveRequest) = electricityImportController.saveUtilityBill(request)
 
-    fun saveChargingSessions(sessions: List<ChargingSessionEntity>, skippedFromUi: Int) =
-        electricityImportController.saveChargingSessions(sessions, skippedFromUi)
+    fun saveChargingSessions(sessions: List<ChargingSessionEntity>, skippedFromUi: Int) = electricityImportController.saveChargingSessions(sessions, skippedFromUi)
 
-    fun undoLastChargingUpload(reopenForRetag: Boolean = false) =
-        electricityImportController.undoLastChargingUpload(reopenForRetag)
+    fun undoLastChargingUpload(reopenForRetag: Boolean = false) = electricityImportController.undoLastChargingUpload(reopenForRetag)
 
     fun deleteUtilityBill(billId: String) = electricityImportController.deleteUtilityBill(billId)
     fun deleteChargingSession(sessionId: String) = electricityImportController.deleteChargingSession(sessionId)
-    fun reassignChargingSessionVenue(sessionId: String, venue: ChargingVenue) =
-        electricityImportController.reassignChargingSessionVenue(sessionId, venue)
+    fun reassignChargingSessionVenue(sessionId: String, venue: ChargingVenue) = electricityImportController.reassignChargingSessionVenue(sessionId, venue)
     fun updateDefaultElectricityRate(rate: Float) = electricityImportController.updateDefaultElectricityRate(rate)
     fun useSavedBillRate() = electricityImportController.useSavedBillRate()
-    fun updateChargingSessionDirectCost(sessionId: String, newCost: Double) =
-        electricityImportController.updateChargingSessionDirectCost(sessionId, newCost)
+    fun updateChargingSessionDirectCost(sessionId: String, newCost: Double) = electricityImportController.updateChargingSessionDirectCost(sessionId, newCost)
 
-    fun scanDocumentUri(uri: Uri) =
-        smartDocumentScanController.scanDocumentUri(uri, cars.value)
+    fun scanDocumentUri(uri: Uri) = smartDocumentScanController.scanDocumentUri(uri, cars.value)
 
-    fun selectFallbackServiceRecord() =
-        smartDocumentScanController.selectFallbackServiceRecord(cars.value)
+    fun selectFallbackServiceRecord() = smartDocumentScanController.selectFallbackServiceRecord(cars.value)
 
-    fun selectFallbackFuelFillUp() =
-        smartDocumentScanController.selectFallbackFuelFillUp(cars.value)
+    fun selectFallbackFuelFillUp() = smartDocumentScanController.selectFallbackFuelFillUp(cars.value)
 
     fun selectFallbackUtilityBill() = smartDocumentScanController.selectFallbackUtilityBill()
 
@@ -636,8 +629,7 @@ class HomeViewModel(
     fun selectLiveComparisonYear(year: Int) = comparisonCatalogController.selectLiveComparisonYear(year)
     fun selectLiveComparisonMake(make: String) = comparisonCatalogController.selectLiveComparisonMake(make)
     fun selectLiveComparisonModel(model: String) = comparisonCatalogController.selectLiveComparisonModel(model)
-    fun selectLiveComparisonOption(option: FuelEconomyMenuOption) =
-        comparisonCatalogController.selectLiveComparisonOption(option)
+    fun selectLiveComparisonOption(option: FuelEconomyMenuOption) = comparisonCatalogController.selectLiveComparisonOption(option)
     fun retryLiveComparisonLookup() = comparisonCatalogController.retryLiveComparisonLookup()
 
     fun setTab(tab: GarageNavigationTab) {

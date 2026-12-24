@@ -27,8 +27,7 @@ enum class WakeProtectionPolicy(val key: String, val label: String) {
     MANUAL_ONLY("manual_only", "Manual");
 
     companion object {
-        fun fromKey(key: String?): WakeProtectionPolicy =
-            entries.firstOrNull { it.key == key } ?: AWAKE_ONLY
+        fun fromKey(key: String?): WakeProtectionPolicy = entries.firstOrNull { it.key == key } ?: AWAKE_ONLY
     }
 }
 
@@ -252,10 +251,8 @@ class PreferencesManager internal constructor(
     suspend fun setDailyPollEnabled(enabled: Boolean) = telemetryStore.setDailyPollEnabled(enabled)
     suspend fun recordDailyPollResult(timestampMs: Long, status: String) = telemetryStore.recordDailyPollResult(timestampMs, status)
     suspend fun getSmartcarCredentials(): Pair<String?, String?> = telemetryStore.getSmartcarCredentials()
-    suspend fun setSmartcarCredentials(clientId: String?, clientSecret: String?, accessToken: String? = null) =
-        telemetryStore.setSmartcarCredentials(clientId, clientSecret, accessToken)
-    suspend fun saveSmartcarTokens(accessToken: String, refreshToken: String?, expiresInSeconds: Long, vehicleId: String? = null) =
-        telemetryStore.saveSmartcarTokens(accessToken, refreshToken, expiresInSeconds, vehicleId)
+    suspend fun setSmartcarCredentials(clientId: String?, clientSecret: String?, accessToken: String? = null) = telemetryStore.setSmartcarCredentials(clientId, clientSecret, accessToken)
+    suspend fun saveSmartcarTokens(accessToken: String, refreshToken: String?, expiresInSeconds: Long, vehicleId: String? = null) = telemetryStore.saveSmartcarTokens(accessToken, refreshToken, expiresInSeconds, vehicleId)
     suspend fun getSmartcarTokens(): Triple<String?, String?, Long> = telemetryStore.getSmartcarTokens()
     suspend fun getSmartcarVehicleId(): String? = telemetryStore.getSmartcarVehicleId()
     suspend fun setSmartcarVehicleId(vehicleId: String, userId: String? = null) = telemetryStore.setSmartcarVehicleId(vehicleId, userId)
@@ -266,10 +263,8 @@ class PreferencesManager internal constructor(
     suspend fun clearSmartcarVehicleConnection() = telemetryStore.clearSmartcarVehicleConnection()
     suspend fun disconnectSmartcar() = telemetryStore.disconnectSmartcar()
     suspend fun getTeslaCredentials(): Pair<String?, String?> = telemetryStore.getTeslaCredentials()
-    suspend fun setTeslaCredentials(clientId: String?, clientSecret: String?, accessToken: String? = null) =
-        telemetryStore.setTeslaCredentials(clientId, clientSecret, accessToken)
-    suspend fun saveTeslaTokens(accessToken: String, refreshToken: String?, expiresInSeconds: Long) =
-        telemetryStore.saveTeslaTokens(accessToken, refreshToken, expiresInSeconds)
+    suspend fun setTeslaCredentials(clientId: String?, clientSecret: String?, accessToken: String? = null) = telemetryStore.setTeslaCredentials(clientId, clientSecret, accessToken)
+    suspend fun saveTeslaTokens(accessToken: String, refreshToken: String?, expiresInSeconds: Long) = telemetryStore.saveTeslaTokens(accessToken, refreshToken, expiresInSeconds)
     suspend fun getTeslaTokens(): Triple<String?, String?, Long> = telemetryStore.getTeslaTokens()
     suspend fun disconnectTesla() = telemetryStore.disconnectTesla()
 
@@ -301,8 +296,7 @@ class PreferencesManager internal constructor(
     val lastSmartcarDcSyncTimeFlow: Flow<Long> get() = chargingSyncStore.lastSmartcarDcSyncTimeFlow
     val lastSmartcarDcSyncStatusFlow: Flow<String?> get() = chargingSyncStore.lastSmartcarDcSyncStatusFlow
     suspend fun getWallConnectorCarMapping(): Pair<String?, String?> = chargingSyncStore.getWallConnectorCarMapping()
-    suspend fun setWallConnectorCarMapping(gen3CarId: String?, universalCarId: String?) =
-        chargingSyncStore.setWallConnectorCarMapping(gen3CarId, universalCarId)
+    suspend fun setWallConnectorCarMapping(gen3CarId: String?, universalCarId: String?) = chargingSyncStore.setWallConnectorCarMapping(gen3CarId, universalCarId)
     suspend fun getChargerSyncEnabled(): Boolean = chargingSyncStore.getChargerSyncEnabled()
     suspend fun getChargerSyncHour(): Int = chargingSyncStore.getChargerSyncHour()
     suspend fun getChargerSyncMinute(): Int = chargingSyncStore.getChargerSyncMinute()
@@ -317,11 +311,9 @@ class PreferencesManager internal constructor(
     suspend fun getWorkChargingWindowEndMinute(): Int = chargingSyncStore.getWorkChargingWindowEndMinute()
     suspend fun getWorkChargingWeekdaysOnly(): Boolean = chargingSyncStore.getWorkChargingWeekdaysOnly()
     suspend fun setWorkChargingSyncEnabled(enabled: Boolean) = chargingSyncStore.setWorkChargingSyncEnabled(enabled)
-    suspend fun setWorkChargingWindow(startHour: Int, startMinute: Int, endHour: Int, endMinute: Int) =
-        chargingSyncStore.setWorkChargingWindow(startHour, startMinute, endHour, endMinute)
+    suspend fun setWorkChargingWindow(startHour: Int, startMinute: Int, endHour: Int, endMinute: Int) = chargingSyncStore.setWorkChargingWindow(startHour, startMinute, endHour, endMinute)
     suspend fun setWorkChargingWeekdaysOnly(weekdaysOnly: Boolean) = chargingSyncStore.setWorkChargingWeekdaysOnly(weekdaysOnly)
-    suspend fun recordWorkChargingSyncResult(timestampMs: Long, status: String) =
-        chargingSyncStore.recordWorkChargingSyncResult(timestampMs, status)
+    suspend fun recordWorkChargingSyncResult(timestampMs: Long, status: String) = chargingSyncStore.recordWorkChargingSyncResult(timestampMs, status)
     suspend fun getWorkLocation(): Triple<Double?, Double?, Int> = chargingSyncStore.getWorkLocation()
     suspend fun getWorkLocationAddress(): String? = chargingSyncStore.getWorkLocationAddress()
     suspend fun setWorkLocation(
@@ -332,17 +324,14 @@ class PreferencesManager internal constructor(
     ) = chargingSyncStore.setWorkLocation(lat, lng, radiusMeters, address)
     suspend fun clearWorkLocation() = chargingSyncStore.clearWorkLocation()
     suspend fun getTeslaChargeWatermark(): Triple<Double, String?, String?> = chargingSyncStore.getTeslaChargeWatermark()
-    suspend fun setTeslaChargeWatermark(energyAddedKwh: Double, dateIso: String, venue: String) =
-        chargingSyncStore.setTeslaChargeWatermark(energyAddedKwh, dateIso, venue)
+    suspend fun setTeslaChargeWatermark(energyAddedKwh: Double, dateIso: String, venue: String) = chargingSyncStore.setTeslaChargeWatermark(energyAddedKwh, dateIso, venue)
     suspend fun getSuperchargerSyncEnabled(): Boolean = chargingSyncStore.getSuperchargerSyncEnabled()
     suspend fun setSuperchargerSyncEnabled(enabled: Boolean) = chargingSyncStore.setSuperchargerSyncEnabled(enabled)
     suspend fun getLastSuperchargerSyncTime(): Long = chargingSyncStore.getLastSuperchargerSyncTime()
-    suspend fun recordSuperchargerSyncResult(timestampMs: Long, status: String) =
-        chargingSyncStore.recordSuperchargerSyncResult(timestampMs, status)
+    suspend fun recordSuperchargerSyncResult(timestampMs: Long, status: String) = chargingSyncStore.recordSuperchargerSyncResult(timestampMs, status)
     suspend fun getSmartcarDcSyncEnabled(): Boolean = chargingSyncStore.getSmartcarDcSyncEnabled()
     suspend fun setSmartcarDcSyncEnabled(enabled: Boolean) = chargingSyncStore.setSmartcarDcSyncEnabled(enabled)
     suspend fun getSmartcarDcCapability(): String = chargingSyncStore.getSmartcarDcCapability()
     suspend fun setSmartcarDcCapability(capability: String) = chargingSyncStore.setSmartcarDcCapability(capability)
-    suspend fun recordSmartcarDcSyncResult(timestampMs: Long, status: String, capability: String? = null) =
-        chargingSyncStore.recordSmartcarDcSyncResult(timestampMs, status, capability)
+    suspend fun recordSmartcarDcSyncResult(timestampMs: Long, status: String, capability: String? = null) = chargingSyncStore.recordSmartcarDcSyncResult(timestampMs, status, capability)
 }

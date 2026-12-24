@@ -43,23 +43,31 @@ internal class ChargingSyncPreferencesStore(private val dataStore: DataStore<Pre
     }
 
     val workChargingWindowStartHourFlow: Flow<Int> = dataStore.data.map { prefs ->
-        (prefs[PreferencesManager.KEY_WORK_CHARGING_WINDOW_START_HOUR]
-            ?: PreferencesManager.DEFAULT_WORK_CHARGING_WINDOW_START_HOUR).coerceIn(0, 23)
+        (
+            prefs[PreferencesManager.KEY_WORK_CHARGING_WINDOW_START_HOUR]
+                ?: PreferencesManager.DEFAULT_WORK_CHARGING_WINDOW_START_HOUR
+            ).coerceIn(0, 23)
     }
 
     val workChargingWindowStartMinuteFlow: Flow<Int> = dataStore.data.map { prefs ->
-        (prefs[PreferencesManager.KEY_WORK_CHARGING_WINDOW_START_MINUTE]
-            ?: PreferencesManager.DEFAULT_WORK_CHARGING_WINDOW_START_MINUTE).coerceIn(0, 59)
+        (
+            prefs[PreferencesManager.KEY_WORK_CHARGING_WINDOW_START_MINUTE]
+                ?: PreferencesManager.DEFAULT_WORK_CHARGING_WINDOW_START_MINUTE
+            ).coerceIn(0, 59)
     }
 
     val workChargingWindowEndHourFlow: Flow<Int> = dataStore.data.map { prefs ->
-        (prefs[PreferencesManager.KEY_WORK_CHARGING_WINDOW_END_HOUR]
-            ?: PreferencesManager.DEFAULT_WORK_CHARGING_WINDOW_END_HOUR).coerceIn(0, 23)
+        (
+            prefs[PreferencesManager.KEY_WORK_CHARGING_WINDOW_END_HOUR]
+                ?: PreferencesManager.DEFAULT_WORK_CHARGING_WINDOW_END_HOUR
+            ).coerceIn(0, 23)
     }
 
     val workChargingWindowEndMinuteFlow: Flow<Int> = dataStore.data.map { prefs ->
-        (prefs[PreferencesManager.KEY_WORK_CHARGING_WINDOW_END_MINUTE]
-            ?: PreferencesManager.DEFAULT_WORK_CHARGING_WINDOW_END_MINUTE).coerceIn(0, 59)
+        (
+            prefs[PreferencesManager.KEY_WORK_CHARGING_WINDOW_END_MINUTE]
+                ?: PreferencesManager.DEFAULT_WORK_CHARGING_WINDOW_END_MINUTE
+            ).coerceIn(0, 59)
     }
 
     val workChargingWeekdaysOnlyFlow: Flow<Boolean> = dataStore.data.map { prefs ->
@@ -83,8 +91,10 @@ internal class ChargingSyncPreferencesStore(private val dataStore: DataStore<Pre
     }
 
     val workLocationRadiusMetersFlow: Flow<Int> = dataStore.data.map { prefs ->
-        (prefs[PreferencesManager.KEY_WORK_LOCATION_RADIUS_METERS]
-            ?: PreferencesManager.DEFAULT_WORK_LOCATION_RADIUS_METERS).coerceIn(100, 2000)
+        (
+            prefs[PreferencesManager.KEY_WORK_LOCATION_RADIUS_METERS]
+                ?: PreferencesManager.DEFAULT_WORK_LOCATION_RADIUS_METERS
+            ).coerceIn(100, 2000)
     }
 
     val workLocationAddressFlow: Flow<String?> = dataStore.data.map { prefs ->
@@ -214,8 +224,10 @@ internal class ChargingSyncPreferencesStore(private val dataStore: DataStore<Pre
         Triple(
             prefs[PreferencesManager.KEY_WORK_LOCATION_LAT],
             prefs[PreferencesManager.KEY_WORK_LOCATION_LNG],
-            (prefs[PreferencesManager.KEY_WORK_LOCATION_RADIUS_METERS]
-                ?: PreferencesManager.DEFAULT_WORK_LOCATION_RADIUS_METERS).coerceIn(100, 2000)
+            (
+                prefs[PreferencesManager.KEY_WORK_LOCATION_RADIUS_METERS]
+                    ?: PreferencesManager.DEFAULT_WORK_LOCATION_RADIUS_METERS
+                ).coerceIn(100, 2000)
         )
     }.first()
 

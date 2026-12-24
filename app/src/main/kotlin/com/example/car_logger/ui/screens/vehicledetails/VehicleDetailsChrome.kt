@@ -309,8 +309,11 @@ internal fun VehicleDetailsScaffold(
     val nestedScrollConnection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < -4f) onToolbarExpandedChange(false)
-                else if (available.y > 4f) onToolbarExpandedChange(true)
+                if (available.y < -4f) {
+                    onToolbarExpandedChange(false)
+                } else if (available.y > 4f) {
+                    onToolbarExpandedChange(true)
+                }
                 return Offset.Zero
             }
         }
@@ -352,8 +355,11 @@ internal fun VehicleDetailsScaffold(
                 onSubViewSelected = onSubViewSelected,
                 onFabClick = {
                     val activeSubView = VehicleSubView.entries[pagerState.currentPage]
-                    if (activeSubView == VehicleSubView.VEHICLE) onOpenAddRecordDialog(bodyState.carItem.id)
-                    else onSubViewSelected(VehicleSubView.GLOVEBOX)
+                    if (activeSubView == VehicleSubView.VEHICLE) {
+                        onOpenAddRecordDialog(bodyState.carItem.id)
+                    } else {
+                        onSubViewSelected(VehicleSubView.GLOVEBOX)
+                    }
                 },
                 modifier = Modifier.align(Alignment.BottomCenter),
                 selectionFraction = {

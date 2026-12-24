@@ -299,6 +299,4 @@ private fun WorkRateChipsRow(
     }
 }
 
-internal fun formatKwh(kwh: Double): String {
-    return if (kwh >= 100.0) String.format(Locale.US, "%.0f", kwh) else String.format(Locale.US, "%.1f", kwh)
-}
+internal fun formatKwh(kwh: Double): String = if (kwh >= 100.0) String.format(Locale.US, "%.0f", kwh) else String.format(Locale.US, "%.1f", kwh)

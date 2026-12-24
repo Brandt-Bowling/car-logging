@@ -9,6 +9,9 @@ import com.example.car_logger.telemetry.TelemetryTestFixtures.FakeOdometerLogDao
 import com.example.car_logger.telemetry.TelemetryTestFixtures.createJwt
 import com.example.car_logger.telemetry.TelemetryTestFixtures.createMockClient
 import com.example.car_logger.telemetry.TelemetryTestFixtures.createTestPreferencesManager
+import java.net.URLDecoder
+import java.time.Instant
+import java.time.OffsetDateTime
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -17,9 +20,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.net.URLDecoder
-import java.time.Instant
-import java.time.OffsetDateTime
 
 class WallConnectorSyncTest {
 

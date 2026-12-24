@@ -5,6 +5,9 @@ import com.example.car_logger.data.vehicle.ComparisonVehicleCatalog
 import com.example.car_logger.services.FuelEconomyApiClient
 import com.example.car_logger.services.FuelEconomyApiException
 import com.example.car_logger.telemetry.TelemetryTestFixtures
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import okhttp3.MediaType.Companion.toMediaType
@@ -17,9 +20,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.ByteArrayInputStream
-import java.io.File
-import java.io.IOException
 
 class ComparisonVehicleCatalogTest {
 

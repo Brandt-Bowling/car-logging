@@ -8,9 +8,9 @@ import com.example.car_logger.data.local.UriContentReader
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.entity.CarEntity
 import com.example.car_logger.data.model.Car
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 class VehicleImageRepository internal constructor(
     private val imagesDir: File,

@@ -9,6 +9,10 @@ import com.example.car_logger.data.security.AesGcmSecretCipher
 import com.example.car_logger.services.GasPriceSyncResult
 import com.example.car_logger.services.GasPriceSyncService
 import com.example.car_logger.services.GasPriceSyncStatusDisplay
+import java.io.File
+import java.io.IOException
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,10 +35,6 @@ import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
-import java.io.IOException
-import java.time.LocalDate
-import java.time.ZoneId
 
 class GasPriceSyncServiceTest {
 
@@ -62,18 +62,20 @@ class GasPriceSyncServiceTest {
             val dao = FakeGasPriceSnapshotDao()
             var count = 0
             val client = OkHttpClient.Builder()
-                .addInterceptor(Interceptor { chain ->
-                    count++
-                    val req = chain.request()
-                    val (code, body) = httpHandler(req)
-                    Response.Builder()
-                        .request(req)
-                        .protocol(Protocol.HTTP_1_1)
-                        .code(code)
-                        .message("HTTP $code")
-                        .body(body.toResponseBody("application/json".toMediaType()))
-                        .build()
-                })
+                .addInterceptor(
+                    Interceptor { chain ->
+                        count++
+                        val req = chain.request()
+                        val (code, body) = httpHandler(req)
+                        Response.Builder()
+                            .request(req)
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(code)
+                            .message("HTTP $code")
+                            .body(body.toResponseBody("application/json".toMediaType()))
+                            .build()
+                    }
+                )
                 .build()
             val service = GasPriceSyncService(
                 preferencesManager = prefs,
@@ -154,10 +156,9 @@ class GasPriceSyncServiceTest {
     }
 
     @Test
-    fun `defensively parses data array and UsStateCatalog includes all 50 states plus DC`() =
-        withDeps(
-            httpHandler = {
-                200 to """
+    fun `defensively parses data array and UsStateCatalog includes all 50 states plus DC`() = withDeps(
+        httpHandler = {
+            200 to """
                     {
                       "status": "success",
                       "data": [
@@ -167,52 +168,51 @@ class GasPriceSyncServiceTest {
                         }
                       ]
                     }
-                """.trimIndent()
-            }
-        ) { prefs, dao, service, _ ->
-            assertEquals(51, UsStateCatalog.states.size)
-            assertTrue(UsStateCatalog.isValidCode("DC"))
-            assertTrue(UsStateCatalog.isValidCode("ca"))
-            assertEquals("District of Columbia", UsStateCatalog.findByCode("dc")?.name)
-
-            prefs.setOilPriceApiKey("oil_key")
-            prefs.setGasPriceStateCode("DC")
-
-            val result = service.syncToday() as GasPriceSyncResult.Synced
-            assertEquals("DC", result.snapshot.stateCode)
-            assertEquals(3.49, result.snapshot.pricePerGallon, 0.0001)
-            assertEquals(1, dao.getAllSnapshotsList().size)
+            """.trimIndent()
         }
+    ) { prefs, dao, service, _ ->
+        assertEquals(51, UsStateCatalog.states.size)
+        assertTrue(UsStateCatalog.isValidCode("DC"))
+        assertTrue(UsStateCatalog.isValidCode("ca"))
+        assertEquals("District of Columbia", UsStateCatalog.findByCode("dc")?.name)
+
+        prefs.setOilPriceApiKey("oil_key")
+        prefs.setGasPriceStateCode("DC")
+
+        val result = service.syncToday() as GasPriceSyncResult.Synced
+        assertEquals("DC", result.snapshot.stateCode)
+        assertEquals(3.49, result.snapshot.pricePerGallon, 0.0001)
+        assertEquals(1, dao.getAllSnapshotsList().size)
+    }
 
     @Test
-    fun `changing state preserves historical snapshots and upserts today snapshot`() =
-        withDeps(
-            httpHandler = {
-                200 to """{"status":"success","data":{"price":4.59}}"""
-            }
-        ) { prefs, dao, service, _ ->
-            val yesterday = GasPriceSnapshotEntity(
-                dateIso = "2026-11-19",
-                epochDay = LocalDate.of(2026, 11, 19).toEpochDay(),
-                stateCode = "OH",
-                pricePerGallon = 3.10,
-                fetchedAtMs = 1_795_089_600_000L
-            )
-            dao.upsertSnapshot(yesterday)
-
-            prefs.setOilPriceApiKey("oil_key")
-            prefs.setGasPriceStateCode("CA")
-            val result = service.syncToday() as GasPriceSyncResult.Synced
-
-            assertEquals("CA", result.snapshot.stateCode)
-            assertEquals(4.59, result.snapshot.pricePerGallon, 0.0001)
-
-            val all = dao.getAllSnapshotsList()
-            assertEquals(2, all.size)
-            assertEquals("2026-11-20", all[0].dateIso)
-            assertEquals("CA", all[0].stateCode)
-            assertEquals(yesterday, all[1])
+    fun `changing state preserves historical snapshots and upserts today snapshot`() = withDeps(
+        httpHandler = {
+            200 to """{"status":"success","data":{"price":4.59}}"""
         }
+    ) { prefs, dao, service, _ ->
+        val yesterday = GasPriceSnapshotEntity(
+            dateIso = "2026-11-19",
+            epochDay = LocalDate.of(2026, 11, 19).toEpochDay(),
+            stateCode = "OH",
+            pricePerGallon = 3.10,
+            fetchedAtMs = 1_795_089_600_000L
+        )
+        dao.upsertSnapshot(yesterday)
+
+        prefs.setOilPriceApiKey("oil_key")
+        prefs.setGasPriceStateCode("CA")
+        val result = service.syncToday() as GasPriceSyncResult.Synced
+
+        assertEquals("CA", result.snapshot.stateCode)
+        assertEquals(4.59, result.snapshot.pricePerGallon, 0.0001)
+
+        val all = dao.getAllSnapshotsList()
+        assertEquals(2, all.size)
+        assertEquals("2026-11-20", all[0].dateIso)
+        assertEquals("CA", all[0].stateCode)
+        assertEquals(yesterday, all[1])
+    }
 
     @Test
     fun `HTTP auth, rate limit, transient, and network errors keep cached snapshots intact`() {
@@ -265,19 +265,18 @@ class GasPriceSyncServiceTest {
     }
 
     @Test
-    fun `CancellationException is always rethrown`() =
-        withDeps(
-            httpHandler = { throw CancellationException("Cancelled") }
-        ) { prefs, _, service, _ ->
-            prefs.setOilPriceApiKey("oil_key")
-            prefs.setGasPriceStateCode("OH")
-            try {
-                service.syncToday()
-                fail("Expected CancellationException to be rethrown")
-            } catch (e: CancellationException) {
-                assertEquals("Cancelled", e.message)
-            }
+    fun `CancellationException is always rethrown`() = withDeps(
+        httpHandler = { throw CancellationException("Cancelled") }
+    ) { prefs, _, service, _ ->
+        prefs.setOilPriceApiKey("oil_key")
+        prefs.setGasPriceStateCode("OH")
+        try {
+            service.syncToday()
+            fail("Expected CancellationException to be rethrown")
+        } catch (e: CancellationException) {
+            assertEquals("Cancelled", e.message)
         }
+    }
 
     @Test
     fun `isErrorSyncStatus and formatSyncStatusSubtitle handle error, stale, custom, and missing config states`() {
@@ -379,21 +378,23 @@ class GasPriceSyncServiceTest {
             val dao = FakeGasPriceSnapshotDao()
             val requests = mutableListOf<okhttp3.Request>()
             val client = OkHttpClient.Builder()
-                .addInterceptor(Interceptor { chain ->
-                    val req = chain.request()
-                    requests += req
-                    val mock = httpHandler(req)
-                    Response.Builder()
-                        .request(req)
-                        .protocol(Protocol.HTTP_1_1)
-                        .code(mock.code)
-                        .message("HTTP ${mock.code}")
-                        .apply {
-                            mock.headers.forEach { (name, value) -> header(name, value) }
-                        }
-                        .body(mock.body.toResponseBody("application/json".toMediaType()))
-                        .build()
-                })
+                .addInterceptor(
+                    Interceptor { chain ->
+                        val req = chain.request()
+                        requests += req
+                        val mock = httpHandler(req)
+                        Response.Builder()
+                            .request(req)
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(mock.code)
+                            .message("HTTP ${mock.code}")
+                            .apply {
+                                mock.headers.forEach { (name, value) -> header(name, value) }
+                            }
+                            .body(mock.body.toResponseBody("application/json".toMediaType()))
+                            .build()
+                    }
+                )
                 .build()
             val service = GasPriceSyncService(
                 preferencesManager = prefs,
@@ -657,14 +658,11 @@ class GasPriceSyncServiceTest {
 
         override fun getAllSnapshots(): Flow<List<GasPriceSnapshotEntity>> = flow
 
-        override suspend fun getAllSnapshotsList(): List<GasPriceSnapshotEntity> =
-            snapshots.values.sortedByDescending { it.epochDay }
+        override suspend fun getAllSnapshotsList(): List<GasPriceSnapshotEntity> = snapshots.values.sortedByDescending { it.epochDay }
 
-        override fun getRecentSnapshots(limit: Int): Flow<List<GasPriceSnapshotEntity>> =
-            flow.map { it.take(limit) }
+        override fun getRecentSnapshots(limit: Int): Flow<List<GasPriceSnapshotEntity>> = flow.map { it.take(limit) }
 
-        override suspend fun getLatestSnapshot(): GasPriceSnapshotEntity? =
-            snapshots.values.maxByOrNull { it.epochDay }
+        override suspend fun getLatestSnapshot(): GasPriceSnapshotEntity? = snapshots.values.maxByOrNull { it.epochDay }
 
         override suspend fun upsertSnapshot(snapshot: GasPriceSnapshotEntity) {
             snapshots[snapshot.dateIso] = snapshot

@@ -13,6 +13,8 @@ import com.example.car_logger.services.ParsedChargerImportResult
 import com.example.car_logger.services.ParsedFuelReceiptDraft
 import com.example.car_logger.services.ScanVehicleHint
 import com.example.car_logger.services.SmartScanDocumentType
+import java.time.LocalDate
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,8 +22,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
-import java.util.UUID
 
 enum class SmartScanFallbackReason {
     NO_API_KEY,

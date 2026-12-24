@@ -8,6 +8,7 @@ import com.example.car_logger.data.local.dao.OdometerLogDao
 import com.example.car_logger.data.local.entity.CarEntity
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.local.entity.OdometerLogEntity
+import java.util.Base64
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import okhttp3.MediaType.Companion.toMediaType
@@ -16,7 +17,6 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.rules.TemporaryFolder
-import java.util.Base64
 
 internal object TelemetryTestFixtures {
 
@@ -42,30 +42,34 @@ internal object TelemetryTestFixtures {
         return "$header.$payload.sig"
     }
 
-    fun createMockClient(handler: (url: String, authHeader: String?) -> Pair<Int, String>): OkHttpClient {
-        return OkHttpClient.Builder()
-            .addInterceptor { chain ->
-                val req = chain.request()
-                val (code, bodyStr) = handler(req.url.toString(), req.header("Authorization"))
-                Response.Builder()
-                    .request(req)
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(code)
-                    .message("HTTP $code")
-                    .body(bodyStr.toResponseBody("application/json".toMediaType()))
-                    .build()
-            }
-            .build()
-    }
+    fun createMockClient(handler: (url: String, authHeader: String?) -> Pair<Int, String>): OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            val req = chain.request()
+            val (code, bodyStr) = handler(req.url.toString(), req.header("Authorization"))
+            Response.Builder()
+                .request(req)
+                .protocol(Protocol.HTTP_1_1)
+                .code(code)
+                .message("HTTP $code")
+                .body(bodyStr.toResponseBody("application/json".toMediaType()))
+                .build()
+        }
+        .build()
 
     class FakeCarDao : StubCarDao() {
         val cars = mutableMapOf<String, CarEntity>()
 
         override suspend fun getAllCarsList(): List<CarEntity> = cars.values.toList()
         override suspend fun getCarById(carId: String): CarEntity? = cars[carId]
-        override suspend fun insertCar(car: CarEntity) { cars[car.id] = car }
-        override suspend fun insertCars(cars: List<CarEntity>) { cars.forEach { this.cars[it.id] = it } }
-        override suspend fun updateCar(car: CarEntity) { cars[car.id] = car }
+        override suspend fun insertCar(car: CarEntity) {
+            cars[car.id] = car
+        }
+        override suspend fun insertCars(cars: List<CarEntity>) {
+            cars.forEach { this.cars[it.id] = it }
+        }
+        override suspend fun updateCar(car: CarEntity) {
+            cars[car.id] = car
+        }
         override suspend fun updateOdometer(carId: String, odometer: Int) {
             cars[carId]?.let { cars[carId] = it.copy(odometer = odometer) }
         }
@@ -117,9 +121,15 @@ internal object TelemetryTestFixtures {
                 )
             }
         }
-        override suspend fun deleteCar(car: CarEntity) { cars.remove(car.id) }
-        override suspend fun deleteCarById(carId: String) { cars.remove(carId) }
-        override suspend fun deleteAllCars() { cars.clear() }
+        override suspend fun deleteCar(car: CarEntity) {
+            cars.remove(car.id)
+        }
+        override suspend fun deleteCarById(carId: String) {
+            cars.remove(carId)
+        }
+        override suspend fun deleteAllCars() {
+            cars.clear()
+        }
         override suspend fun getCarCount(): Int = cars.size
     }
 
@@ -129,10 +139,8 @@ internal object TelemetryTestFixtures {
         override fun getAllLogs(): Flow<List<OdometerLogEntity>> = emptyFlow()
         override suspend fun getAllLogsList(): List<OdometerLogEntity> = logs.sortedBy { it.timestamp }
         override fun getLogsForCar(carId: String): Flow<List<OdometerLogEntity>> = emptyFlow()
-        override suspend fun getLogsForCarList(carId: String): List<OdometerLogEntity> =
-            logs.filter { it.carId == carId }.sortedBy { it.timestamp }
-        override suspend fun getLatestLogForCar(carId: String): OdometerLogEntity? =
-            logs.filter { it.carId == carId }.maxByOrNull { it.timestamp }
+        override suspend fun getLogsForCarList(carId: String): List<OdometerLogEntity> = logs.filter { it.carId == carId }.sortedBy { it.timestamp }
+        override suspend fun getLatestLogForCar(carId: String): OdometerLogEntity? = logs.filter { it.carId == carId }.maxByOrNull { it.timestamp }
         override suspend fun getLogCount(): Int = logs.size
         override suspend fun insertLog(log: OdometerLogEntity) {
             logs.removeAll { it.id == log.id }
@@ -163,8 +171,7 @@ internal object TelemetryTestFixtures {
         val sessions = mutableListOf<ChargingSessionEntity>()
 
         override fun getAllSessions(): Flow<List<ChargingSessionEntity>> = emptyFlow()
-        override suspend fun getAllSessionsList(): List<ChargingSessionEntity> =
-            sessions.sortedByDescending { it.startDateMs }
+        override suspend fun getAllSessionsList(): List<ChargingSessionEntity> = sessions.sortedByDescending { it.startDateMs }
         override suspend fun getAllFingerprints(): List<String> = sessions.map { it.fingerprint }
         override suspend fun insertSessions(sessions: List<ChargingSessionEntity>) {
             sessions.forEach { session ->
@@ -180,8 +187,12 @@ internal object TelemetryTestFixtures {
         override suspend fun replaceSessions(sessions: List<ChargingSessionEntity>) {
             sessions.forEach { insertSession(it) }
         }
-        override suspend fun deleteSessionById(id: String) { sessions.removeAll { it.id == id } }
-        override suspend fun deleteSessionsByIds(ids: List<String>) { sessions.removeAll { it.id in ids } }
+        override suspend fun deleteSessionById(id: String) {
+            sessions.removeAll { it.id == id }
+        }
+        override suspend fun deleteSessionsByIds(ids: List<String>) {
+            sessions.removeAll { it.id in ids }
+        }
         override suspend fun deleteSessionsByBatchId(batchId: String) {
             sessions.removeAll { it.uploadBatchId == batchId }
         }
