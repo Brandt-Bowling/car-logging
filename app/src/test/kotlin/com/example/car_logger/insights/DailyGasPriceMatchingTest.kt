@@ -7,12 +7,12 @@ import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.insights.InsightsTestFixtures.startMs
 import com.example.car_logger.insights.InsightsTestFixtures.tsAtHour
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
 
 class DailyGasPriceMatchingTest {
 

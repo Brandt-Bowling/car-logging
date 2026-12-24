@@ -163,8 +163,11 @@ private fun LocalGasPriceStatusRow(
                     .size(40.dp)
                     .clip(CircleShape)
                     .background(
-                        if (hasError) MaterialTheme.colorScheme.errorContainer
-                        else MaterialTheme.colorScheme.primaryContainer
+                        if (hasError) {
+                            MaterialTheme.colorScheme.errorContainer
+                        } else {
+                            MaterialTheme.colorScheme.primaryContainer
+                        }
                     ),
                 contentAlignment = Alignment.Center
             ) {

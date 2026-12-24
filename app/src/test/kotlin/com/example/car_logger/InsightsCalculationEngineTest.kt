@@ -8,13 +8,13 @@ import com.example.car_logger.data.insights.InsightsUiState
 import com.example.car_logger.data.insights.ObservationWindowDisplayLabel
 import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.model.Car
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 
 class InsightsCalculationEngineTest {
 
@@ -833,4 +833,3 @@ class InsightsCalculationEngineTest {
         )
     }
 }
-

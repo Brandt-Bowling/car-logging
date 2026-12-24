@@ -203,8 +203,7 @@ object WinterMpgDegradationCalculator {
         return (1.0 / avgGpm).coerceAtLeast(MIN_EFFECTIVE_MPG.toDouble())
     }
 
-    fun sanitizeCustomWinterLossPct(value: Float?): Float? =
-        value?.takeIf { it.isFinite() }?.coerceIn(MIN_CUSTOM_LOSS_PCT, MAX_CUSTOM_LOSS_PCT)
+    fun sanitizeCustomWinterLossPct(value: Float?): Float? = value?.takeIf { it.isFinite() }?.coerceIn(MIN_CUSTOM_LOSS_PCT, MAX_CUSTOM_LOSS_PCT)
 
     fun parseCustomWinterLossInput(raw: String): CustomWinterLossParseResult {
         val trimmed = raw.trim()

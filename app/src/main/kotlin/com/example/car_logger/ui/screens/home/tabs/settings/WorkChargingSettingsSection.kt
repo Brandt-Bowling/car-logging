@@ -251,7 +251,9 @@ private fun WorkWindowControlsBlock(
             onClick = onToggleWeekdaysOnly,
             leadingIcon = if (state.workChargingWeekdaysOnly) {
                 { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(15.dp)) }
-            } else null,
+            } else {
+                null
+            },
             label = { Text("Weekdays only") }
         )
     }

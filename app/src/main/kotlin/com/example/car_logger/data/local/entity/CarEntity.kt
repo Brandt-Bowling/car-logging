@@ -77,8 +77,7 @@ data class CarEntity(
     )
 
     companion object {
-        private fun cleanString(value: String?): String? =
-            value?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() }
+        private fun cleanString(value: String?): String? = value?.takeIf { !it.equals("null", ignoreCase = true) && it.isNotBlank() }
 
         fun fromModel(car: Car): CarEntity = CarEntity(
             id = car.id,

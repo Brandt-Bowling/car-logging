@@ -5,6 +5,8 @@ import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.services.GeminiAiService
 import com.example.car_logger.services.ai.GeminiHttpClient
 import com.example.car_logger.services.ai.ReceiptParserService
+import java.io.File
+import java.util.Base64
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,8 +29,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
-import java.util.Base64
 
 class ReceiptParserServiceTest {
 

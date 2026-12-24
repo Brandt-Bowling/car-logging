@@ -34,8 +34,7 @@ object MockDataSeeder {
     ): GarageBackupPayload {
         val nowMs = today.atTime(12, 0).atZone(zoneId).toInstant().toEpochMilli()
 
-        fun dayMs(daysAgo: Long, hour: Int = 18): Long =
-            today.minusDays(daysAgo).atTime(hour, 0).atZone(zoneId).toInstant().toEpochMilli()
+        fun dayMs(daysAgo: Long, hour: Int = 18): Long = today.minusDays(daysAgo).atTime(hour, 0).atZone(zoneId).toInstant().toEpochMilli()
 
         fun isoDate(daysAgo: Long): String = today.minusDays(daysAgo).toString()
 

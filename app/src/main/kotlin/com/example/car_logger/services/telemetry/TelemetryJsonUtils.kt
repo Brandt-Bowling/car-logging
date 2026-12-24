@@ -6,17 +6,6 @@ import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.services.OdometerSyncService
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.longOrNull
 import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -30,26 +19,32 @@ import kotlin.math.cos
 import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 
 internal val telemetryJson: Json = Json {
     ignoreUnknownKeys = true
     isLenient = true
 }
 
-internal fun JsonElement?.asStringOrNull(): String? =
-    (this as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+internal fun JsonElement?.asStringOrNull(): String? = (this as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
 
-internal fun JsonElement?.asDoubleOrNull(): Double? =
-    (this as? JsonPrimitive)?.doubleOrNull
+internal fun JsonElement?.asDoubleOrNull(): Double? = (this as? JsonPrimitive)?.doubleOrNull
 
-internal fun JsonElement?.asLongOrNull(): Long? =
-    (this as? JsonPrimitive)?.longOrNull
+internal fun JsonElement?.asLongOrNull(): Long? = (this as? JsonPrimitive)?.longOrNull
 
-internal fun JsonElement?.asIntOrNull(): Int? =
-    (this as? JsonPrimitive)?.intOrNull
+internal fun JsonElement?.asIntOrNull(): Int? = (this as? JsonPrimitive)?.intOrNull
 
-internal fun JsonElement?.asBooleanOrNull(): Boolean? =
-    (this as? JsonPrimitive)?.booleanOrNull
+internal fun JsonElement?.asBooleanOrNull(): Boolean? = (this as? JsonPrimitive)?.booleanOrNull
 
 internal class TelemetrySyncStateSink(
     private val isSyncing: MutableStateFlow<Boolean>,
@@ -87,11 +82,12 @@ internal object TelemetryJsonUtils {
         val scpElem = claims["scp"] ?: claims["scope"] ?: return null
         val scopes = when (scpElem) {
             is JsonArray -> scpElem.mapNotNull { it.asStringOrNull() }
-            is JsonPrimitive -> scpElem.contentOrNull
-                ?.split(Regex("[\\s,]+"))
-                ?.map { it.trim() }
-                ?.filter { it.isNotEmpty() }
-                ?: emptyList()
+            is JsonPrimitive ->
+                scpElem.contentOrNull
+                    ?.split(Regex("[\\s,]+"))
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotEmpty() }
+                    ?: emptyList()
             else -> emptyList()
         }
         return scopes.toSet().takeIf { it.isNotEmpty() }

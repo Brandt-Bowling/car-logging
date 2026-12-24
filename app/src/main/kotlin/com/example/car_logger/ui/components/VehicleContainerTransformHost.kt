@@ -54,10 +54,10 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
 import com.example.car_logger.ui.theme.ExpressiveThemeTokens
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /**
  * Tracks live screen-space bounds of vehicle cards inside the home list without triggering

@@ -5,13 +5,13 @@ import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.services.TeslaChargeSnapshot
 import com.example.car_logger.services.WorkChargeDecision
 import com.example.car_logger.services.WorkLocationConfig
-import kotlinx.serialization.json.JsonObject
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.round
 import kotlin.math.roundToInt
+import kotlinx.serialization.json.JsonObject
 
 internal object TeslaWorkChargeEvaluator {
 
@@ -133,7 +133,7 @@ internal object TeslaWorkChargeEvaluator {
 
         val todayIso = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate().toString()
         val cleanVin = snapshot.vin.replace(Regex("[^A-Za-z0-9]"), "").uppercase(Locale.US).ifBlank { "TESLA" }
-        val sessionId = "tesla_work_${cleanVin}_${todayIso}"
+        val sessionId = "tesla_work_${cleanVin}_$todayIso"
 
         val existingToday = existingSessions.firstOrNull { it.id == sessionId }
         if (existingToday != null) {

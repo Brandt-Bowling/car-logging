@@ -3,12 +3,12 @@ package com.example.car_logger.insights
 import com.example.car_logger.data.insights.GasPriceResolver
 import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
 
 class GasPriceResolverTest {
 

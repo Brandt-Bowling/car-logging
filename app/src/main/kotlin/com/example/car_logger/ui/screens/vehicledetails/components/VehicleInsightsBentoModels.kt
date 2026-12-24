@@ -88,11 +88,9 @@ data class VehicleInsightsBentoState(
     val chargingSharePct: Int = 0,
     val trackedMiles: Int = 0
 ) {
-    fun metricsFor(granularity: InsightsTimeGranularity): VehicleBentoPeriodMetrics {
-        return when (granularity) {
-            InsightsTimeGranularity.MONTHLY -> monthly
-            else -> weekly
-        }
+    fun metricsFor(granularity: InsightsTimeGranularity): VehicleBentoPeriodMetrics = when (granularity) {
+        InsightsTimeGranularity.MONTHLY -> monthly
+        else -> weekly
     }
 }
 

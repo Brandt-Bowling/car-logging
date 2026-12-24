@@ -21,6 +21,7 @@ import com.google.api.services.drive.DriveScopes
 import com.google.auth.http.HttpCredentialsAdapter
 import com.google.auth.oauth2.AccessToken
 import com.google.auth.oauth2.GoogleCredentials
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
@@ -28,7 +29,6 @@ import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.io.ByteArrayOutputStream
 
 data class DriveAccount(
     val email: String,
@@ -82,11 +82,9 @@ interface DriveTokenRevoker {
 }
 
 internal object NoOpDriveAuthorizationClient : DriveAuthorizationClient {
-    override suspend fun authorize(accountEmail: String?): PlatformDriveAuthResult =
-        PlatformDriveAuthResult.Failed("Google Drive authorization client is not configured")
+    override suspend fun authorize(accountEmail: String?): PlatformDriveAuthResult = PlatformDriveAuthResult.Failed("Google Drive authorization client is not configured")
 
-    override fun parseActivityResult(resultCode: Int, data: Intent?): PlatformDriveAuthResult =
-        PlatformDriveAuthResult.Cancelled
+    override fun parseActivityResult(resultCode: Int, data: Intent?): PlatformDriveAuthResult = PlatformDriveAuthResult.Cancelled
 }
 
 internal object NoOpDriveApiClient : DriveApiClient {
@@ -244,15 +242,14 @@ class GoogleDriveApiClient : DriveApiClient {
         }
     }
 
-    override suspend fun fetchUserProfile(accessToken: String): DriveAccount? =
-        runDriveCall(accessToken, fallback = null) { drive ->
-            val about = drive.about().get()
-                .setFields("user(emailAddress,displayName)")
-                .execute()
-            val email = about.user?.emailAddress?.trim()?.takeIf { it.isNotEmpty() } ?: return@runDriveCall null
-            val displayName = about.user?.displayName?.trim()?.takeIf { it.isNotEmpty() }
-            DriveAccount(email = email, displayName = displayName)
-        }
+    override suspend fun fetchUserProfile(accessToken: String): DriveAccount? = runDriveCall(accessToken, fallback = null) { drive ->
+        val about = drive.about().get()
+            .setFields("user(emailAddress,displayName)")
+            .execute()
+        val email = about.user?.emailAddress?.trim()?.takeIf { it.isNotEmpty() } ?: return@runDriveCall null
+        val displayName = about.user?.displayName?.trim()?.takeIf { it.isNotEmpty() }
+        DriveAccount(email = email, displayName = displayName)
+    }
 
     override suspend fun listFolders(
         accessToken: String,
@@ -282,33 +279,31 @@ class GoogleDriveApiClient : DriveApiClient {
         } ?: emptyList()
     }
 
-    override suspend fun listFiles(accessToken: String, folderId: String): List<DriveFileItem> =
-        runDriveCall(accessToken, fallback = emptyList()) { drive ->
-            val query = "'$folderId' in parents and mimeType != 'application/vnd.google-apps.folder' and trashed = false"
-            val result = drive.files().list()
-                .setQ(query)
-                .setSpaces("drive")
-                .setPageSize(200)
-                .setFields("files(id, name, mimeType, size, webViewLink, createdTime)")
-                .execute()
+    override suspend fun listFiles(accessToken: String, folderId: String): List<DriveFileItem> = runDriveCall(accessToken, fallback = emptyList()) { drive ->
+        val query = "'$folderId' in parents and mimeType != 'application/vnd.google-apps.folder' and trashed = false"
+        val result = drive.files().list()
+            .setQ(query)
+            .setSpaces("drive")
+            .setPageSize(200)
+            .setFields("files(id, name, mimeType, size, webViewLink, createdTime)")
+            .execute()
 
-            result.files?.map { file ->
-                DriveFileItem(
-                    id = file.id,
-                    name = file.name,
-                    mimeType = file.mimeType,
-                    size = file.getSize(),
-                    webViewLink = file.webViewLink,
-                    createdTime = file.createdTime?.toStringRfc3339(),
-                    isFolder = false
-                )
-            } ?: emptyList()
-        }
+        result.files?.map { file ->
+            DriveFileItem(
+                id = file.id,
+                name = file.name,
+                mimeType = file.mimeType,
+                size = file.getSize(),
+                webViewLink = file.webViewLink,
+                createdTime = file.createdTime?.toStringRfc3339(),
+                isFolder = false
+            )
+        } ?: emptyList()
+    }
 
-    override suspend fun downloadFileBytes(accessToken: String, fileId: String): ByteArray? =
-        runDriveCall(accessToken, fallback = null) { drive ->
-            val outputStream = ByteArrayOutputStream()
-            drive.files().get(fileId).executeMediaAndDownloadTo(outputStream)
-            outputStream.toByteArray()
-        }
+    override suspend fun downloadFileBytes(accessToken: String, fileId: String): ByteArray? = runDriveCall(accessToken, fallback = null) { drive ->
+        val outputStream = ByteArrayOutputStream()
+        drive.files().get(fileId).executeMediaAndDownloadTo(outputStream)
+        outputStream.toByteArray()
+    }
 }

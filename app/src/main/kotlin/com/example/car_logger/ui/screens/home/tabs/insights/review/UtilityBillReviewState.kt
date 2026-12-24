@@ -129,21 +129,20 @@ class UtilityBillReviewState(
     val hasBreakdownContent: Boolean
         get() = draft != null || editingBill != null || parsedAmount > 0.0 || parsedKwh > 0.0
 
-    fun toBreakdownState(): UtilityBillBreakdownState =
-        UtilityBillBreakdownState(
-            breakdownItems = baseMetadata.breakdownItems,
-            offPeakKwh = baseMetadata.offPeakKwh,
-            onPeakKwh = baseMetadata.onPeakKwh,
-            offPeakSupplyRate = parsedSupplyComponent,
-            onPeakSupplyRate = baseMetadata.onPeakSupplyRate,
-            distributionRatePerKwh = parsedDistComponent,
-            totalAmount = parsedAmount,
-            fixedCharges = parsedFixed,
-            totalKwh = parsedKwh,
-            calculatedEffectiveRate = calculatedRate,
-            useOverrideRate = useOverrideRate,
-            overrideRate = parsedOverride
-        )
+    fun toBreakdownState(): UtilityBillBreakdownState = UtilityBillBreakdownState(
+        breakdownItems = baseMetadata.breakdownItems,
+        offPeakKwh = baseMetadata.offPeakKwh,
+        onPeakKwh = baseMetadata.onPeakKwh,
+        offPeakSupplyRate = parsedSupplyComponent,
+        onPeakSupplyRate = baseMetadata.onPeakSupplyRate,
+        distributionRatePerKwh = parsedDistComponent,
+        totalAmount = parsedAmount,
+        fixedCharges = parsedFixed,
+        totalKwh = parsedKwh,
+        calculatedEffectiveRate = calculatedRate,
+        useOverrideRate = useOverrideRate,
+        overrideRate = parsedOverride
+    )
 
     fun updateProvider(value: String) {
         providerText = value

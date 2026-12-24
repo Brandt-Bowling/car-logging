@@ -279,8 +279,11 @@ private fun DailyChargingSyncRow(
                 },
                 label = {
                     Text(
-                        if (chargerSyncEnabled) "Daily at $formattedSyncTime"
-                        else "Paused ($formattedSyncTime)"
+                        if (chargerSyncEnabled) {
+                            "Daily at $formattedSyncTime"
+                        } else {
+                            "Paused ($formattedSyncTime)"
+                        }
                     )
                 },
                 trailingIcon = {

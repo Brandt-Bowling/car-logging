@@ -87,8 +87,8 @@ import com.example.car_logger.ui.screens.home.tabs.insights.UtilityBillReviewShe
 import com.example.car_logger.ui.screens.home.tabs.insights.UtilityBillSheetMode
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
 import com.example.car_logger.ui.theme.ExpressiveThemeTokens
-import kotlinx.coroutines.CancellationException
 import java.io.File
+import kotlinx.coroutines.CancellationException
 
 @Immutable
 private data class HomeTabFuelActions(
@@ -212,7 +212,10 @@ fun HomeScreen(
     if (showRenameDialog) {
         RenameGarageDialog(
             initialName = garageName,
-            onSave = { viewModel.updateGarageName(it); showRenameDialog = false },
+            onSave = {
+                viewModel.updateGarageName(it)
+                showRenameDialog = false
+            },
             onDismiss = { showRenameDialog = false }
         )
     }
@@ -550,10 +553,12 @@ private fun HomeTabContent(
         targetState = currentTab,
         transitionSpec = {
             val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
-            (slideInHorizontally(
-                initialOffsetX = { fullWidth -> direction * fullWidth / 4 },
-                animationSpec = ExpressiveMotionTokens.SpatialOffsetSpring
-            ) + fadeIn(animationSpec = ExpressiveMotionTokens.SpatialSpring)).togetherWith(
+            (
+                slideInHorizontally(
+                    initialOffsetX = { fullWidth -> direction * fullWidth / 4 },
+                    animationSpec = ExpressiveMotionTokens.SpatialOffsetSpring
+                ) + fadeIn(animationSpec = ExpressiveMotionTokens.SpatialSpring)
+                ).togetherWith(
                 slideOutHorizontally(
                     targetOffsetX = { fullWidth -> -direction * fullWidth / 4 },
                     animationSpec = ExpressiveMotionTokens.SpatialOffsetSpring
@@ -792,4 +797,3 @@ private fun rememberInsightsOuterStripState(
         )
     }
 }
-

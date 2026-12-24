@@ -25,6 +25,7 @@ import com.example.car_logger.services.SyncSchedulerController
 import com.example.car_logger.services.WallConnectorType
 import com.example.car_logger.services.WorkLocationGeocodeResult
 import com.example.car_logger.services.WorkLocationGeocoder
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -36,7 +37,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 class SettingsViewModel(
     private val carDao: CarDao,
@@ -252,8 +252,11 @@ class SettingsViewModel(
     fun setDailyPollEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesManager.setDailyPollEnabled(enabled)
-            if (enabled) syncSchedulerController.scheduleDailyOdometerPoll()
-            else syncSchedulerController.cancelDailyOdometerPoll()
+            if (enabled) {
+                syncSchedulerController.scheduleDailyOdometerPoll()
+            } else {
+                syncSchedulerController.cancelDailyOdometerPoll()
+            }
         }
     }
 
@@ -405,25 +408,20 @@ class SettingsViewModel(
 
     fun syncWallConnectors() = viewModelScope.launch { chargingActions.syncWallConnectors() }
 
-    fun assignWallConnector(connectorType: WallConnectorType, selected: Car) =
-        viewModelScope.launch { chargingActions.assignWallConnector(connectorType, selected) }
+    fun assignWallConnector(connectorType: WallConnectorType, selected: Car) = viewModelScope.launch { chargingActions.assignWallConnector(connectorType, selected) }
 
     fun openChargerSyncTimePicker() {
         val home = uiState.value.homeCharging
         _dialogState.value = SettingsDialogState.ChargerSyncTimePicker(home.chargerSyncHour, home.chargerSyncMinute)
     }
 
-    fun setChargerSyncEnabled(enabled: Boolean) =
-        viewModelScope.launch { chargingActions.setChargerSyncEnabled(enabled) }
+    fun setChargerSyncEnabled(enabled: Boolean) = viewModelScope.launch { chargingActions.setChargerSyncEnabled(enabled) }
 
-    fun saveChargerSyncTime(hour: Int, minute: Int) =
-        viewModelScope.launch { chargingActions.saveChargerSyncTime(hour, minute) }
+    fun saveChargerSyncTime(hour: Int, minute: Int) = viewModelScope.launch { chargingActions.saveChargerSyncTime(hour, minute) }
 
-    fun syncWorkCharging(forceWake: Boolean = false) =
-        viewModelScope.launch { chargingActions.syncWorkCharging(forceWake) }
+    fun syncWorkCharging(forceWake: Boolean = false) = viewModelScope.launch { chargingActions.syncWorkCharging(forceWake) }
 
-    fun setWorkChargingSyncEnabled(enabled: Boolean) =
-        viewModelScope.launch { chargingActions.setWorkChargingSyncEnabled(enabled) }
+    fun setWorkChargingSyncEnabled(enabled: Boolean) = viewModelScope.launch { chargingActions.setWorkChargingSyncEnabled(enabled) }
 
     fun openWorkWindowPicker(isStart: Boolean) {
         val work = uiState.value.workCharging
@@ -434,8 +432,7 @@ class SettingsViewModel(
         )
     }
 
-    fun saveWorkChargingWindow(isStart: Boolean, hour: Int, minute: Int) =
-        viewModelScope.launch { chargingActions.saveWorkChargingWindow(isStart, hour, minute) }
+    fun saveWorkChargingWindow(isStart: Boolean, hour: Int, minute: Int) = viewModelScope.launch { chargingActions.saveWorkChargingWindow(isStart, hour, minute) }
 
     fun toggleWorkChargingWeekdaysOnly() {
         viewModelScope.launch {
@@ -745,6 +742,5 @@ class SettingsViewModel(
         }
     }
 
-    private suspend fun currentCars(): List<Car> =
-        uiState.value.vehicleSync.cars.ifEmpty { carDao.getAllCarsList().map(CarEntity::toModel) }
+    private suspend fun currentCars(): List<Car> = uiState.value.vehicleSync.cars.ifEmpty { carDao.getAllCarsList().map(CarEntity::toModel) }
 }

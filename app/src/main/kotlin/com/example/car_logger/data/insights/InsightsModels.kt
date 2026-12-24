@@ -109,12 +109,11 @@ data class GasComparisonData(
     }
 }
 
-internal fun formatBaselineMpgLabel(mpg: Float): String =
-    if (mpg == mpg.toInt().toFloat()) {
-        "${mpg.toInt()} MPG"
-    } else {
-        "${String.format(Locale.US, "%.1f", mpg)} MPG"
-    }
+internal fun formatBaselineMpgLabel(mpg: Float): String = if (mpg == mpg.toInt().toFloat()) {
+    "${mpg.toInt()} MPG"
+} else {
+    "${String.format(Locale.US, "%.1f", mpg)} MPG"
+}
 
 data class PeriodChargingLogItem(
     val session: ChargingSessionEntity,

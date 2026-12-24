@@ -7,9 +7,9 @@ import com.example.car_logger.services.ai.GeminiHttpClient
 import com.example.car_logger.services.ai.ReceiptParserService
 import com.example.car_logger.services.ai.SmartDocumentScanService
 import com.example.car_logger.services.ai.VehicleImageGeneratorService
+import java.time.LocalDate
 import kotlinx.serialization.Serializable
 import okhttp3.OkHttpClient
-import java.time.LocalDate
 
 @Serializable
 data class ParsedReceiptResult(
@@ -36,38 +36,31 @@ class GeminiAiService(
     private val smartDocumentScanService = SmartDocumentScanService(preferencesManager, httpClient)
 
     companion object {
-        fun parseImageGenerationError(statusCode: Int, rawBody: String): String =
-            GeminiHttpClient.parseImageGenerationError(statusCode, rawBody)
+        fun parseImageGenerationError(statusCode: Int, rawBody: String): String = GeminiHttpClient.parseImageGenerationError(statusCode, rawBody)
 
-        fun parseDocumentParsingError(statusCode: Int, rawBody: String): String =
-            GeminiHttpClient.parseDocumentParsingError(statusCode, rawBody)
+        fun parseDocumentParsingError(statusCode: Int, rawBody: String): String = GeminiHttpClient.parseDocumentParsingError(statusCode, rawBody)
 
         internal fun parseChargerUsageJsonResponse(
             rawJson: String,
             fileName: String,
             fallbackDateIso: String = LocalDate.now().toString()
-        ): List<ParsedChargingSessionDraft> =
-            ElectricityAiParserService.parseChargerUsageJsonResponse(rawJson, fileName, fallbackDateIso)
+        ): List<ParsedChargingSessionDraft> = ElectricityAiParserService.parseChargerUsageJsonResponse(rawJson, fileName, fallbackDateIso)
 
         internal fun parseUtilityBillJsonResponse(
             rawJson: String,
             fileName: String
-        ): ParsedUtilityBillDraft =
-            ElectricityAiParserService.parseUtilityBillJsonResponse(rawJson, fileName)
+        ): ParsedUtilityBillDraft = ElectricityAiParserService.parseUtilityBillJsonResponse(rawJson, fileName)
 
-        internal fun parseReceiptJsonResponse(rawJson: String): ParsedReceiptResult =
-            ReceiptParserService.parseReceiptJsonResponse(rawJson)
+        internal fun parseReceiptJsonResponse(rawJson: String): ParsedReceiptResult = ReceiptParserService.parseReceiptJsonResponse(rawJson)
 
-        fun parseFromFileName(fileName: String): ParsedReceiptResult =
-            ReceiptParserService.parseFromFileName(fileName)
+        fun parseFromFileName(fileName: String): ParsedReceiptResult = ReceiptParserService.parseFromFileName(fileName)
     }
 
     suspend fun parseReceipt(
         fileName: String,
         mimeType: String,
         fileBytes: ByteArray?
-    ): ParsedReceiptResult =
-        receiptParserService.parseReceipt(fileName, mimeType, fileBytes)
+    ): ParsedReceiptResult = receiptParserService.parseReceipt(fileName, mimeType, fileBytes)
 
     fun buildVehiclePrompt(
         year: Int,
@@ -76,34 +69,29 @@ class GeminiAiService(
         color: String,
         trim: String? = null,
         environment: String = "clean paved driveway"
-    ): String =
-        vehicleImageGeneratorService.buildVehiclePrompt(year, make, model, color, trim, environment)
+    ): String = vehicleImageGeneratorService.buildVehiclePrompt(year, make, model, color, trim, environment)
 
     suspend fun generateVehicleImage(
         prompt: String,
         aspectRatio: String = "16:9"
-    ): Result<ByteArray> =
-        vehicleImageGeneratorService.generateVehicleImage(prompt, aspectRatio)
+    ): Result<ByteArray> = vehicleImageGeneratorService.generateVehicleImage(prompt, aspectRatio)
 
     suspend fun parseUtilityBill(
         fileName: String,
         mimeType: String,
         fileBytes: ByteArray?
-    ): ParsedUtilityBillDraft =
-        electricityAiParserService.parseUtilityBill(fileName, mimeType, fileBytes)
+    ): ParsedUtilityBillDraft = electricityAiParserService.parseUtilityBill(fileName, mimeType, fileBytes)
 
     suspend fun parseChargerUsage(
         fileName: String,
         mimeType: String,
         fileBytes: ByteArray?
-    ): ParsedChargerImportResult =
-        electricityAiParserService.parseChargerUsage(fileName, mimeType, fileBytes)
+    ): ParsedChargerImportResult = electricityAiParserService.parseChargerUsage(fileName, mimeType, fileBytes)
 
     suspend fun classifyAndExtractDocument(
         fileName: String,
         mimeType: String,
         fileBytes: ByteArray?,
         activeVehicles: List<ScanVehicleHint>
-    ): SmartDocumentScanResult =
-        smartDocumentScanService.classifyAndExtractDocument(fileName, mimeType, fileBytes, activeVehicles)
+    ): SmartDocumentScanResult = smartDocumentScanService.classifyAndExtractDocument(fileName, mimeType, fileBytes, activeVehicles)
 }

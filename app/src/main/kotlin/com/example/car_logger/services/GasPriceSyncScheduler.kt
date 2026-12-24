@@ -33,8 +33,10 @@ object GasPriceSyncScheduler {
             .build()
 
         val workRequest = PeriodicWorkRequestBuilder<DailyGasPriceSyncWorker>(
-            24, TimeUnit.HOURS,
-            15, TimeUnit.MINUTES
+            24,
+            TimeUnit.HOURS,
+            15,
+            TimeUnit.MINUTES
         )
             .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
             .setConstraints(constraints)

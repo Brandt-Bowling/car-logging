@@ -29,6 +29,8 @@ import com.example.car_logger.services.WorkLocationGeocoder
 import com.example.car_logger.ui.screens.home.tabs.settings.SettingsDialogState
 import com.example.car_logger.ui.screens.home.tabs.settings.SettingsUiEvent
 import com.example.car_logger.ui.screens.home.tabs.settings.SettingsViewModel
+import java.io.File
+import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -60,8 +62,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
-import java.time.ZoneId
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
@@ -113,17 +113,19 @@ class SettingsViewModelTest {
         val odometerSyncService = OdometerSyncService(preferencesManager = prefs, carDao = carDao)
         val snapshotDao = gasPriceSnapshotDao ?: GasPriceSyncServiceTest.FakeGasPriceSnapshotDao()
         val mockHttpClient = OkHttpClient.Builder()
-            .addInterceptor(Interceptor { chain ->
-                val req = chain.request()
-                val (code, body) = httpHandler?.invoke(req) ?: (200 to "{}")
-                Response.Builder()
-                    .request(req)
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(code)
-                    .message("HTTP $code")
-                    .body(body.toResponseBody("application/json".toMediaType()))
-                    .build()
-            })
+            .addInterceptor(
+                Interceptor { chain ->
+                    val req = chain.request()
+                    val (code, body) = httpHandler?.invoke(req) ?: (200 to "{}")
+                    Response.Builder()
+                        .request(req)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(code)
+                        .message("HTTP $code")
+                        .body(body.toResponseBody("application/json".toMediaType()))
+                        .build()
+                }
+            )
             .build()
         val gasPriceSyncService = GasPriceSyncService(
             preferencesManager = prefs,

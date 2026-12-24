@@ -4,11 +4,11 @@ import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.TeslaWallConnectorDevice
 import com.example.car_logger.services.WallConnectorType
+import java.util.Locale
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import java.util.Locale
 
 internal object WallConnectorDeviceParser {
 

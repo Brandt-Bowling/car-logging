@@ -81,21 +81,20 @@ data class UtilityBillDetailUiModel(
 
 object UtilityBillDetailMapper {
 
-    fun toBreakdownState(bill: UtilityBillEntity): UtilityBillBreakdownState =
-        UtilityBillBreakdownState(
-            breakdownItems = UtilityBillBreakdownCodec.decodeLineItems(bill.breakdownItemsJson),
-            offPeakKwh = bill.offPeakKwh,
-            onPeakKwh = bill.onPeakKwh,
-            offPeakSupplyRate = bill.offPeakSupplyRate,
-            onPeakSupplyRate = bill.onPeakSupplyRate,
-            distributionRatePerKwh = bill.distributionRatePerKwh,
-            totalAmount = bill.totalAmount,
-            fixedCharges = bill.fixedCharges,
-            totalKwh = bill.totalKwh,
-            calculatedEffectiveRate = bill.calculatedRate,
-            useOverrideRate = bill.overrideRate != null,
-            overrideRate = bill.overrideRate
-        )
+    fun toBreakdownState(bill: UtilityBillEntity): UtilityBillBreakdownState = UtilityBillBreakdownState(
+        breakdownItems = UtilityBillBreakdownCodec.decodeLineItems(bill.breakdownItemsJson),
+        offPeakKwh = bill.offPeakKwh,
+        onPeakKwh = bill.onPeakKwh,
+        offPeakSupplyRate = bill.offPeakSupplyRate,
+        onPeakSupplyRate = bill.onPeakSupplyRate,
+        distributionRatePerKwh = bill.distributionRatePerKwh,
+        totalAmount = bill.totalAmount,
+        fixedCharges = bill.fixedCharges,
+        totalKwh = bill.totalKwh,
+        calculatedEffectiveRate = bill.calculatedRate,
+        useOverrideRate = bill.overrideRate != null,
+        overrideRate = bill.overrideRate
+    )
 
     fun toDetailUiModel(
         bill: UtilityBillEntity,

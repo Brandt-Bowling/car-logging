@@ -160,8 +160,11 @@ internal class TelemetryPreferencesStore(
         clientSecret: String?,
         accessToken: String?
     ) {
-        if (clientId.isNullOrBlank()) remove(provider.clientId)
-        else this[provider.clientId] = clientId.trim()
+        if (clientId.isNullOrBlank()) {
+            remove(provider.clientId)
+        } else {
+            this[provider.clientId] = clientId.trim()
+        }
 
         secretStorage.setEncryptedSecret(this, provider.clientSecret, clientSecret)
 
@@ -183,8 +186,7 @@ internal class TelemetryPreferencesStore(
         }
     }
 
-    suspend fun getSmartcarCredentials(): Pair<String?, String?> =
-        getProviderCredentials(smartcarProviderKeys)
+    suspend fun getSmartcarCredentials(): Pair<String?, String?> = getProviderCredentials(smartcarProviderKeys)
 
     suspend fun setSmartcarCredentials(clientId: String?, clientSecret: String?, accessToken: String? = null) {
         dataStore.edit { prefs ->
@@ -198,8 +200,7 @@ internal class TelemetryPreferencesStore(
         }
     }
 
-    suspend fun getSmartcarTokens(): Triple<String?, String?, Long> =
-        getProviderTokens(smartcarProviderKeys)
+    suspend fun getSmartcarTokens(): Triple<String?, String?, Long> = getProviderTokens(smartcarProviderKeys)
 
     suspend fun getSmartcarVehicleId(): String? = dataStore.data.map { it[PreferencesManager.KEY_SMARTCAR_VEHICLE_ID] }.first()
 
@@ -248,8 +249,7 @@ internal class TelemetryPreferencesStore(
         }
     }
 
-    suspend fun getTeslaCredentials(): Pair<String?, String?> =
-        getProviderCredentials(teslaProviderKeys)
+    suspend fun getTeslaCredentials(): Pair<String?, String?> = getProviderCredentials(teslaProviderKeys)
 
     suspend fun setTeslaCredentials(clientId: String?, clientSecret: String?, accessToken: String? = null) {
         dataStore.edit { prefs ->
@@ -261,8 +261,7 @@ internal class TelemetryPreferencesStore(
         saveProviderTokens(teslaProviderKeys, accessToken, refreshToken, expiresInSeconds)
     }
 
-    suspend fun getTeslaTokens(): Triple<String?, String?, Long> =
-        getProviderTokens(teslaProviderKeys)
+    suspend fun getTeslaTokens(): Triple<String?, String?, Long> = getProviderTokens(teslaProviderKeys)
 
     suspend fun disconnectTesla() {
         dataStore.edit { prefs ->

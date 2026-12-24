@@ -110,16 +110,14 @@ object ElectricityImportParser {
         else -> VENUE_HOME
     }
 
-    fun isAutomatedSyncBatch(session: ChargingSessionEntity): Boolean {
-        return session.uploadBatchId == AUTO_WALL_CONNECTOR_BATCH_ID ||
-            session.uploadBatchId == AUTO_WORK_CHARGING_BATCH_ID ||
-            session.uploadBatchId == AUTO_SUPERCHARGER_BATCH_ID ||
-            session.uploadBatchId == AUTO_SMARTCAR_CHARGING_BATCH_ID ||
-            session.id.startsWith("twc_") ||
-            session.id.startsWith("tesla_work_") ||
-            session.id.startsWith("sc_tesla_") ||
-            session.id.startsWith("sc_smartcar_")
-    }
+    fun isAutomatedSyncBatch(session: ChargingSessionEntity): Boolean = session.uploadBatchId == AUTO_WALL_CONNECTOR_BATCH_ID ||
+        session.uploadBatchId == AUTO_WORK_CHARGING_BATCH_ID ||
+        session.uploadBatchId == AUTO_SUPERCHARGER_BATCH_ID ||
+        session.uploadBatchId == AUTO_SMARTCAR_CHARGING_BATCH_ID ||
+        session.id.startsWith("twc_") ||
+        session.id.startsWith("tesla_work_") ||
+        session.id.startsWith("sc_tesla_") ||
+        session.id.startsWith("sc_smartcar_")
 
     fun calculateVariableBlendedRate(
         totalAmount: Double,
@@ -205,9 +203,7 @@ object ElectricityImportParser {
         return ld.atTime(23, 59, 59, 999_000_000).atZone(zoneId).toInstant().toEpochMilli()
     }
 
-    fun formatEpochMsToIsoDate(epochMs: Long, zoneId: ZoneId = ZoneId.systemDefault()): String {
-        return Instant.ofEpochMilli(epochMs).atZone(zoneId).toLocalDate().format(isoDateFormatter)
-    }
+    fun formatEpochMsToIsoDate(epochMs: Long, zoneId: ZoneId = ZoneId.systemDefault()): String = Instant.ofEpochMilli(epochMs).atZone(zoneId).toLocalDate().format(isoDateFormatter)
 
     fun formatPeriodShort(
         startMs: Long,

@@ -4,12 +4,12 @@ import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.services.SmartcarChargeRecord
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.round
 import kotlin.math.roundToLong
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 
 internal object SmartcarDcChargingParser {
 

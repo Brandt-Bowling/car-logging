@@ -665,10 +665,8 @@ private fun formatLogTimestamp(
     return ElectricityImportParser.formatPeriodShort(session.startDateMs, session.endDateMs, zoneId)
 }
 
-private fun formatSheetKwh(kwh: Double): String {
-    return if (kwh >= 100.0) {
-        String.format(Locale.US, "%.0f", kwh)
-    } else {
-        String.format(Locale.US, "%.1f", kwh)
-    }
+private fun formatSheetKwh(kwh: Double): String = if (kwh >= 100.0) {
+    String.format(Locale.US, "%.0f", kwh)
+} else {
+    String.format(Locale.US, "%.1f", kwh)
 }

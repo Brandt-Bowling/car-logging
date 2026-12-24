@@ -34,11 +34,11 @@ import com.example.car_logger.services.GoogleDriveService
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.SyncSchedulerController
 import com.example.car_logger.services.WorkLocationGeocoder
+import java.io.ByteArrayInputStream
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import okhttp3.OkHttpClient
-import java.io.ByteArrayInputStream
-import java.util.concurrent.TimeUnit
 
 class AppContainer private constructor(
     context: Context?,
@@ -67,8 +67,7 @@ class AppContainer private constructor(
 
     private val appContext: Context? = context?.let { it.applicationContext ?: it }
 
-    private fun requireAppContext(): Context =
-        checkNotNull(appContext) { "AppContainer requires an Android Context for this dependency" }
+    private fun requireAppContext(): Context = checkNotNull(appContext) { "AppContainer requires an Android Context for this dependency" }
 
     val httpClient: OkHttpClient by lazy { defaultHttpClient }
 
@@ -308,12 +307,9 @@ class AppContainer private constructor(
                     uriContentReader = uriContentReader
                 ),
             garageBackupControllerOverride = garageBackupController ?: object : GarageBackupController {
-                override suspend fun exportBackup(uri: android.net.Uri): BackupSummary =
-                    BackupSummary(0, 0, 0, 0, 0, 0, 0)
-                override suspend fun importBackup(uri: android.net.Uri): BackupSummary =
-                    BackupSummary(0, 0, 0, 0, 0, 0, 0)
-                override suspend fun loadMockData(): BackupSummary =
-                    BackupSummary(0, 0, 0, 0, 0, 0, 0)
+                override suspend fun exportBackup(uri: android.net.Uri): BackupSummary = BackupSummary(0, 0, 0, 0, 0, 0, 0)
+                override suspend fun importBackup(uri: android.net.Uri): BackupSummary = BackupSummary(0, 0, 0, 0, 0, 0, 0)
+                override suspend fun loadMockData(): BackupSummary = BackupSummary(0, 0, 0, 0, 0, 0, 0)
                 override suspend fun resetDatabase() = Unit
             },
             comparisonVehicleCatalogOverride = comparisonVehicleCatalog ?: ComparisonVehicleCatalog(

@@ -14,14 +14,13 @@ internal data class ElectricityRateConfig(
     val useCustomElectricityRate: Boolean,
     val zoneId: ZoneId
 ) {
-    fun resolveRate(targetMs: Long): ResolvedBillRate =
-        UtilityRateResolver.resolveRateForTimestamp(
-            targetMs = targetMs,
-            utilityBills = utilityBills,
-            defaultElectricityRate = defaultElectricityRate,
-            useCustomElectricityRate = useCustomElectricityRate,
-            zoneId = zoneId
-        )
+    fun resolveRate(targetMs: Long): ResolvedBillRate = UtilityRateResolver.resolveRateForTimestamp(
+        targetMs = targetMs,
+        utilityBills = utilityBills,
+        defaultElectricityRate = defaultElectricityRate,
+        useCustomElectricityRate = useCustomElectricityRate,
+        zoneId = zoneId
+    )
 }
 
 internal data class InsightsCalculationInput(

@@ -19,8 +19,7 @@ object InsightsCalculationEngine {
 
     private val zoneId = ZoneId.systemDefault()
 
-    fun resolveActiveCars(cars: List<Car>): List<Car> =
-        cars.filter { !it.isArchived }.ifEmpty { cars }
+    fun resolveActiveCars(cars: List<Car>): List<Car> = cars.filter { !it.isArchived }.ifEmpty { cars }
 
     fun computeUiState(
         cars: List<Car>,
@@ -227,16 +226,14 @@ object InsightsCalculationEngine {
         )
     }
 
-    private fun filterTelemetryLogs(allLogs: List<OdometerLogEntity>): List<OdometerLogEntity> =
-        allLogs.filter {
-            it.source != "MAINTENANCE" &&
-                it.source != "INITIAL" &&
-                !it.id.startsWith("rec_") &&
-                !it.id.startsWith("car_odo_")
-        }
+    private fun filterTelemetryLogs(allLogs: List<OdometerLogEntity>): List<OdometerLogEntity> = allLogs.filter {
+        it.source != "MAINTENANCE" &&
+            it.source != "INITIAL" &&
+            !it.id.startsWith("rec_") &&
+            !it.id.startsWith("car_odo_")
+    }
 
-    private fun carLogsFor(car: Car?, telemetryLogs: List<OdometerLogEntity>): List<OdometerLogEntity> =
-        if (car != null) telemetryLogs.filter { it.carId == car.id }.sortedBy { it.timestamp } else emptyList()
+    private fun carLogsFor(car: Car?, telemetryLogs: List<OdometerLogEntity>): List<OdometerLogEntity> = if (car != null) telemetryLogs.filter { it.carId == car.id }.sortedBy { it.timestamp } else emptyList()
 
     private fun resolveEligibleLogs(
         selectedCarId: String?,
@@ -476,8 +473,10 @@ object InsightsCalculationEngine {
         } ?: today
         val effectiveRangeEndDay = if (
             input.periodOffset == 0 &&
-            (input.granularity == InsightsTimeGranularity.YTD ||
-                input.granularity == InsightsTimeGranularity.THREE_MONTHS) &&
+            (
+                input.granularity == InsightsTimeGranularity.YTD ||
+                    input.granularity == InsightsTimeGranularity.THREE_MONTHS
+                ) &&
             rawWindowEndDay.isAfter(today) &&
             !today.isBefore(windowStartDay)
         ) {
@@ -623,8 +622,7 @@ object InsightsCalculationEngine {
         granularity: InsightsTimeGranularity,
         periodOffset: Int,
         now: LocalDate = LocalDate.now(zoneId)
-    ): ObservationWindowDisplayLabel =
-        InsightsDateIntervals.formatCompactObservationWindowLabel(granularity, periodOffset, now)
+    ): ObservationWindowDisplayLabel = InsightsDateIntervals.formatCompactObservationWindowLabel(granularity, periodOffset, now)
 
     fun resolveObservationWindowLabel(
         state: InsightsUiState,

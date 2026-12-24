@@ -22,6 +22,7 @@ import com.example.car_logger.services.GeminiAiService
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.SyncSchedulerController
 import com.example.car_logger.services.WorkChargingSyncScheduler
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,7 +36,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
 class DiFoundationAndHttpPoolTest {
 
@@ -99,8 +99,7 @@ class DiFoundationAndHttpPoolTest {
         val payload = byteArrayOf(0x25, 0x50, 0x44, 0x46)
         val fakeReader = object : UriContentReader {
             override fun resolveFileName(uri: Uri): String? = uri.lastPathSegment
-            override fun resolveMimeType(uri: Uri, fileName: String): String =
-                AndroidUriContentReader.inferMimeTypeFromFileName(fileName)
+            override fun resolveMimeType(uri: Uri, fileName: String): String = AndroidUriContentReader.inferMimeTypeFromFileName(fileName)
             override fun readBytes(uri: Uri): ByteArray = payload
         }
 

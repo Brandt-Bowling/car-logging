@@ -15,8 +15,7 @@ internal object GasComparisonDisplayFormatter {
 
     private const val RATE_EPSILON = 0.001f
 
-    fun formatGasPriceChipValue(gasPrice: Float): String =
-        "$${String.format(Locale.US, "%.2f", gasPrice)}/gal"
+    fun formatGasPriceChipValue(gasPrice: Float): String = "$${String.format(Locale.US, "%.2f", gasPrice)}/gal"
 
     fun formatGasPriceSubtitle(gasPrice: Float, overrideSubtitle: String? = null): String {
         val trimmed = overrideSubtitle?.trim()
@@ -41,8 +40,7 @@ internal object GasComparisonDisplayFormatter {
         }
     }
 
-    fun formatCurrency(amount: Double): String =
-        "$${String.format(Locale.US, "%.2f", amount)}"
+    fun formatCurrency(amount: Double): String = "$${String.format(Locale.US, "%.2f", amount)}"
 
     fun formatActualChargingCost(item: VehicleGasComparisonItem): String {
         val cost = item.chargingCost
@@ -53,8 +51,7 @@ internal object GasComparisonDisplayFormatter {
         }
     }
 
-    fun formatWinterLossPercent(lossPct: Float): String =
-        "${lossPct.roundToInt()}%"
+    fun formatWinterLossPercent(lossPct: Float): String = "${lossPct.roundToInt()}%"
 
     fun formatAllVehiclesComparisonLabel(item: VehicleGasComparisonItem): String {
         val base = if (item.hasAssignedComparisonVehicle || !item.comparisonVehicleLabel.contains("MPG")) {
@@ -91,8 +88,7 @@ internal object GasComparisonDisplayFormatter {
         return top to bottom
     }
 
-    fun splitPillInnerRadiusDp(isPressed: Boolean): Float =
-        if (isPressed) 16f else 4f
+    fun splitPillInnerRadiusDp(isPressed: Boolean): Float = if (isPressed) 16f else 4f
 
     fun resolveVehicleAccentSlot(
         carId: String,

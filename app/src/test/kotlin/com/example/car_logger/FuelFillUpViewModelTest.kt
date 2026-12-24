@@ -38,6 +38,8 @@ import com.example.car_logger.telemetry.TelemetryTestFixtures
 import com.example.car_logger.ui.screens.home.HomeFabAction
 import com.example.car_logger.ui.screens.home.HomeViewModel
 import com.example.car_logger.ui.screens.home.SmartScanFallbackReason
+import java.io.ByteArrayInputStream
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -75,8 +77,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.ByteArrayInputStream
-import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FuelFillUpViewModelTest {
@@ -511,8 +511,7 @@ class FuelFillUpViewModelTest {
         private val mimesByUri: Map<String, String> = emptyMap()
     ) : UriContentReader {
         override fun resolveFileName(uri: Uri): String? = namesByUri[uri.toString()] ?: uri.lastPathSegment
-        override fun resolveMimeType(uri: Uri, fileName: String): String =
-            mimesByUri[uri.toString()] ?: "application/octet-stream"
+        override fun resolveMimeType(uri: Uri, fileName: String): String = mimesByUri[uri.toString()] ?: "application/octet-stream"
         override fun readBytes(uri: Uri): ByteArray? = bytesByUri[uri.toString()]
     }
 
@@ -534,10 +533,8 @@ class FuelFillUpViewModelTest {
         val fillUpsFlow = MutableStateFlow<List<FuelFillUpEntity>>(emptyList())
         override fun getAllFillUps(): Flow<List<FuelFillUpEntity>> = fillUpsFlow
         override suspend fun getAllFillUpsList(): List<FuelFillUpEntity> = fillUpsFlow.value
-        override fun getFillUpsForCar(carId: String): Flow<List<FuelFillUpEntity>> =
-            fillUpsFlow.map { list -> list.filter { it.carId == carId } }
-        override suspend fun getFillUpById(id: String): FuelFillUpEntity? =
-            fillUpsFlow.value.firstOrNull { it.id == id }
+        override fun getFillUpsForCar(carId: String): Flow<List<FuelFillUpEntity>> = fillUpsFlow.map { list -> list.filter { it.carId == carId } }
+        override suspend fun getFillUpById(id: String): FuelFillUpEntity? = fillUpsFlow.value.firstOrNull { it.id == id }
         override suspend fun insertFillUp(fillUp: FuelFillUpEntity) {
             fillUpsFlow.value = fillUpsFlow.value.filterNot { it.id == fillUp.id } + fillUp
         }
@@ -563,9 +560,15 @@ class FuelFillUpViewModelTest {
         override suspend fun getLatestLogForCar(carId: String): OdometerLogEntity? = null
         override suspend fun deleteNonTelemetryLogs() = Unit
         override suspend fun getLogCount(): Int = insertedLogs.size
-        override suspend fun insertLog(log: OdometerLogEntity) { insertedLogs += log }
-        override suspend fun insertLogs(logs: List<OdometerLogEntity>) { insertedLogs += logs }
-        override suspend fun deleteLogById(id: String) { insertedLogs.removeAll { it.id == id } }
+        override suspend fun insertLog(log: OdometerLogEntity) {
+            insertedLogs += log
+        }
+        override suspend fun insertLogs(logs: List<OdometerLogEntity>) {
+            insertedLogs += logs
+        }
+        override suspend fun deleteLogById(id: String) {
+            insertedLogs.removeAll { it.id == id }
+        }
         override suspend fun deleteLogsForCar(carId: String) = Unit
         override suspend fun deleteAllLogs() = Unit
     }

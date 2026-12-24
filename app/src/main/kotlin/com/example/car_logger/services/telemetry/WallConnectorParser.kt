@@ -6,10 +6,10 @@ import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.services.TeslaWallConnectorChargeSession
 import com.example.car_logger.services.TeslaWallConnectorDevice
 import com.example.car_logger.services.WallConnectorType
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
 import java.time.ZoneId
 import kotlin.math.round
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 
 internal object WallConnectorParser {
 
@@ -172,7 +172,7 @@ internal object WallConnectorParser {
             val chargerKey = (raw.din ?: matchedDevice?.din ?: "${raw.energySiteId}_${connectorType.name}")
                 .replace(Regex("[^A-Za-z0-9_-]"), "_")
             val startEpochSec = raw.startDateMs / 1000L
-            val sessionId = "twc_${chargerKey}_${startEpochSec}"
+            val sessionId = "twc_${chargerKey}_$startEpochSec"
 
             if (!seenIds.add(sessionId)) continue
 

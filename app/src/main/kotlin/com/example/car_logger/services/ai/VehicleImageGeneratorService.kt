@@ -2,12 +2,12 @@ package com.example.car_logger.services.ai
 
 import android.util.Log
 import com.example.car_logger.data.local.PreferencesManager
+import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.util.Base64
 
 internal class VehicleImageGeneratorService(
     private val preferencesManager: PreferencesManager? = null,

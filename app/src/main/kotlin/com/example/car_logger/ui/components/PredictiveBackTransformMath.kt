@@ -301,8 +301,7 @@ object PredictiveBackTransformCalculator {
         )
     }
 
-    internal fun lerpFloat(start: Float, end: Float, fraction: Float): Float =
-        start + (end - start) * fraction
+    internal fun lerpFloat(start: Float, end: Float, fraction: Float): Float = start + (end - start) * fraction
 
     internal fun lerpRect(start: Rect, end: Rect, fraction: Float): Rect = Rect(
         left = lerpFloat(start.left, end.left, fraction),

@@ -7,13 +7,13 @@ import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.SmartcarDcSyncResult
+import java.time.Instant
+import java.time.ZoneId
+import kotlin.math.round
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.time.Instant
-import java.time.ZoneId
-import kotlin.math.round
 
 internal class SmartcarDcChargingSyncer(
     private val preferencesManager: PreferencesManager,
@@ -135,7 +135,7 @@ internal class SmartcarDcChargingSyncer(
         val todayIso = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate().toString()
         val roundedKwh = round(energyAddedKwh * 100.0) / 100.0
         val cleanCarKey = (targetCar?.id ?: vehicleId).replace(Regex("[^A-Za-z0-9_-]"), "_")
-        val sessionId = "sc_smartcar_live_${cleanCarKey}_${todayIso}"
+        val sessionId = "sc_smartcar_live_${cleanCarKey}_$todayIso"
         val fp = ElectricityImportParser.buildFingerprint(
             startDateMs = nowMs,
             endDateMs = nowMs,

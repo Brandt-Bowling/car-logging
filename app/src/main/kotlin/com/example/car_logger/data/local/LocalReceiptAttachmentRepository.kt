@@ -2,11 +2,11 @@ package com.example.car_logger.data.local
 
 import android.content.Context
 import android.net.Uri
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class LocalReceiptAttachmentRepository internal constructor(
     private val receiptsDir: File,
@@ -23,10 +23,9 @@ class LocalReceiptAttachmentRepository internal constructor(
     companion object {
         internal const val DIR_NAME = "receipt_attachments"
 
-        private fun sanitizePrefix(prefix: String): String =
-            prefix.replace(Regex("[^a-zA-Z0-9_-]+"), "_")
-                .trim('_')
-                .ifEmpty { "receipt" }
+        private fun sanitizePrefix(prefix: String): String = prefix.replace(Regex("[^a-zA-Z0-9_-]+"), "_")
+            .trim('_')
+            .ifEmpty { "receipt" }
 
         private fun inferExtension(fileName: String?, mimeType: String?): String {
             val normalizedMime = mimeType?.trim()?.lowercase(Locale.US)

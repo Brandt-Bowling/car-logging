@@ -6,11 +6,11 @@ import com.example.car_logger.data.local.dao.OdometerLogDao
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.OdometerSyncResult
 import com.example.car_logger.services.OdometerSyncService
+import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import java.util.Locale
-import kotlin.math.roundToInt
 
 internal class TeslaOdometerSyncer(
     private val preferencesManager: PreferencesManager,

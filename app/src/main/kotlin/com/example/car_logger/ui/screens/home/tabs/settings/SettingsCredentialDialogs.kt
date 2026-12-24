@@ -264,7 +264,9 @@ private fun TeslaOptionalScopesBlock(
             onClick = onToggleChargingScope,
             leadingIcon = if (includeChargingHistoryScope) {
                 { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-            } else null,
+            } else {
+                null
+            },
             label = {
                 Text(
                     text = "Supercharger history (vehicle_charging_cmds)",
@@ -278,7 +280,9 @@ private fun TeslaOptionalScopesBlock(
             onClick = onToggleLocationScope,
             leadingIcon = if (includeLocationScope) {
                 { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-            } else null,
+            } else {
+                null
+            },
             label = {
                 Text(
                     text = "Work GPS (vehicle_location)",

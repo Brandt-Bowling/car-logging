@@ -7,15 +7,15 @@ import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.TeslaSuperchargerSession
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 class TeslaSuperchargerParserTest {
 
@@ -134,12 +134,20 @@ class TeslaSuperchargerParserTest {
     @Test
     fun `buildSuperchargerSessionEntities attributes Model 3 and Blazer EV and dedupes by ID and overlap`() {
         val m3 = Car(
-            id = "car_m3", make = "Tesla", model = "Model 3", year = 2024,
-            isEv = true, vin = "5YJ3E1EA1PF000001"
+            id = "car_m3",
+            make = "Tesla",
+            model = "Model 3",
+            year = 2024,
+            isEv = true,
+            vin = "5YJ3E1EA1PF000001"
         )
         val blazer = Car(
-            id = "car_blazer", make = "Chevrolet", model = "Blazer EV", year = 2024,
-            isEv = true, vin = "3GNKDCRJ8RS123456"
+            id = "car_blazer",
+            make = "Chevrolet",
+            model = "Blazer EV",
+            year = 2024,
+            isEv = true,
+            vin = "3GNKDCRJ8RS123456"
         )
         val t1 = Instant.parse("2026-11-10T14:00:00Z").toEpochMilli()
         val t2 = Instant.parse("2026-11-12T18:00:00Z").toEpochMilli()

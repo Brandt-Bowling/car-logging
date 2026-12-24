@@ -3,6 +3,8 @@ package com.example.car_logger.services.ai
 import android.util.Log
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.services.ParsedReceiptResult
+import java.time.LocalDate
+import java.util.regex.Pattern
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.contentOrNull
@@ -10,8 +12,6 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.time.LocalDate
-import java.util.regex.Pattern
 
 internal class ReceiptParserService(
     private val preferencesManager: PreferencesManager? = null,

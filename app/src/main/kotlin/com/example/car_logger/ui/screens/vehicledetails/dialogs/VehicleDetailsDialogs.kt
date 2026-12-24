@@ -196,7 +196,11 @@ fun EditVehicleDetailsDialog(
                     },
                     label = { Text("Year") },
                     isError = yearError,
-                    supportingText = if (yearError) { { Text("Enter a 4-digit year") } } else null,
+                    supportingText = if (yearError) {
+                        { Text("Enter a 4-digit year") }
+                    } else {
+                        null
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

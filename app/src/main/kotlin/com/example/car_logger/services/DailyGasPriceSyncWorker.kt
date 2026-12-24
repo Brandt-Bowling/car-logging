@@ -20,25 +20,23 @@ class DailyGasPriceSyncWorker(
 
         suspend fun executeSyncLogic(
             syncAction: suspend () -> GasPriceSyncResult
-        ): Result {
-            return try {
-                when (val result = syncAction()) {
-                    is GasPriceSyncResult.Synced,
-                    GasPriceSyncResult.SkippedMissingApiKey,
-                    GasPriceSyncResult.SkippedMissingState,
-                    is GasPriceSyncResult.AuthError,
-                    is GasPriceSyncResult.RateLimited -> Result.success()
-                    is GasPriceSyncResult.TransientError -> {
-                        Log.w(TAG, "Transient gas price sync failure, scheduling retry: ${result.message}")
-                        Result.retry()
-                    }
+        ): Result = try {
+            when (val result = syncAction()) {
+                is GasPriceSyncResult.Synced,
+                GasPriceSyncResult.SkippedMissingApiKey,
+                GasPriceSyncResult.SkippedMissingState,
+                is GasPriceSyncResult.AuthError,
+                is GasPriceSyncResult.RateLimited -> Result.success()
+                is GasPriceSyncResult.TransientError -> {
+                    Log.w(TAG, "Transient gas price sync failure, scheduling retry: ${result.message}")
+                    Result.retry()
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "Unexpected gas price sync failure: ${e.message}", e)
-                Result.retry()
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Unexpected gas price sync failure: ${e.message}", e)
+            Result.retry()
         }
     }
 

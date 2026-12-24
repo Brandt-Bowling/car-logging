@@ -40,8 +40,10 @@ object ChargerSyncScheduler {
             .build()
 
         val workRequest = PeriodicWorkRequestBuilder<DailyChargerSyncWorker>(
-            24, TimeUnit.HOURS,
-            15, TimeUnit.MINUTES
+            24,
+            TimeUnit.HOURS,
+            15,
+            TimeUnit.MINUTES
         )
             .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
             .setConstraints(constraints)

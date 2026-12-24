@@ -102,8 +102,7 @@ internal object UtilityRateResolver {
         return "Default rate"
     }
 
-    fun findLatestBill(utilityBills: List<UtilityBillEntity>): UtilityBillEntity? =
-        utilityBills.maxWithOrNull(compareBy<UtilityBillEntity> { it.endDateMs }.thenBy { it.uploadedAtMs })
+    fun findLatestBill(utilityBills: List<UtilityBillEntity>): UtilityBillEntity? = utilityBills.maxWithOrNull(compareBy<UtilityBillEntity> { it.endDateMs }.thenBy { it.uploadedAtMs })
 
     fun resolveHomeSourceBill(
         matchedBills: List<UtilityBillEntity>,

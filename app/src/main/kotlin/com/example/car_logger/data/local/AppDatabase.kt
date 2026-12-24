@@ -83,7 +83,8 @@ abstract class AppDatabase : RoomDatabase() {
 
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("""
+                db.execSQL(
+                    """
                     CREATE TABLE IF NOT EXISTS odometer_logs (
                         id TEXT PRIMARY KEY NOT NULL,
                         carId TEXT NOT NULL,
@@ -91,14 +92,16 @@ abstract class AppDatabase : RoomDatabase() {
                         timestamp INTEGER NOT NULL,
                         source TEXT NOT NULL
                     )
-                """.trimIndent())
+                    """.trimIndent()
+                )
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_odometer_logs_carId_timestamp ON odometer_logs (carId, timestamp)")
             }
         }
 
         val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("""
+                db.execSQL(
+                    """
                     CREATE TABLE IF NOT EXISTS utility_bills (
                         id TEXT PRIMARY KEY NOT NULL,
                         providerName TEXT NOT NULL,
@@ -112,8 +115,10 @@ abstract class AppDatabase : RoomDatabase() {
                         effectiveRate REAL NOT NULL,
                         uploadedAtMs INTEGER NOT NULL
                     )
-                """.trimIndent())
-                db.execSQL("""
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
                     CREATE TABLE IF NOT EXISTS charging_sessions (
                         id TEXT PRIMARY KEY NOT NULL,
                         carId TEXT,
@@ -126,7 +131,8 @@ abstract class AppDatabase : RoomDatabase() {
                         isSummary INTEGER NOT NULL,
                         fingerprint TEXT NOT NULL
                     )
-                """.trimIndent())
+                    """.trimIndent()
+                )
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_charging_sessions_startDateMs_endDateMs ON charging_sessions (startDateMs, endDateMs)")
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_charging_sessions_fingerprint ON charging_sessions (fingerprint)")
             }
@@ -266,33 +272,31 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         @Volatile
-        private var INSTANCE: AppDatabase? = null
+        private var dbInstance: AppDatabase? = null
 
-        fun getInstance(context: Context): AppDatabase {
-            return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
-                    context.applicationContext,
-                    AppDatabase::class.java,
-                    "car_logger_database"
+        fun getInstance(context: Context): AppDatabase = dbInstance ?: synchronized(this) {
+            val instance = Room.databaseBuilder(
+                context.applicationContext,
+                AppDatabase::class.java,
+                "car_logger_database"
+            )
+                .addMigrations(
+                    MIGRATION_1_2,
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                    MIGRATION_5_6,
+                    MIGRATION_6_7,
+                    MIGRATION_7_8,
+                    MIGRATION_8_9,
+                    MIGRATION_9_10,
+                    MIGRATION_10_11,
+                    MIGRATION_11_12
                 )
-                    .addMigrations(
-                        MIGRATION_1_2,
-                        MIGRATION_2_3,
-                        MIGRATION_3_4,
-                        MIGRATION_4_5,
-                        MIGRATION_5_6,
-                        MIGRATION_6_7,
-                        MIGRATION_7_8,
-                        MIGRATION_8_9,
-                        MIGRATION_9_10,
-                        MIGRATION_10_11,
-                        MIGRATION_11_12
-                    )
-                    .fallbackToDestructiveMigration()
-                    .build()
-                INSTANCE = instance
-                instance
-            }
+                .fallbackToDestructiveMigration()
+                .build()
+            dbInstance = instance
+            instance
         }
     }
 }

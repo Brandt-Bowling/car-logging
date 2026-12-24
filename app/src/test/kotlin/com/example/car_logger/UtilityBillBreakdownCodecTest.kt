@@ -25,8 +25,7 @@ class UtilityBillBreakdownCodecTest {
 
     private val utc = ZoneId.of("UTC")
 
-    private fun epochDayMs(dateIso: String): Long =
-        LocalDate.parse(dateIso).atStartOfDay(utc).toInstant().toEpochMilli()
+    private fun epochDayMs(dateIso: String): Long = LocalDate.parse(dateIso).atStartOfDay(utc).toInstant().toEpochMilli()
 
     @Test
     fun `encodeLineItems and decodeLineItems round-trip valid items and filter blank labels`() {

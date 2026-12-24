@@ -112,30 +112,27 @@ open class GoogleDriveService internal constructor(
     open suspend fun handleAuthorizationActivityResult(
         resultCode: Int,
         data: Intent?
-    ): DriveAuthorizationRequestResult =
-        processPlatformAuthResult(authClient.parseActivityResult(resultCode, data))
+    ): DriveAuthorizationRequestResult = processPlatformAuthResult(authClient.parseActivityResult(resultCode, data))
 
     private suspend fun processPlatformAuthResult(
         result: PlatformDriveAuthResult
-    ): DriveAuthorizationRequestResult {
-        return when (result) {
-            is PlatformDriveAuthResult.Authorized -> {
-                val account = completeSignIn(result.accessToken)
-                DriveAuthorizationRequestResult.Authorized(account)
+    ): DriveAuthorizationRequestResult = when (result) {
+        is PlatformDriveAuthResult.Authorized -> {
+            val account = completeSignIn(result.accessToken)
+            DriveAuthorizationRequestResult.Authorized(account)
+        }
+        is PlatformDriveAuthResult.NeedsResolution -> {
+            val sender = result.intentSender
+            if (sender != null) {
+                DriveAuthorizationRequestResult.ResolutionRequired(sender)
+            } else {
+                DriveAuthorizationRequestResult.Failed("Google Drive consent prompt unavailable")
             }
-            is PlatformDriveAuthResult.NeedsResolution -> {
-                val sender = result.intentSender
-                if (sender != null) {
-                    DriveAuthorizationRequestResult.ResolutionRequired(sender)
-                } else {
-                    DriveAuthorizationRequestResult.Failed("Google Drive consent prompt unavailable")
-                }
-            }
-            PlatformDriveAuthResult.Cancelled -> DriveAuthorizationRequestResult.Cancelled
-            is PlatformDriveAuthResult.Failed -> {
-                Log.w(TAG, "Drive authorization failed: ${result.message}")
-                DriveAuthorizationRequestResult.Failed(result.message, result.cause)
-            }
+        }
+        PlatformDriveAuthResult.Cancelled -> DriveAuthorizationRequestResult.Cancelled
+        is PlatformDriveAuthResult.Failed -> {
+            Log.w(TAG, "Drive authorization failed: ${result.message}")
+            DriveAuthorizationRequestResult.Failed(result.message, result.cause)
         }
     }
 
@@ -173,19 +170,17 @@ open class GoogleDriveService internal constructor(
     private fun transitionFromAuthFailure(
         account: DriveAccount?,
         result: PlatformDriveAuthResult
-    ): DriveAuthState.ReauthorizationRequired {
-        return when (result) {
-            is PlatformDriveAuthResult.NeedsResolution ->
-                transitionToReauthorization(account, result.intentSender)
-            PlatformDriveAuthResult.Cancelled ->
-                transitionToReauthorization(account, intentSender = null)
-            is PlatformDriveAuthResult.Failed -> {
-                Log.w(TAG, "Drive authorization failure: ${result.message}")
-                transitionToReauthorization(account, intentSender = null, message = result.message)
-            }
-            is PlatformDriveAuthResult.Authorized ->
-                transitionToReauthorization(account, intentSender = null)
+    ): DriveAuthState.ReauthorizationRequired = when (result) {
+        is PlatformDriveAuthResult.NeedsResolution ->
+            transitionToReauthorization(account, result.intentSender)
+        PlatformDriveAuthResult.Cancelled ->
+            transitionToReauthorization(account, intentSender = null)
+        is PlatformDriveAuthResult.Failed -> {
+            Log.w(TAG, "Drive authorization failure: ${result.message}")
+            transitionToReauthorization(account, intentSender = null, message = result.message)
         }
+        is PlatformDriveAuthResult.Authorized ->
+            transitionToReauthorization(account, intentSender = null)
     }
 
     private fun transitionToReauthorization(
@@ -290,18 +285,15 @@ open class GoogleDriveService internal constructor(
         }
     }
 
-    open suspend fun listFolders(parentId: String = "root", searchName: String? = null): List<DriveFileItem> =
-        executeAuthenticated("listFolders", emptyList()) { token ->
-            apiClient.listFolders(token, parentId = parentId, searchName = searchName)
-        }
+    open suspend fun listFolders(parentId: String = "root", searchName: String? = null): List<DriveFileItem> = executeAuthenticated("listFolders", emptyList()) { token ->
+        apiClient.listFolders(token, parentId = parentId, searchName = searchName)
+    }
 
-    open suspend fun listFiles(folderId: String): List<DriveFileItem> =
-        executeAuthenticated("listFiles", emptyList()) { token ->
-            apiClient.listFiles(token, folderId = folderId)
-        }
+    open suspend fun listFiles(folderId: String): List<DriveFileItem> = executeAuthenticated("listFiles", emptyList()) { token ->
+        apiClient.listFiles(token, folderId = folderId)
+    }
 
-    open suspend fun downloadFileBytes(fileId: String): ByteArray? =
-        executeAuthenticated("downloadFileBytes", null) { token ->
-            apiClient.downloadFileBytes(token, fileId = fileId)
-        }
+    open suspend fun downloadFileBytes(fileId: String): ByteArray? = executeAuthenticated("downloadFileBytes", null) { token ->
+        apiClient.downloadFileBytes(token, fileId = fileId)
+    }
 }

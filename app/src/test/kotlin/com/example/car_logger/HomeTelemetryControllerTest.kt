@@ -13,6 +13,7 @@ import com.example.car_logger.telemetry.TelemetryTestFixtures.createJwt
 import com.example.car_logger.telemetry.TelemetryTestFixtures.createMockClient
 import com.example.car_logger.telemetry.TelemetryTestFixtures.createTestPreferencesManager
 import com.example.car_logger.ui.screens.home.HomeTelemetryController
+import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -30,7 +31,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeTelemetryControllerTest {
@@ -68,8 +68,7 @@ class HomeTelemetryControllerTest {
         emitToast = { toasts.send(it) }
     )
 
-    private suspend fun awaitToast(toasts: Channel<String>): String =
-        withTimeout(5_000) { toasts.receive() }
+    private suspend fun awaitToast(toasts: Channel<String>): String = withTimeout(5_000) { toasts.receive() }
 
     @Test
     fun `handleOAuthCallback connects Tesla, syncs Tesla vehicle, and notifies Wall Connector and Supercharger sync`() = runBlocking {
@@ -241,7 +240,11 @@ class HomeTelemetryControllerTest {
             }
         }
         val unconfiguredSync = OdometerSyncService(
-            unconfiguredPrefs, emptyDao, FakeOdometerLogDao(), FakeChargingSessionDao(), unconfiguredClient
+            unconfiguredPrefs,
+            emptyDao,
+            FakeOdometerLogDao(),
+            FakeChargingSessionDao(),
+            unconfiguredClient
         )
         val unconfiguredToasts = Channel<String>(Channel.UNLIMITED)
         val unconfiguredCtrl = createController(unconfiguredPrefs, emptyDao, unconfiguredSync, toasts = unconfiguredToasts)

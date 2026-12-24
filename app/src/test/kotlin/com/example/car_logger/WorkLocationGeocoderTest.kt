@@ -5,6 +5,7 @@ import com.example.car_logger.services.AndroidWorkLocationGeocoder
 import com.example.car_logger.services.GeocodedWorkLocation
 import com.example.car_logger.services.PlatformGeocodeOutcome
 import com.example.car_logger.services.WorkLocationGeocodeResult
+import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -17,7 +18,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.IOException
 
 class WorkLocationGeocoderTest {
 
@@ -362,9 +362,9 @@ class WorkLocationGeocoderTest {
         assertEquals(WorkLocationGeocodeResult.NotFound, platformEmptyAndHttp429.geocodeAddress("Unknown Address"))
     }
 
-    private fun mockHttpClient(handler: (Request) -> Pair<Int, String>): OkHttpClient =
-        AppContainer.defaultHttpClient.newBuilder()
-            .addInterceptor(Interceptor { chain ->
+    private fun mockHttpClient(handler: (Request) -> Pair<Int, String>): OkHttpClient = AppContainer.defaultHttpClient.newBuilder()
+        .addInterceptor(
+            Interceptor { chain ->
                 val req = chain.request()
                 val (code, body) = handler(req)
                 Response.Builder()
@@ -374,6 +374,7 @@ class WorkLocationGeocoderTest {
                     .message("HTTP $code")
                     .body(body.toResponseBody("application/json".toMediaType()))
                     .build()
-            })
-            .build()
+            }
+        )
+        .build()
 }

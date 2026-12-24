@@ -5,6 +5,8 @@ import android.util.Base64
 import android.util.Log
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.services.OdometerSyncService
+import java.net.URLEncoder
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
@@ -16,8 +18,6 @@ import kotlinx.serialization.json.longOrNull
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.net.URLEncoder
-import java.util.Locale
 
 internal class SmartcarAuthClient(
     private val preferencesManager: PreferencesManager,
@@ -169,7 +169,7 @@ internal class SmartcarAuthClient(
         val now = System.currentTimeMillis()
         val isUnexpired = !access.isNullOrBlank() && (
             (!isV3Client && expiry == 0L) || (expiry > 0L && now < expiry - 60_000L)
-        )
+            )
         if (!forceRefresh && isUnexpired) return access
         val fallbackIfUnexpired = access?.takeIf { expiry == 0L || now < expiry }
         if (clientId.isNullOrBlank() || clientSecret.isNullOrBlank()) return fallbackIfUnexpired

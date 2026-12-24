@@ -77,14 +77,11 @@ class GoogleDriveServiceJvmSeamTest {
                 super.disconnect()
             }
 
-            override suspend fun listFolders(parentId: String, searchName: String?): List<DriveFileItem> =
-                listOf(expectedFolder)
+            override suspend fun listFolders(parentId: String, searchName: String?): List<DriveFileItem> = listOf(expectedFolder)
 
-            override suspend fun listFiles(folderId: String): List<DriveFileItem> =
-                if (folderId == expectedFolder.id) listOf(expectedFile) else emptyList()
+            override suspend fun listFiles(folderId: String): List<DriveFileItem> = if (folderId == expectedFolder.id) listOf(expectedFile) else emptyList()
 
-            override suspend fun downloadFileBytes(fileId: String): ByteArray? =
-                if (fileId == expectedFile.id) expectedBytes else null
+            override suspend fun downloadFileBytes(fileId: String): ByteArray? = if (fileId == expectedFile.id) expectedBytes else null
         }
 
         assertEquals(listOf(expectedFolder), fakeService.listFolders())

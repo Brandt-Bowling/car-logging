@@ -1,10 +1,10 @@
 package com.example.car_logger
 
 import com.example.car_logger.services.GasPriceSyncScheduler
-import org.junit.Assert.assertEquals
-import org.junit.Test
 import java.time.LocalDateTime
 import java.time.ZoneId
+import org.junit.Assert.assertEquals
+import org.junit.Test
 
 class GasPriceSyncSchedulerTest {
 

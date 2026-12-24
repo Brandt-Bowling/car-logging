@@ -2,8 +2,6 @@ package com.example.car_logger
 
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.ui.screens.home.tabs.settings.formatGeofenceRadius
-import com.example.car_logger.ui.screens.home.tabs.settings.milesToMeters
-import com.example.car_logger.ui.screens.home.tabs.settings.nearestPresetMeters
 import com.example.car_logger.ui.screens.home.tabs.settings.formatSmartcarDcSubtitle
 import com.example.car_logger.ui.screens.home.tabs.settings.formatSuperchargerSubtitle
 import com.example.car_logger.ui.screens.home.tabs.settings.formatVehicleSyncSubtitle
@@ -12,6 +10,8 @@ import com.example.car_logger.ui.screens.home.tabs.settings.formatWorkChargingSu
 import com.example.car_logger.ui.screens.home.tabs.settings.formatWorkLocationSubtitle
 import com.example.car_logger.ui.screens.home.tabs.settings.isSuperchargerScopeError
 import com.example.car_logger.ui.screens.home.tabs.settings.isWallConnectorErrorStatus
+import com.example.car_logger.ui.screens.home.tabs.settings.milesToMeters
+import com.example.car_logger.ui.screens.home.tabs.settings.nearestPresetMeters
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -534,4 +534,3 @@ class SettingsSyncFormattingTest {
         )
     }
 }
-

@@ -49,8 +49,7 @@ class AesGcmSecretCipher(
         private const val MIN_PAYLOAD_BYTES = IV_LENGTH_BYTES + GCM_TAG_BYTES
         private val VERSION_HEADER_REGEX = Regex("^enc:v\\d+:")
 
-        fun generateAes256Key(): SecretKey =
-            KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        fun generateAes256Key(): SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
 
         fun createInMemory(secretKey: SecretKey = generateAes256Key()): AesGcmSecretCipher {
             val provider = object : SecretKeyProvider {
@@ -60,15 +59,12 @@ class AesGcmSecretCipher(
         }
     }
 
-    override fun isEncrypted(storedValue: String): Boolean =
-        VERSION_HEADER_REGEX.containsMatchIn(storedValue)
+    override fun isEncrypted(storedValue: String): Boolean = VERSION_HEADER_REGEX.containsMatchIn(storedValue)
 
-    override fun encrypt(plaintext: String, associatedData: String): String {
-        return try {
-            encryptWithKey(keyProvider.getOrCreateKey(), plaintext, associatedData)
-        } catch (_: GeneralSecurityException) {
-            encryptWithKey(keyProvider.resetKey(), plaintext, associatedData)
-        }
+    override fun encrypt(plaintext: String, associatedData: String): String = try {
+        encryptWithKey(keyProvider.getOrCreateKey(), plaintext, associatedData)
+    } catch (_: GeneralSecurityException) {
+        encryptWithKey(keyProvider.resetKey(), plaintext, associatedData)
     }
 
     private fun encryptWithKey(

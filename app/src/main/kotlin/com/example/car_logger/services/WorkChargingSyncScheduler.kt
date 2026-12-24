@@ -91,8 +91,10 @@ object WorkChargingSyncScheduler {
             .build()
 
         val workRequest = PeriodicWorkRequestBuilder<WorkChargingSyncWorker>(
-            POLL_INTERVAL_HOURS, TimeUnit.HOURS,
-            15, TimeUnit.MINUTES
+            POLL_INTERVAL_HOURS,
+            TimeUnit.HOURS,
+            15,
+            TimeUnit.MINUTES
         )
             .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
             .setConstraints(constraints)

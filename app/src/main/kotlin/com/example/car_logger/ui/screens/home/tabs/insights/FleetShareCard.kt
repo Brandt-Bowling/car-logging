@@ -174,8 +174,11 @@ fun FleetShareCard(
                             fontSize = 20.sp
                         )
                         Text(
-                            text = if (hasTwoCars) "$car1SharePct% • ${String.format(Locale.US, "%.1f", car1DailyRate)} mi/d"
-                            else "${String.format(Locale.US, "%.1f", car1DailyRate)} mi/d",
+                            text = if (hasTwoCars) {
+                                "$car1SharePct% • ${String.format(Locale.US, "%.1f", car1DailyRate)} mi/d"
+                            } else {
+                                "${String.format(Locale.US, "%.1f", car1DailyRate)} mi/d"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             fontSize = 11.sp
                         )

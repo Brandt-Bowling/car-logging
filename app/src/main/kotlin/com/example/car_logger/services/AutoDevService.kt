@@ -107,9 +107,9 @@ class AutoDevService(
                     val fuel = (root["fuel"]?.jsonPrimitive?.content ?: vehicle?.get("fuel")?.jsonPrimitive?.content)?.trim()?.lowercase()
 
                     val isEv = (engine != null && engine.lowercase().contains("electric")) ||
-                            (style != null && style.lowercase().contains("electric")) ||
-                            (fuel != null && fuel.contains("electric")) ||
-                            (make != null && model != null && VehicleData.isKnownEv(make, model))
+                        (style != null && style.lowercase().contains("electric")) ||
+                        (fuel != null && fuel.contains("electric")) ||
+                        (make != null && model != null && VehicleData.isKnownEv(make, model))
 
                     val vinValid = root["vinValid"]?.jsonPrimitive?.content != "false"
                     val errorMsg = root["error"]?.let {

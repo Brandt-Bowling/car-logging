@@ -10,7 +10,8 @@ data class ScheduledServiceItem(
     val title: String,
     val dueOdometer: Int,
     val remainingMiles: Int,
-    val isUrgent: Boolean // <= 500 miles
+    // <= 500 miles
+    val isUrgent: Boolean
 )
 
 object ScheduledServiceCalculator {

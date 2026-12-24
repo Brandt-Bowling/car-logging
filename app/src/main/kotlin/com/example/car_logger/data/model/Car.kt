@@ -57,6 +57,5 @@ data class Car(
     val effectiveCustomWinterLossPct: Float?
         get() = WinterMpgDegradationCalculator.sanitizeCustomWinterLossPct(comparisonVehicleWinterLossPct)
 
-    fun effectiveBaselineMpg(fallbackMpg: Float): Float =
-        (comparisonVehicleMpg?.takeIf { it > 0f } ?: fallbackMpg).coerceAtLeast(1f)
+    fun effectiveBaselineMpg(fallbackMpg: Float): Float = (comparisonVehicleMpg?.takeIf { it > 0f } ?: fallbackMpg).coerceAtLeast(1f)
 }

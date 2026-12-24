@@ -8,6 +8,9 @@ import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Immutable
 import com.example.car_logger.BuildConfig
 import com.example.car_logger.di.AppContainer
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -21,9 +24,6 @@ import kotlinx.serialization.json.contentOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.util.Locale
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.coroutines.resume
 
 @Immutable
 data class GeocodedWorkLocation(
@@ -439,8 +439,7 @@ class AndroidWorkLocationGeocoder internal constructor(
             return displayName ?: String.format(Locale.US, "%.4f, %.4f", lat, lng)
         }
 
-        private fun JsonObject.stringField(key: String): String? =
-            (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+        private fun JsonObject.stringField(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
 
         internal fun deduplicateLocations(locations: List<GeocodedWorkLocation>): List<GeocodedWorkLocation> {
             val seenAddresses = HashSet<String>()

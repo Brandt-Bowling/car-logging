@@ -536,8 +536,7 @@ object GarageBackupManager {
         encodeDefaults = true
     }
 
-    fun defaultBackupFileName(today: LocalDate = LocalDate.now()): String =
-        "garage_journal_backup_${today}.json"
+    fun defaultBackupFileName(today: LocalDate = LocalDate.now()): String = "garage_journal_backup_$today.json"
 
     fun encodeToJson(payload: GarageBackupPayload): String = json.encodeToString(payload)
 
@@ -834,31 +833,27 @@ class AndroidGarageBackupController(
 
     private val appContext: Context = context.applicationContext ?: context
 
-    override suspend fun exportBackup(uri: Uri): BackupSummary =
-        GarageBackupManager.exportToUri(
-            context = appContext,
-            uri = uri,
-            database = database,
-            preferencesManager = preferencesManager
-        )
+    override suspend fun exportBackup(uri: Uri): BackupSummary = GarageBackupManager.exportToUri(
+        context = appContext,
+        uri = uri,
+        database = database,
+        preferencesManager = preferencesManager
+    )
 
-    override suspend fun importBackup(uri: Uri): BackupSummary =
-        GarageBackupManager.importFromUri(
-            context = appContext,
-            uri = uri,
-            database = database,
-            preferencesManager = preferencesManager
-        )
+    override suspend fun importBackup(uri: Uri): BackupSummary = GarageBackupManager.importFromUri(
+        context = appContext,
+        uri = uri,
+        database = database,
+        preferencesManager = preferencesManager
+    )
 
-    override suspend fun loadMockData(): BackupSummary =
-        MockDataSeeder.seedMockData(
-            database = database,
-            preferencesManager = preferencesManager
-        )
+    override suspend fun loadMockData(): BackupSummary = MockDataSeeder.seedMockData(
+        database = database,
+        preferencesManager = preferencesManager
+    )
 
-    override suspend fun resetDatabase() =
-        GarageBackupManager.clearAllData(
-            database = database,
-            preferencesManager = preferencesManager
-        )
+    override suspend fun resetDatabase() = GarageBackupManager.clearAllData(
+        database = database,
+        preferencesManager = preferencesManager
+    )
 }

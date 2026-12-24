@@ -45,6 +45,7 @@ import com.example.car_logger.ui.components.VehicleSubView
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleCostHistory
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleInsightsBentoCalculator
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleInsightsBentoState
+import java.util.UUID
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,7 +57,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 sealed interface VehicleDetailsDriveEvent {
     data class LaunchConsent(val intentSender: IntentSender) : VehicleDetailsDriveEvent
@@ -377,12 +377,10 @@ class VehicleDetailsViewModel(
         }
     }
 
-    suspend fun listDriveFolders(parentId: String? = null, searchName: String? = null): List<DriveFileItem> {
-        return if (!searchName.isNullOrBlank()) {
-            googleDriveService.listFolders(searchName = searchName)
-        } else {
-            googleDriveService.listFolders(parentId = parentId ?: "root")
-        }
+    suspend fun listDriveFolders(parentId: String? = null, searchName: String? = null): List<DriveFileItem> = if (!searchName.isNullOrBlank()) {
+        googleDriveService.listFolders(searchName = searchName)
+    } else {
+        googleDriveService.listFolders(parentId = parentId ?: "root")
     }
 
     fun updateDriveFolder(folderId: String?, folderName: String?) {

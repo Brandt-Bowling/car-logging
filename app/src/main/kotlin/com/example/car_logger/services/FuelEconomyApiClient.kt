@@ -2,6 +2,7 @@ package com.example.car_logger.services
 
 import androidx.compose.runtime.Immutable
 import com.example.car_logger.data.insights.ComparisonPowertrain
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -17,7 +18,6 @@ import kotlinx.serialization.json.contentOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.io.IOException
 
 @Immutable
 @Serializable
@@ -203,13 +203,11 @@ class FuelEconomyApiClient(
         }
     }
 
-    private fun parseMenuItems(element: JsonElement?): List<FuelEconomyMenuOption> {
-        return when (element) {
-            null, is JsonNull -> emptyList()
-            is JsonArray -> element.mapNotNull(::parseSingleMenuItem)
-            is JsonObject -> listOfNotNull(parseSingleMenuItem(element))
-            else -> emptyList()
-        }
+    private fun parseMenuItems(element: JsonElement?): List<FuelEconomyMenuOption> = when (element) {
+        null, is JsonNull -> emptyList()
+        is JsonArray -> element.mapNotNull(::parseSingleMenuItem)
+        is JsonObject -> listOfNotNull(parseSingleMenuItem(element))
+        else -> emptyList()
     }
 
     private fun parseSingleMenuItem(element: JsonElement): FuelEconomyMenuOption? {

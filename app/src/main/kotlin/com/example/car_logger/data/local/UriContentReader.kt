@@ -28,14 +28,12 @@ class AndroidUriContentReader(context: Context) : UriContentReader {
         } ?: uri.lastPathSegment
     }
 
-    override fun resolveMimeType(uri: Uri, fileName: String): String =
-        resolveMimeType(
-            reportedMimeType = appContext.contentResolver.getType(uri),
-            fileName = fileName
-        )
+    override fun resolveMimeType(uri: Uri, fileName: String): String = resolveMimeType(
+        reportedMimeType = appContext.contentResolver.getType(uri),
+        fileName = fileName
+    )
 
-    override fun readBytes(uri: Uri): ByteArray? =
-        appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+    override fun readBytes(uri: Uri): ByteArray? = appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() }
 
     companion object {
         const val DEFAULT_MIME_TYPE = "application/octet-stream"

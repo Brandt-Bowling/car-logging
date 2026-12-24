@@ -324,7 +324,9 @@ private fun WorkLocationRadiusSelector(
                                 modifier = Modifier.size(16.dp)
                             )
                         }
-                    } else null,
+                    } else {
+                        null
+                    },
                     label = { Text(formatGeofenceRadius(presetMeters)) }
                 )
             }

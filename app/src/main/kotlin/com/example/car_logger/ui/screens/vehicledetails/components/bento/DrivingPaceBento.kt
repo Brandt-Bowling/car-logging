@@ -306,8 +306,11 @@ private fun DrivingPaceBarChart(
                                 .fillMaxHeight(animatedFill)
                                 .clip(CircleShape)
                                 .background(
-                                    if (isSelected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.48f)
+                                    if (isSelected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.48f)
+                                    }
                                 )
                         )
                     }

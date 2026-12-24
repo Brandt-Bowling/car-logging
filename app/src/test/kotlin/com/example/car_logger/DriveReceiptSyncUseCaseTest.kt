@@ -292,18 +292,21 @@ class DriveReceiptSyncUseCaseTest {
         override fun getAllRecords(): Flow<List<MaintenanceRecordEntity>> = emptyFlow()
         override suspend fun getAllRecordsList(): List<MaintenanceRecordEntity> = inserted.toList()
         override fun getRecordsForCar(carId: String): Flow<List<MaintenanceRecordEntity>> = emptyFlow()
-        override suspend fun getRecordsListForCar(carId: String): List<MaintenanceRecordEntity> =
-            inserted.filter { it.carId == carId }
-        override suspend fun getRecordByDriveFileId(driveFileId: String): MaintenanceRecordEntity? =
-            inserted.firstOrNull { it.driveFileId == driveFileId }
-        override suspend fun getRecordById(id: String): MaintenanceRecordEntity? =
-            inserted.firstOrNull { it.id == id }
-        override suspend fun insertRecord(record: MaintenanceRecordEntity) { inserted.add(record) }
-        override suspend fun insertRecords(records: List<MaintenanceRecordEntity>) { inserted.addAll(records) }
+        override suspend fun getRecordsListForCar(carId: String): List<MaintenanceRecordEntity> = inserted.filter { it.carId == carId }
+        override suspend fun getRecordByDriveFileId(driveFileId: String): MaintenanceRecordEntity? = inserted.firstOrNull { it.driveFileId == driveFileId }
+        override suspend fun getRecordById(id: String): MaintenanceRecordEntity? = inserted.firstOrNull { it.id == id }
+        override suspend fun insertRecord(record: MaintenanceRecordEntity) {
+            inserted.add(record)
+        }
+        override suspend fun insertRecords(records: List<MaintenanceRecordEntity>) {
+            inserted.addAll(records)
+        }
         override suspend fun updateRecord(record: MaintenanceRecordEntity) = Unit
         override suspend fun deleteRecord(record: MaintenanceRecordEntity) = Unit
         override suspend fun deleteRecordById(id: String) = Unit
         override suspend fun deleteRecordsForCar(carId: String) = Unit
-        override suspend fun deleteAllRecords() { inserted.clear() }
+        override suspend fun deleteAllRecords() {
+            inserted.clear()
+        }
     }
 }

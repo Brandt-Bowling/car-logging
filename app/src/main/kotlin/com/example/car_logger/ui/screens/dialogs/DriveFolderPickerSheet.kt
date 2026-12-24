@@ -104,9 +104,7 @@ class DriveFolderPickerNavigationState(
 }
 
 @Composable
-fun rememberDriveFolderPickerNavigationState(): DriveFolderPickerNavigationState {
-    return remember { DriveFolderPickerNavigationState() }
-}
+fun rememberDriveFolderPickerNavigationState(): DriveFolderPickerNavigationState = remember { DriveFolderPickerNavigationState() }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -189,7 +187,9 @@ private fun DriveFolderPickerContent(
                         Icon(Icons.Filled.Close, contentDescription = "Clear search")
                     }
                 }
-            } else null,
+            } else {
+                null
+            },
             shape = RoundedCornerShape(24.dp),
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
@@ -296,7 +296,9 @@ private fun DriveFolderBreadcrumbsRow(navState: DriveFolderPickerNavigationState
                 color = if (isCurrent) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
                 modifier = if (!isCurrent) {
                     Modifier.clickable { navState.navigateToBreadcrumb(index) }
-                } else Modifier
+                } else {
+                    Modifier
+                }
             ) {
                 Text(
                     text = crumb.name,

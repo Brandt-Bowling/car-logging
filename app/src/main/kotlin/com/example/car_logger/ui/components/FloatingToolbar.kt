@@ -66,11 +66,9 @@ internal data class FloatingToolbarFabMorph(
 )
 
 internal object FloatingToolbarTransitionMath {
-    fun itemActiveWeight(selectionFraction: Float, itemIndex: Int): Float =
-        (1f - abs(selectionFraction - itemIndex)).coerceIn(0f, 1f)
+    fun itemActiveWeight(selectionFraction: Float, itemIndex: Int): Float = (1f - abs(selectionFraction - itemIndex)).coerceIn(0f, 1f)
 
-    fun labelAlpha(activeWeight: Float): Float =
-        ((activeWeight - 0.2f) / 0.8f).coerceIn(0f, 1f)
+    fun labelAlpha(activeWeight: Float): Float = ((activeWeight - 0.2f) / 0.8f).coerceIn(0f, 1f)
 
     fun fabMorph(selectionFraction: Float): FloatingToolbarFabMorph {
         val clamped = selectionFraction.coerceIn(0f, 1f)

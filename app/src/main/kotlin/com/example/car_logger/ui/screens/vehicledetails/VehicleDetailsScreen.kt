@@ -161,7 +161,10 @@ fun VehicleDetailsScreen(
             }
         },
         onDismissFolderPicker = {
-            coroutineScope.launch { folderPickerSheetState.hide(); dialogState = dialogState.copy(folderPicker = false) }
+            coroutineScope.launch {
+                folderPickerSheetState.hide()
+                dialogState = dialogState.copy(folderPicker = false)
+            }
         },
         onSubViewSelected = viewModel::setSubView,
         onOpenAddRecordDialog = onOpenAddRecordDialog,

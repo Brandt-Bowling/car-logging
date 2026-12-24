@@ -100,6 +100,7 @@ object ChargingSessionReassigner {
     }
 
     private const val DUPLICATE_WINDOW_MS = 36L * 3_600_000L
+
     // Car-reported vs wall-reported energy for the same charge can differ by 30%+ (conversion losses).
     private const val DUPLICATE_MIN_KWH_SIMILARITY = 0.6
 }

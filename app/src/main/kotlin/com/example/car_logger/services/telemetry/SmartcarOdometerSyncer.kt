@@ -6,13 +6,13 @@ import com.example.car_logger.data.local.dao.OdometerLogDao
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.OdometerSyncResult
 import com.example.car_logger.services.OdometerSyncService
+import kotlin.math.roundToInt
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import kotlin.math.roundToInt
 
 internal class SmartcarOdometerSyncer(
     private val preferencesManager: PreferencesManager,
@@ -217,11 +217,13 @@ internal class SmartcarOdometerSyncer(
                 if (bodyObj != null) {
                     val rawVal = bodyObj["value"]?.jsonPrimitive?.doubleOrNull
                         ?: bodyObj["distance"]?.jsonPrimitive?.doubleOrNull
-                    val unit = (bodyObj["unit"]?.jsonPrimitive?.content
-                        ?: attrsObj?.get("unit")?.jsonPrimitive?.content
-                        ?: dataObj?.get("unit")?.jsonPrimitive?.content
-                        ?: root["unit"]?.jsonPrimitive?.content
-                        ?: "").lowercase()
+                    val unit = (
+                        bodyObj["unit"]?.jsonPrimitive?.content
+                            ?: attrsObj?.get("unit")?.jsonPrimitive?.content
+                            ?: dataObj?.get("unit")?.jsonPrimitive?.content
+                            ?: root["unit"]?.jsonPrimitive?.content
+                            ?: ""
+                        ).lowercase()
                     if (rawVal != null && rawVal >= 0) {
                         val miles = if (unit.startsWith("km") || unit.contains("kilometer") || unit == "metric") {
                             rawVal * 0.621371192
