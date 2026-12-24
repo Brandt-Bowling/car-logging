@@ -12,6 +12,19 @@ import sys
 
 failures: list[str] = []
 
+# Temporary baseline allowlist for pre-existing violations tracked by GitHub tickets.
+# New violations in any other file fail immediately; stale entries fail once fixed.
+GATE_ALLOWLISTS: dict[str, set[str]] = {
+    "Gate 13": {
+        "app/src/main/kotlin/com/example/car_logger/data/insights/VehicleCostHistoryCalculator.kt",  # #132
+    },
+    "Gate 14": {
+        "app/src/main/kotlin/com/example/car_logger/ui/screens/home/HomeViewModel.kt",  # #133
+        "app/src/main/kotlin/com/example/car_logger/ui/screens/home/tabs/settings/SettingsViewModel.kt",  # #134
+    },
+}
+matched_allowlisted: set[tuple[str, str]] = set()
+
 
 def scan_pattern(
     gate: str,
@@ -20,14 +33,18 @@ def scan_pattern(
     text: str,
     message_fn,
 ) -> None:
+    allowed = GATE_ALLOWLISTS.get(gate, set())
     for m in pattern.finditer(text):
+        if rel in allowed:
+            matched_allowlisted.add((gate, rel))
+            continue
         line_no = text[:m.start()].count("\n") + 1
         failures.append(f"[{gate}] {rel}:{line_no} {message_fn(m)}")
 
 
 main_files = sorted(pathlib.Path("app/src/main/kotlin").rglob("*.kt"))
 
-# Structural & safety architecture invariants (Gates 1-8)
+# Structural & safety architecture invariants (Gates 1-14)
 main_rules = [
     (
         "Gate 1",
@@ -43,15 +60,15 @@ main_rules = [
     ),
     (
         "Gate 3",
-        re.compile(r"(?m)^\s*(?:val|var)\s+[A-Za-z0-9_]+\s*(?::[^=]+)?=\s*MutableStateFlow\("),
+        re.compile(r"(?m)^\s*(?:(?:public|internal)\s+)?(?:val|var)\s+[A-Za-z0-9_]+\s*(?::[^=]+)?=\s*Mutable(?:State|Shared)Flow\s*(?:<[^>]+>)?\s*\("),
         lambda rel: "/ui/" in rel,
-        lambda _m: "exposes public MutableStateFlow. Keep _state private and expose StateFlow.",
+        lambda _m: "exposes non-private MutableStateFlow/MutableSharedFlow. Keep backing flow private and expose StateFlow.",
     ),
     (
         "Gate 4",
-        re.compile(r"OkHttpClient\.Builder\("),
+        re.compile(r"\bOkHttpClient(?:\.Builder)?\("),
         lambda rel: not rel.endswith("di/AppContainer.kt"),
-        lambda _m: "instantiates OkHttpClient.Builder(). Reuse AppContainer's shared client.",
+        lambda _m: "instantiates OkHttpClient directly. Reuse AppContainer's shared client.",
     ),
     (
         "Gate 6",
@@ -61,9 +78,39 @@ main_rules = [
     ),
     (
         "Gate 7",
-        re.compile(r"(?m)^\s*import\s+android\.content\.Context\b"),
-        lambda rel: rel.endswith("ViewModel.kt"),
-        lambda _m: "imports android.content.Context in a ViewModel. Inject platform seams via AppContainer instead.",
+        re.compile(r"(?m)^\s*import\s+android\.(?:content\.Context|app\.Application|app\.Activity)\b|\bandroid\.(?:content\.Context|app\.Application|app\.Activity)\b"),
+        lambda rel: rel.endswith("ViewModel.kt") or ("/ui/" in rel and rel.endswith("Controller.kt")),
+        lambda _m: "references Android Context/Application/Activity in a ViewModel or UI controller. Inject platform seams via AppContainer instead.",
+    ),
+    (
+        "Gate 10",
+        re.compile(r"\b(?:GlobalScope|runBlocking)\b"),
+        lambda _rel: True,
+        lambda m: f"uses {m.group(0)}. Use structured concurrency (viewModelScope, rememberCoroutineScope, or injected applicationScope) instead.",
+    ),
+    (
+        "Gate 11",
+        re.compile(r"\bCoroutineScope\("),
+        lambda rel: not (rel.endswith("CarLoggerApplication.kt") or rel.endswith("di/AppContainer.kt")),
+        lambda _m: "creates an ad-hoc CoroutineScope. Reuse viewModelScope, rememberCoroutineScope(), or an injected scope from AppContainer.",
+    ),
+    (
+        "Gate 12",
+        re.compile(r"\bgetSharedPreferences\("),
+        lambda rel: not rel.endswith("data/migration/FlutterDataMigrator.kt"),
+        lambda _m: "uses SharedPreferences directly. Use Jetpack DataStore (PreferencesManager) instead.",
+    ),
+    (
+        "Gate 13",
+        re.compile(r"(?m)^\s*import\s+com\.example\.car_logger\.ui\."),
+        lambda rel: rel.startswith("app/src/main/kotlin/com/example/car_logger/data/") or rel.startswith("app/src/main/kotlin/com/example/car_logger/services/"),
+        lambda _m: "imports from ui layer inside data/ or services/. Keep layer dependencies strictly one-way (ui -> data/services).",
+    ),
+    (
+        "Gate 14",
+        re.compile(r"\bMutableSharedFlow\b"),
+        lambda rel: "/ui/" in rel,
+        lambda _m: "uses MutableSharedFlow in ui/. Model one-shot UI events as transient state with explicit consumption or a buffered Channel instead.",
     ),
 ]
 
@@ -73,6 +120,13 @@ for path in main_files:
     for gate, pattern, path_pred, message_fn in main_rules:
         if path_pred(rel):
             scan_pattern(gate, pattern, rel, text, message_fn)
+
+for gate, allowed_paths in GATE_ALLOWLISTS.items():
+    for allowed_rel in sorted(allowed_paths):
+        if (gate, allowed_rel) not in matched_allowlisted:
+            failures.append(
+                f"[{gate}] {allowed_rel} is listed in GATE_ALLOWLISTS but has no violation; remove the stale allowlist entry."
+            )
 
 # Gate 5 & Gate 9: Zero legacy generativeai or GoogleSignIn references in app/ or gradle/
 generativeai_re = re.compile(r"com\.google\.ai\.client\.generativeai")
@@ -155,5 +209,11 @@ if failures:
         print(f"  - {err}", file=sys.stderr)
     sys.exit(1)
 
-print(f"Architecture gates PASSED ({len(main_files)} main files checked).")
+if matched_allowlisted:
+    print(
+        f"Architecture gates PASSED ({len(main_files)} main files checked; "
+        f"{len(matched_allowlisted)} allowlisted baseline file(s) tracked for migration)."
+    )
+else:
+    print(f"Architecture gates PASSED ({len(main_files)} main files checked).")
 PYEOF
