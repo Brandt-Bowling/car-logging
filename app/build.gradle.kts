@@ -7,6 +7,7 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.google.services)
     alias(libs.plugins.firebase.crashlytics)
+    alias(libs.plugins.detekt)
 }
 
 val localProps = Properties().apply {
@@ -16,8 +17,7 @@ val localProps = Properties().apply {
     }
 }
 
-fun getSecret(key: String): String =
-    (localProps.getProperty(key) ?: System.getenv(key) ?: "").trim()
+fun getSecret(key: String): String = (localProps.getProperty(key) ?: System.getenv(key) ?: "").trim()
 
 android {
     namespace = "com.example.car_logger"
@@ -109,6 +109,31 @@ android {
             )
         }
     }
+}
+
+detekt {
+    buildUponDefaultConfig.set(true)
+    config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+    baseline.set(rootProject.file("config/detekt/baseline.xml"))
+    parallel.set(true)
+    basePath.set(rootProject.projectDir)
+}
+
+tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
+    baseline.set(rootProject.file("config/detekt/baseline.xml"))
+}
+
+tasks.withType<dev.detekt.gradle.DetektCreateBaselineTask>().configureEach {
+    baseline.set(rootProject.file("config/detekt/baseline.xml"))
+}
+
+tasks.named("check").configure {
+    setDependsOn(
+        dependsOn.filterNot {
+            it is TaskProvider<*> && it.name == "detekt"
+        }
+    )
+    dependsOn("detektDebug")
 }
 
 dependencies {

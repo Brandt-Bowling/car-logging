@@ -5,6 +5,29 @@ plugins {
     alias(libs.plugins.ksp) apply false
     alias(libs.plugins.google.services) apply false
     alias(libs.plugins.firebase.crashlytics) apply false
+    alias(libs.plugins.detekt) apply false
+    alias(libs.plugins.spotless)
+}
+
+spotless {
+    kotlin {
+        target("app/src/**/*.kt")
+        targetExclude("**/build/**/*.kt")
+        ktlint(libs.versions.ktlint.get())
+            .setEditorConfigPath(rootProject.file(".editorconfig"))
+            .editorConfigOverride(
+                mapOf(
+                    "ktlint_standard_package-name" to "disabled",
+                    "ktlint_standard_filename" to "disabled",
+                    "ktlint_standard_backing-property-naming" to "disabled"
+                )
+            )
+    }
+    kotlinGradle {
+        target("*.gradle.kts", "app/*.gradle.kts")
+        ktlint(libs.versions.ktlint.get())
+            .setEditorConfigPath(rootProject.file(".editorconfig"))
+    }
 }
 
 val checkArchitectureGates = tasks.register<Exec>("checkArchitectureGates") {
@@ -17,5 +40,6 @@ val checkArchitectureGates = tasks.register<Exec>("checkArchitectureGates") {
 subprojects {
     tasks.matching { it.name == "check" }.configureEach {
         dependsOn(checkArchitectureGates)
+        dependsOn(rootProject.tasks.named("spotlessCheck"))
     }
 }
