@@ -14,11 +14,7 @@ failures: list[str] = []
 
 # Temporary baseline allowlist for pre-existing violations tracked by GitHub tickets.
 # New violations in any other file fail immediately; stale entries fail once fixed.
-GATE_ALLOWLISTS: dict[str, set[str]] = {
-    "Gate 14": {
-        "app/src/main/kotlin/com/example/car_logger/ui/screens/home/tabs/settings/SettingsViewModel.kt",  # #134
-    },
-}
+GATE_ALLOWLISTS: dict[str, set[str]] = {}
 matched_allowlisted: set[tuple[str, str]] = set()
 
 
