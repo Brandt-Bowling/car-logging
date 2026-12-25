@@ -82,9 +82,14 @@ class MainActivity : ComponentActivity() {
                         factory = AppViewModelFactories.settings(appContainer)
                     )
 
-                    LaunchedEffect(homeViewModel) {
-                        homeViewModel.toastMessage.collect { msg ->
-                            Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+                    val pendingToasts by homeViewModel.pendingToasts.collectAsStateWithLifecycle()
+                    val nextToast = pendingToasts.firstOrNull()
+                    LaunchedEffect(homeViewModel, nextToast?.id) {
+                        val toast = nextToast ?: return@LaunchedEffect
+                        try {
+                            Toast.makeText(this@MainActivity, toast.message, Toast.LENGTH_LONG).show()
+                        } finally {
+                            homeViewModel.consumeToast(toast.id)
                         }
                     }
 

@@ -5,6 +5,7 @@ import com.example.car_logger.data.insights.ComparisonPowertrain
 import com.example.car_logger.data.insights.CustomWinterLossParseResult
 import com.example.car_logger.data.insights.InsightsCalculationEngine
 import com.example.car_logger.data.insights.InsightsTimeGranularity
+import com.example.car_logger.data.insights.VehicleCostHistory
 import com.example.car_logger.data.insights.WinterClimateTier
 import com.example.car_logger.data.insights.WinterDegradationConfig
 import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
@@ -14,7 +15,6 @@ import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.insights.InsightsTestFixtures.startMs
 import com.example.car_logger.insights.InsightsTestFixtures.tsAtHour
-import com.example.car_logger.ui.screens.vehicledetails.components.VehicleCostHistory
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleInsightsBentoCalculator
 import java.time.LocalDate
 import java.time.Month

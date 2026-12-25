@@ -44,13 +44,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.car_logger.data.insights.InsightsTimeGranularity
+import com.example.car_logger.data.insights.VehicleCostHistory
 import com.example.car_logger.data.insights.VehicleFuelMetrics
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.data.model.MaintenanceRecord
 import com.example.car_logger.data.model.Tire
 import com.example.car_logger.ui.screens.dialogs.DeleteFuelFillUpConfirmDialog
-import com.example.car_logger.ui.screens.vehicledetails.components.VehicleCostHistory
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleCostHistoryCard
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleHeroCard
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleInsightsBentoGrid

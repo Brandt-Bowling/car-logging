@@ -2,11 +2,15 @@ package com.example.car_logger
 
 import android.content.Intent
 import android.content.IntentSender
+import android.net.Uri
+import android.net.testUri
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
+import com.example.car_logger.data.backup.BackupSummary
+import com.example.car_logger.data.backup.GarageBackupController
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.WakeProtectionPolicy
 import com.example.car_logger.data.local.dao.CarDao
@@ -26,6 +30,7 @@ import com.example.car_logger.services.SyncSchedulerController
 import com.example.car_logger.services.WallConnectorType
 import com.example.car_logger.services.WorkLocationGeocodeResult
 import com.example.car_logger.services.WorkLocationGeocoder
+import com.example.car_logger.ui.screens.home.tabs.settings.PendingSettingsUiEvent
 import com.example.car_logger.ui.screens.home.tabs.settings.SettingsDialogState
 import com.example.car_logger.ui.screens.home.tabs.settings.SettingsUiEvent
 import com.example.car_logger.ui.screens.home.tabs.settings.SettingsViewModel
@@ -102,6 +107,7 @@ class SettingsViewModelTest {
             CarEntity(id = "ev-gm", make = "Chevrolet", model = "Blazer EV", year = 2025, isEv = true)
         ),
         googleDriveService: GoogleDriveService = GoogleDriveService(initialUser = null),
+        garageBackupController: GarageBackupController? = null,
         gasPriceSnapshotDao: GasPriceSnapshotDao? = null,
         workLocationGeocoder: WorkLocationGeocoder = FakeWorkLocationGeocoder { WorkLocationGeocodeResult.NotFound },
         httpHandler: ((okhttp3.Request) -> Pair<Int, String>)? = null
@@ -142,6 +148,7 @@ class SettingsViewModelTest {
                 googleDriveService = googleDriveService,
                 odometerSyncService = odometerSyncService,
                 syncSchedulerController = scheduler,
+                garageBackupController = garageBackupController,
                 gasPriceSnapshotDao = snapshotDao,
                 gasPriceSyncService = gasPriceSyncService,
                 workLocationGeocoder = workLocationGeocoder
@@ -150,6 +157,17 @@ class SettingsViewModelTest {
         val vm = ViewModelProvider(viewModelStore, factory)[SettingsViewModel::class.java]
         trackedViewModels.add(vm)
         return vm to prefs
+    }
+
+    private fun CoroutineScope.collectAndConsumeEvents(
+        vm: SettingsViewModel,
+        sink: MutableList<SettingsUiEvent>
+    ): Job = launch(start = CoroutineStart.UNDISPATCHED) {
+        vm.pendingEvents.collect { queue ->
+            val head = queue.firstOrNull() ?: return@collect
+            sink.add(head.event)
+            vm.consumeEvent(head.id)
+        }
     }
 
     @Test
@@ -249,7 +267,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `requestGoogleSignIn wallConnectorMapping and externalUrl emit events`() = runBlocking {
-        val sender = IntentSender::class.java.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+        val sender = newTestIntentSender()
         val authClient = object : DriveAuthorizationClient {
             override suspend fun authorize(accountEmail: String?) = PlatformDriveAuthResult.NeedsResolution(sender)
             override fun parseActivityResult(resultCode: Int, data: Intent?) = PlatformDriveAuthResult.Cancelled
@@ -262,7 +280,7 @@ class SettingsViewModelTest {
         val (vm, prefs) = createViewModel(googleDriveService = driveService)
         val collector = launch(start = CoroutineStart.UNDISPATCHED) { vm.uiState.collect {} }
         val events = mutableListOf<SettingsUiEvent>()
-        val eventCollector = launch(start = CoroutineStart.UNDISPATCHED) { vm.events.collect { events.add(it) } }
+        val eventCollector = collectAndConsumeEvents(vm, events)
         try {
             vm.requestGoogleSignIn()
             vm.openExternalUrl("https://developer.tesla.com/dashboard")
@@ -325,7 +343,7 @@ class SettingsViewModelTest {
         )
         val collector = launch(start = CoroutineStart.UNDISPATCHED) { vm.uiState.collect {} }
         val events = mutableListOf<SettingsUiEvent>()
-        val eventCollector = launch(start = CoroutineStart.UNDISPATCHED) { vm.events.collect { events.add(it) } }
+        val eventCollector = collectAndConsumeEvents(vm, events)
         try {
             vm.openOilPriceApiKeyDialog()
             withTimeout(5_000) { vm.uiState.first { it.dialog is SettingsDialogState.OilPriceApiKey } }
@@ -416,7 +434,7 @@ class SettingsViewModelTest {
         val (vm, prefs) = createViewModel(workLocationGeocoder = geocoder)
         val collector = launch(start = CoroutineStart.UNDISPATCHED) { vm.uiState.collect {} }
         val events = mutableListOf<SettingsUiEvent>()
-        val eventCollector = launch(start = CoroutineStart.UNDISPATCHED) { vm.events.collect { events.add(it) } }
+        val eventCollector = collectAndConsumeEvents(vm, events)
         try {
             vm.openWorkLocationDialog()
             val unsetDialog = withTimeout(5_000) {
@@ -679,6 +697,260 @@ class SettingsViewModelTest {
         } finally {
             collector.cancel()
         }
+    }
+
+    @Test
+    fun `pendingEvents retain all event types in FIFO order when emitted without a collector`() = runBlocking {
+        val sender = newTestIntentSender()
+        val authClient = object : DriveAuthorizationClient {
+            override suspend fun authorize(accountEmail: String?) = PlatformDriveAuthResult.NeedsResolution(sender)
+            override fun parseActivityResult(resultCode: Int, data: Intent?) = PlatformDriveAuthResult.Cancelled
+        }
+        val driveService = GoogleDriveService(
+            authClient = authClient,
+            apiClient = NoOpDriveApiClient,
+            initialUser = null
+        )
+        val summary = BackupSummary(
+            carCount = 2,
+            maintenanceRecordCount = 5,
+            tireCount = 2,
+            gloveboxCount = 1,
+            odometerLogCount = 3,
+            utilityBillCount = 1,
+            chargingSessionCount = 4
+        )
+        val backupController = FakeGarageBackupController(
+            onExport = { summary },
+            onImport = { summary },
+            onLoadMockData = { summary },
+            onReset = {}
+        )
+        val (vm, _) = createViewModel(
+            googleDriveService = driveService,
+            garageBackupController = backupController
+        )
+
+        val backupUri = testUri("content://com.example.car_logger/backup.json")
+        vm.exportBackup(backupUri)
+        vm.confirmImportBackup(backupUri)
+        vm.confirmLoadMockData()
+        vm.confirmResetDatabase()
+        vm.syncWallConnectors().join()
+        vm.requestGoogleSignIn()
+        vm.openExternalUrl("https://developer.tesla.com/dashboard")
+
+        val queued = withTimeout(5_000) {
+            vm.pendingEvents.first { it.size >= 8 }
+        }
+
+        val deliveredEvents = queued.map(PendingSettingsUiEvent::event)
+        assertEquals(8, queued.size)
+        assertTrue(queued.zipWithNext().all { (a, b) -> a.id < b.id })
+        assertEquals(
+            SettingsUiEvent.ShowToast("Exported backup (${summary.formatSummary()})"),
+            deliveredEvents[0]
+        )
+        assertEquals(
+            SettingsUiEvent.ShowToast("Restored backup (${summary.formatSummary()})"),
+            deliveredEvents[1]
+        )
+        assertEquals(
+            SettingsUiEvent.ShowToast("Loaded mock garage (${summary.formatSummary()})"),
+            deliveredEvents[2]
+        )
+        assertEquals(
+            SettingsUiEvent.ShowToast("Cleared beta database"),
+            deliveredEvents[3]
+        )
+        assertEquals(
+            SettingsUiEvent.ShowToast("Syncing Wall Connectors..."),
+            deliveredEvents[4]
+        )
+        assertTrue(deliveredEvents[5] is SettingsUiEvent.ShowToast)
+        assertTrue(deliveredEvents[6] is SettingsUiEvent.LaunchGoogleDriveConsent)
+        assertTrue((deliveredEvents[6] as SettingsUiEvent.LaunchGoogleDriveConsent).intentSender === sender)
+        assertEquals(
+            SettingsUiEvent.OpenExternalUrl("https://developer.tesla.com/dashboard"),
+            deliveredEvents[7]
+        )
+    }
+
+    @Test
+    fun `consumeEvent removes only consumed event, advances head, and prevents replay on resubscribe`() = runBlocking {
+        val backupController = FakeGarageBackupController(onReset = {})
+        val (vm, _) = createViewModel(garageBackupController = backupController)
+
+        vm.openExternalUrl("https://first.example")
+        vm.confirmResetDatabase()
+        vm.openExternalUrl("https://second.example")
+
+        withTimeout(5_000) {
+            vm.pendingEvents.first { it.size >= 3 }
+        }
+
+        val firstDelivered = mutableListOf<PendingSettingsUiEvent>()
+        val firstCollector = launch(start = CoroutineStart.UNDISPATCHED) {
+            val head = vm.pendingEvents.first { it.isNotEmpty() }.first()
+            firstDelivered.add(head)
+            vm.consumeEvent(head.id)
+        }
+        firstCollector.join()
+
+        assertEquals(
+            listOf(SettingsUiEvent.OpenExternalUrl("https://first.example")),
+            firstDelivered.map(PendingSettingsUiEvent::event)
+        )
+        assertEquals(
+            listOf(
+                SettingsUiEvent.ShowToast("Cleared beta database"),
+                SettingsUiEvent.OpenExternalUrl("https://second.example")
+            ),
+            vm.pendingEvents.value.map(PendingSettingsUiEvent::event)
+        )
+
+        val secondDelivered = mutableListOf<SettingsUiEvent>()
+        val secondCollector = collectAndConsumeEvents(vm, secondDelivered)
+        try {
+            withTimeout(5_000) {
+                vm.pendingEvents.first { it.isEmpty() }
+            }
+        } finally {
+            secondCollector.cancel()
+        }
+        assertEquals(
+            listOf(
+                SettingsUiEvent.ShowToast("Cleared beta database"),
+                SettingsUiEvent.OpenExternalUrl("https://second.example")
+            ),
+            secondDelivered
+        )
+
+        val replayed = mutableListOf<SettingsUiEvent>()
+        val thirdCollector = collectAndConsumeEvents(vm, replayed)
+        try {
+            kotlinx.coroutines.delay(50)
+        } finally {
+            thirdCollector.cancel()
+        }
+        assertTrue(replayed.isEmpty())
+        assertTrue(vm.pendingEvents.value.isEmpty())
+    }
+
+    @Test
+    fun `duplicate toast messages get distinct IDs and consuming unknown or stale ID is a no-op`() = runBlocking {
+        val backupController = FakeGarageBackupController(onReset = {})
+        val (vm, _) = createViewModel(garageBackupController = backupController)
+
+        vm.confirmResetDatabase()
+        vm.confirmResetDatabase()
+
+        val queued = withTimeout(5_000) {
+            vm.pendingEvents.first { it.size >= 2 }
+        }
+
+        val first = queued[0]
+        val second = queued[1]
+        assertEquals(SettingsUiEvent.ShowToast("Cleared beta database"), first.event)
+        assertEquals(SettingsUiEvent.ShowToast("Cleared beta database"), second.event)
+        assertTrue(first.id != second.id)
+
+        vm.consumeEvent(999_999L)
+        assertEquals(queued, vm.pendingEvents.value)
+
+        vm.consumeEvent(first.id)
+        assertEquals(listOf(second), vm.pendingEvents.value)
+
+        vm.consumeEvent(first.id)
+        assertEquals(listOf(second), vm.pendingEvents.value)
+
+        vm.consumeEvent(second.id)
+        assertTrue(vm.pendingEvents.value.isEmpty())
+    }
+
+    @Test
+    fun `work and public charging sync events queue in pendingEvents and clear on consumeEvent`() = runBlocking {
+        val (vm, _) = createViewModel()
+
+        vm.syncWorkCharging().join()
+        vm.syncSuperchargers().join()
+
+        val queued = withTimeout(5_000) {
+            vm.pendingEvents.first { it.size >= 4 }
+        }
+        assertEquals(
+            listOf(
+                SettingsUiEvent.ShowToast("Checking Tesla for work charge..."),
+                SettingsUiEvent.ShowToast("Work charge sync failed: Charging database unavailable", longDuration = true),
+                SettingsUiEvent.ShowToast("Syncing Tesla Superchargers..."),
+                SettingsUiEvent.ShowToast("Supercharger sync failed: Charging database unavailable", longDuration = true)
+            ),
+            queued.map(PendingSettingsUiEvent::event)
+        )
+        queued.forEach { pending -> vm.consumeEvent(pending.id) }
+        assertTrue(vm.pendingEvents.value.isEmpty())
+    }
+
+    @Test
+    fun `CancellationException in backup and debug actions is propagated without emitting error toast`() = runBlocking {
+        var calls = 0
+        val backupController = FakeGarageBackupController(
+            onExport = {
+                calls++
+                throw kotlinx.coroutines.CancellationException("export cancelled")
+            },
+            onImport = {
+                calls++
+                throw kotlinx.coroutines.CancellationException("import cancelled")
+            },
+            onLoadMockData = {
+                calls++
+                throw kotlinx.coroutines.CancellationException("mock cancelled")
+            },
+            onReset = {
+                calls++
+                throw kotlinx.coroutines.CancellationException("reset cancelled")
+            }
+        )
+        val (vm, _) = createViewModel(garageBackupController = backupController)
+        val backupUri = testUri("content://com.example.car_logger/backup.json")
+
+        val initialJobs = vm.viewModelScope.coroutineContext[Job]?.children?.toSet().orEmpty()
+        vm.exportBackup(backupUri)
+        vm.confirmImportBackup(backupUri)
+        vm.confirmLoadMockData()
+        vm.confirmResetDatabase()
+
+        withTimeout(5_000) {
+            val newJobs = vm.viewModelScope.coroutineContext[Job]?.children
+                ?.toList()
+                .orEmpty()
+                .filterNot { it in initialJobs }
+            newJobs.forEach { it.join() }
+        }
+
+        assertEquals(4, calls)
+        assertTrue(
+            "Expected no error toast for CancellationException, got ${vm.pendingEvents.value}",
+            vm.pendingEvents.value.isEmpty()
+        )
+    }
+
+    private fun newTestIntentSender(): IntentSender = IntentSender::class.java
+        .getDeclaredConstructor()
+        .apply { isAccessible = true }
+        .newInstance()
+
+    private class FakeGarageBackupController(
+        private val onExport: suspend (Uri) -> BackupSummary = { error("Unexpected export") },
+        private val onImport: suspend (Uri) -> BackupSummary = { error("Unexpected import") },
+        private val onLoadMockData: suspend () -> BackupSummary = { error("Unexpected mock load") },
+        private val onReset: suspend () -> Unit = { error("Unexpected reset") }
+    ) : GarageBackupController {
+        override suspend fun exportBackup(uri: Uri): BackupSummary = onExport(uri)
+        override suspend fun importBackup(uri: Uri): BackupSummary = onImport(uri)
+        override suspend fun loadMockData(): BackupSummary = onLoadMockData()
+        override suspend fun resetDatabase() = onReset()
     }
 
     private class FakeWorkLocationGeocoder(

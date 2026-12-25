@@ -1,6 +1,7 @@
 package com.example.car_logger
 
 import android.net.Uri
+import android.net.testUri
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -31,6 +32,7 @@ import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.local.entity.TireEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.data.vehicle.ComparisonVehicleCatalog
 import com.example.car_logger.data.vehicle.VehicleImageRepository
 import com.example.car_logger.services.AutoDevService
@@ -45,6 +47,7 @@ import com.example.car_logger.telemetry.TelemetryTestFixtures
 import com.example.car_logger.ui.components.GarageNavigationTab
 import com.example.car_logger.ui.components.VehicleSubView
 import com.example.car_logger.ui.screens.addcar.AddCarViewModel
+import com.example.car_logger.ui.screens.home.HomeToastMessage
 import com.example.car_logger.ui.screens.home.HomeViewModel
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScopeHeaderResolver
 import com.example.car_logger.ui.screens.vehicledetails.VehicleDetailsViewModel
@@ -53,7 +56,6 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -302,21 +304,211 @@ class ViewModelUdfStateTest {
             )
         }
 
-        val toastDeferred = CompletableDeferred<String>()
-        val collectorJob = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            toastDeferred.complete(vm.toastMessage.first())
-        }
-
         vm.deleteMaintenanceRecord("rec-1")
 
-        val toast = withContext(Dispatchers.Default.limitedParallelism(1)) {
-            withTimeout(5_000) { toastDeferred.await() }
+        val pending = withContext(Dispatchers.Default.limitedParallelism(1)) {
+            withTimeout(5_000) { vm.pendingToasts.first { it.isNotEmpty() } }
         }
-        collectorJob.cancel()
-        assertEquals("Deleted service record", toast)
+        val toast = pending.first()
+        assertEquals("Deleted service record", toast.message)
+        vm.consumeToast(toast.id)
+        assertTrue(vm.pendingToasts.value.isEmpty())
         assertEquals(listOf("rec-1"), recordDao.deletedIds)
         assertTrue(recordDao.recordsFlow.value.isEmpty())
         assertFalse(File(receiptPath).exists())
+    }
+
+    @Test
+    fun homeViewModelRetainsToastWhileUncollectedAndDoesNotReplayAfterConsume() = runTest {
+        val recordDao = MutableRecordDao()
+        recordDao.recordsFlow.value = listOf(
+            MaintenanceRecordEntity(
+                id = "rec-pause",
+                carId = "car-1",
+                title = "Oil Change",
+                date = "2026-03-01",
+                odometer = 15_000
+            )
+        )
+        val vm = registerInStore("home_toast_pause", HomeViewModel::class.java) {
+            createHomeViewModel(
+                prefs = createPrefs("home_toast_pause"),
+                carDao = MutableCarDao(),
+                recordDao = recordDao,
+                odometerLogDao = NoOpOdometerLogDao(),
+                chargingSessionDao = NoOpChargingSessionDao(),
+                uriContentReader = NoOpUriContentReader(),
+                imagesFolderName = "home_toast_pause_images"
+            )
+        }
+
+        // Emit while no UI collector is active (simulating lifecycle pause/stop).
+        vm.deleteMaintenanceRecord("rec-pause")
+        assertTrue(recordDao.recordsFlow.value.isEmpty())
+
+        // Resume / first collector observes the retained toast once.
+        val firstBatch = withContext(Dispatchers.Default.limitedParallelism(1)) {
+            withTimeout(5_000) { vm.pendingToasts.first { it.isNotEmpty() } }
+        }
+        assertEquals(1, firstBatch.size)
+        val delivered = firstBatch.first()
+        assertEquals("Deleted service record", delivered.message)
+
+        // Explicit consumption clears the toast before a subsequent collector subscribes.
+        vm.consumeToast(delivered.id)
+        assertTrue(vm.pendingToasts.value.isEmpty())
+
+        val replayedEmissions = mutableListOf<List<HomeToastMessage>>()
+        val resumeCollector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.pendingToasts.collect { replayedEmissions.add(it) }
+        }
+        assertEquals(listOf(emptyList<HomeToastMessage>()), replayedEmissions)
+        resumeCollector.cancel()
+    }
+
+    @Test
+    fun homeViewModelQueuesMultipleToastsInFifoOrderWithMonotonicIds() = runTest {
+        val recordDao = MutableRecordDao()
+        recordDao.recordsFlow.value = listOf(
+            MaintenanceRecordEntity(id = "rec-a", carId = "car-1", title = "Wiper Blades", date = "2026-03-01", odometer = 10_000),
+            MaintenanceRecordEntity(id = "rec-b", carId = "car-1", title = "Tire Rotation", date = "2026-03-02", odometer = 10_100)
+        )
+        val vm = registerInStore("home_toast_fifo", HomeViewModel::class.java) {
+            createHomeViewModel(
+                prefs = createPrefs("home_toast_fifo"),
+                carDao = MutableCarDao(),
+                recordDao = recordDao,
+                odometerLogDao = NoOpOdometerLogDao(),
+                chargingSessionDao = NoOpChargingSessionDao(),
+                uriContentReader = NoOpUriContentReader(),
+                imagesFolderName = "home_toast_fifo_images"
+            )
+        }
+
+        suspend fun awaitToastCount(expectedSize: Int): List<HomeToastMessage> = withContext(Dispatchers.Default.limitedParallelism(1)) {
+            withTimeout(5_000) { vm.pendingToasts.first { it.size == expectedSize } }
+        }
+
+        // Queue two identical Service Record delete toasts followed by Fuel Fill-Up save and delete toasts.
+        // Wait for each emission in order because receipt cleanup runs on Dispatchers.IO.
+        vm.deleteMaintenanceRecord("rec-a")
+        awaitToastCount(1)
+        vm.deleteMaintenanceRecord("rec-b")
+        awaitToastCount(2)
+        vm.saveFuelFillUp(
+            FuelFillUp(
+                id = "fuel-1",
+                carId = "car-1",
+                date = "2026-03-03",
+                timestampMs = 1_772_500_000_000L,
+                gallons = 12.5,
+                totalCost = 42.50,
+                pricePerGallon = 3.40,
+                odometer = 10_350
+            )
+        )
+        awaitToastCount(3)
+        vm.deleteFuelFillUp("fuel-1")
+        val queued = awaitToastCount(4)
+        assertEquals(
+            listOf(
+                "Deleted service record",
+                "Deleted service record",
+                "Saved fuel fill-up",
+                "Deleted fuel fill-up"
+            ),
+            queued.map { it.message }
+        )
+        val ids = queued.map { it.id }
+        assertEquals(ids.size, ids.toSet().size)
+        assertTrue(ids.zipWithNext().all { (first, second) -> first < second })
+
+        // Consuming the head removes only the first identical toast and advances to the next.
+        vm.consumeToast(queued[0].id)
+        assertEquals(queued.drop(1), vm.pendingToasts.value)
+
+        vm.consumeToast(queued[1].id)
+        assertEquals(queued.drop(2), vm.pendingToasts.value)
+
+        vm.consumeToast(queued[2].id)
+        assertEquals(queued.drop(3), vm.pendingToasts.value)
+
+        vm.consumeToast(queued[3].id)
+        assertTrue(vm.pendingToasts.value.isEmpty())
+    }
+
+    @Test
+    fun homeViewModelConsumeUnknownOrAlreadyConsumedToastIdIsNoOp() = runTest {
+        val vm = registerInStore("home_toast_noop", HomeViewModel::class.java) {
+            createHomeViewModel(
+                prefs = createPrefs("home_toast_noop"),
+                carDao = MutableCarDao(),
+                recordDao = MutableRecordDao(),
+                odometerLogDao = NoOpOdometerLogDao(),
+                chargingSessionDao = NoOpChargingSessionDao(),
+                uriContentReader = NoOpUriContentReader(),
+                imagesFolderName = "home_toast_noop_images"
+            )
+        }
+
+        // Consuming against an empty queue is a no-op.
+        vm.consumeToast(999L)
+        assertTrue(vm.pendingToasts.value.isEmpty())
+
+        vm.deleteMaintenanceRecord("rec-1")
+        vm.deleteMaintenanceRecord("rec-2")
+        val initialQueue = withContext(Dispatchers.Default.limitedParallelism(1)) {
+            withTimeout(5_000) { vm.pendingToasts.first { it.size == 2 } }
+        }
+        assertEquals(2, initialQueue.size)
+
+        // Unknown ID leaves existing queued toasts intact.
+        vm.consumeToast(initialQueue.last().id + 100L)
+        assertEquals(initialQueue, vm.pendingToasts.value)
+
+        // Already-consumed ID leaves remaining toasts intact.
+        val consumedId = initialQueue.first().id
+        vm.consumeToast(consumedId)
+        val remaining = vm.pendingToasts.value
+        assertEquals(listOf(initialQueue.last()), remaining)
+
+        vm.consumeToast(consumedId)
+        assertEquals(remaining, vm.pendingToasts.value)
+    }
+
+    @Test
+    fun homeViewModelVehiclePhotoAndReceiptAttachmentToastsQueueAndConsume() = runTest {
+        val vm = registerInStore("home_photo_receipt_toasts", HomeViewModel::class.java) {
+            createHomeViewModel(
+                prefs = createPrefs("home_photo_receipt_toasts"),
+                carDao = MutableCarDao(),
+                recordDao = MutableRecordDao(),
+                odometerLogDao = NoOpOdometerLogDao(),
+                chargingSessionDao = NoOpChargingSessionDao(),
+                uriContentReader = NoOpUriContentReader(),
+                imagesFolderName = "home_photo_receipt_images"
+            )
+        }
+        val car = Car(id = "car-photo", make = "Rivian", model = "R1S", year = 2025, isEv = true)
+
+        suspend fun awaitAndConsumeToast(expectedMessage: String) {
+            val toast = withContext(Dispatchers.Default.limitedParallelism(1)) {
+                withTimeout(5_000) { vm.pendingToasts.first { it.isNotEmpty() }.first() }
+            }
+            assertEquals(expectedMessage, toast.message)
+            vm.consumeToast(toast.id)
+            assertTrue(vm.pendingToasts.value.isEmpty())
+        }
+
+        vm.saveCustomVehicleImage(car, byteArrayOf(1, 2, 3))
+        awaitAndConsumeToast("Updated photo for ${car.displayName}")
+
+        vm.saveVehicleImageFromUri(car, testUri("content://com.example.car_logger/missing-photo.jpg"))
+        awaitAndConsumeToast("Couldn't import photo")
+
+        vm.openManualFuelFillUpSheet()
+        vm.attachReceiptToOpenFuelSheet(testUri("content://com.example.car_logger/missing-receipt.jpg"))
+        awaitAndConsumeToast("Couldn't attach receipt")
     }
 
     @Test
@@ -621,14 +813,13 @@ class ViewModelUdfStateTest {
             assertEquals(1, scheduler.scheduleGasSyncCalls)
 
             // 2. Manual sync fetches snapshot and updates InsightsUiState
-            val toastDeferred = CompletableDeferred<String>()
-            val toastJob = launch(start = CoroutineStart.UNDISPATCHED) {
-                toastDeferred.complete(vm.toastMessage.first())
-            }
             vm.syncLocalGasPriceNow()
-            val toast = withTimeout(5_000) { toastDeferred.await() }
-            toastJob.cancel()
-            assertTrue(toast.contains("OH"))
+            val toast = withTimeout(5_000) {
+                vm.pendingToasts.first { it.isNotEmpty() }.first()
+            }
+            assertTrue(toast.message.contains("OH"))
+            vm.consumeToast(toast.id)
+            assertTrue(vm.pendingToasts.value.isEmpty())
             val afterSync = withTimeout(5_000) {
                 vm.insightsUiState.first { it.recentGasPriceSnapshots.size == 1 && !it.isSyncingGasPrice }
             }
