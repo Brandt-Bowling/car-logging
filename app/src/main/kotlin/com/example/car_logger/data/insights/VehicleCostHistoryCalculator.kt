@@ -3,8 +3,6 @@ package com.example.car_logger.data.insights
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.data.model.MaintenanceRecord
-import com.example.car_logger.ui.screens.vehicledetails.components.VehicleCostHistory
-import com.example.car_logger.ui.screens.vehicledetails.components.YearlyCostSummary
 
 object VehicleCostHistoryCalculator {
 

@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.car_logger.data.insights.InsightsTimeGranularity
+import com.example.car_logger.data.insights.VehicleCostHistory
 import com.example.car_logger.data.insights.VehicleFuelMetrics
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.FuelFillUp
@@ -59,7 +60,6 @@ import com.example.car_logger.ui.components.EnvelopedBodyCanvas
 import com.example.car_logger.ui.components.VehicleFloatingToolbar
 import com.example.car_logger.ui.components.VehicleSubView
 import com.example.car_logger.ui.screens.dialogs.DriveFolderPickerSheet
-import com.example.car_logger.ui.screens.vehicledetails.components.VehicleCostHistory
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleInsightsBentoState
 import com.example.car_logger.ui.screens.vehicledetails.tabs.GloveboxTab
 import com.example.car_logger.ui.screens.vehicledetails.tabs.VehicleOverviewFuelUi

@@ -1,9 +1,9 @@
 package com.example.car_logger
 
+import com.example.car_logger.data.insights.VehicleCostHistory
+import com.example.car_logger.data.insights.YearlyCostSummary
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.MaintenanceRecord
-import com.example.car_logger.ui.screens.vehicledetails.components.VehicleCostHistory
-import com.example.car_logger.ui.screens.vehicledetails.components.YearlyCostSummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
