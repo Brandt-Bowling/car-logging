@@ -12,12 +12,6 @@ import sys
 
 failures: list[str] = []
 
-# Temporary baseline allowlist for pre-existing violations tracked by GitHub tickets.
-# New violations in any other file fail immediately; stale entries fail once fixed.
-GATE_ALLOWLISTS: dict[str, set[str]] = {}
-matched_allowlisted: set[tuple[str, str]] = set()
-
-
 def scan_pattern(
     gate: str,
     pattern: re.Pattern[str],
@@ -25,11 +19,7 @@ def scan_pattern(
     text: str,
     message_fn,
 ) -> None:
-    allowed = GATE_ALLOWLISTS.get(gate, set())
     for m in pattern.finditer(text):
-        if rel in allowed:
-            matched_allowlisted.add((gate, rel))
-            continue
         line_no = text[:m.start()].count("\n") + 1
         failures.append(f"[{gate}] {rel}:{line_no} {message_fn(m)}")
 
@@ -113,13 +103,6 @@ for path in main_files:
         if path_pred(rel):
             scan_pattern(gate, pattern, rel, text, message_fn)
 
-for gate, allowed_paths in GATE_ALLOWLISTS.items():
-    for allowed_rel in sorted(allowed_paths):
-        if (gate, allowed_rel) not in matched_allowlisted:
-            failures.append(
-                f"[{gate}] {allowed_rel} is listed in GATE_ALLOWLISTS but has no violation; remove the stale allowlist entry."
-            )
-
 # Gate 5 & Gate 9: Zero legacy generativeai or GoogleSignIn references in app/ or gradle/
 generativeai_re = re.compile(r"com\.google\.ai\.client\.generativeai")
 legacy_google_signin_rules = [
@@ -201,11 +184,5 @@ if failures:
         print(f"  - {err}", file=sys.stderr)
     sys.exit(1)
 
-if matched_allowlisted:
-    print(
-        f"Architecture gates PASSED ({len(main_files)} main files checked; "
-        f"{len(matched_allowlisted)} allowlisted baseline file(s) tracked for migration)."
-    )
-else:
-    print(f"Architecture gates PASSED ({len(main_files)} main files checked).")
+print(f"Architecture gates PASSED ({len(main_files)} main files checked).")
 PYEOF
