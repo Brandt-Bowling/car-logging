@@ -19,7 +19,6 @@ GATE_ALLOWLISTS: dict[str, set[str]] = {
         "app/src/main/kotlin/com/example/car_logger/data/insights/VehicleCostHistoryCalculator.kt",  # #132
     },
     "Gate 14": {
-        "app/src/main/kotlin/com/example/car_logger/ui/screens/home/HomeViewModel.kt",  # #133
         "app/src/main/kotlin/com/example/car_logger/ui/screens/home/tabs/settings/SettingsViewModel.kt",  # #134
     },
 }
