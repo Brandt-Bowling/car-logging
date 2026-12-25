@@ -83,7 +83,7 @@ fun SettingsTab(
 
     val pendingEvents by viewModel.pendingEvents.collectAsStateWithLifecycle()
     val nextEvent = pendingEvents.firstOrNull()
-    LaunchedEffect(nextEvent?.id) {
+    LaunchedEffect(viewModel, nextEvent?.id) {
         val pending = nextEvent ?: return@LaunchedEffect
         try {
             when (val event = pending.event) {

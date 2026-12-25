@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity() {
 
                     val pendingToasts by homeViewModel.pendingToasts.collectAsStateWithLifecycle()
                     val nextToast = pendingToasts.firstOrNull()
-                    LaunchedEffect(nextToast?.id) {
+                    LaunchedEffect(homeViewModel, nextToast?.id) {
                         val toast = nextToast ?: return@LaunchedEffect
                         try {
                             Toast.makeText(this@MainActivity, toast.message, Toast.LENGTH_LONG).show()

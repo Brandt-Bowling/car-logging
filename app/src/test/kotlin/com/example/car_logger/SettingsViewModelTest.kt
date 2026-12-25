@@ -267,7 +267,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `requestGoogleSignIn wallConnectorMapping and externalUrl emit events`() = runBlocking {
-        val sender = IntentSender::class.java.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+        val sender = newTestIntentSender()
         val authClient = object : DriveAuthorizationClient {
             override suspend fun authorize(accountEmail: String?) = PlatformDriveAuthResult.NeedsResolution(sender)
             override fun parseActivityResult(resultCode: Int, data: Intent?) = PlatformDriveAuthResult.Cancelled
@@ -701,7 +701,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `pendingEvents retain all event types in FIFO order when emitted without a collector`() = runBlocking {
-        val sender = IntentSender::class.java.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+        val sender = newTestIntentSender()
         val authClient = object : DriveAuthorizationClient {
             override suspend fun authorize(accountEmail: String?) = PlatformDriveAuthResult.NeedsResolution(sender)
             override fun parseActivityResult(resultCode: Int, data: Intent?) = PlatformDriveAuthResult.Cancelled
@@ -741,10 +741,7 @@ class SettingsViewModelTest {
         vm.openExternalUrl("https://developer.tesla.com/dashboard")
 
         val queued = withTimeout(5_000) {
-            while (vm.pendingEvents.value.size < 8) {
-                kotlinx.coroutines.delay(10)
-            }
-            vm.pendingEvents.value
+            vm.pendingEvents.first { it.size >= 8 }
         }
 
         val deliveredEvents = queued.map(PendingSettingsUiEvent::event)
@@ -789,9 +786,7 @@ class SettingsViewModelTest {
         vm.openExternalUrl("https://second.example")
 
         withTimeout(5_000) {
-            while (vm.pendingEvents.value.size < 3) {
-                kotlinx.coroutines.delay(10)
-            }
+            vm.pendingEvents.first { it.size >= 3 }
         }
 
         val firstDelivered = mutableListOf<PendingSettingsUiEvent>()
@@ -818,9 +813,7 @@ class SettingsViewModelTest {
         val secondCollector = collectAndConsumeEvents(vm, secondDelivered)
         try {
             withTimeout(5_000) {
-                while (secondDelivered.size < 2 || vm.pendingEvents.value.isNotEmpty()) {
-                    kotlinx.coroutines.delay(10)
-                }
+                vm.pendingEvents.first { it.isEmpty() }
             }
         } finally {
             secondCollector.cancel()
@@ -853,10 +846,7 @@ class SettingsViewModelTest {
         vm.confirmResetDatabase()
 
         val queued = withTimeout(5_000) {
-            while (vm.pendingEvents.value.size < 2) {
-                kotlinx.coroutines.delay(10)
-            }
-            vm.pendingEvents.value
+            vm.pendingEvents.first { it.size >= 2 }
         }
 
         val first = queued[0]
@@ -875,6 +865,29 @@ class SettingsViewModelTest {
         assertEquals(listOf(second), vm.pendingEvents.value)
 
         vm.consumeEvent(second.id)
+        assertTrue(vm.pendingEvents.value.isEmpty())
+    }
+
+    @Test
+    fun `work and public charging sync events queue in pendingEvents and clear on consumeEvent`() = runBlocking {
+        val (vm, _) = createViewModel()
+
+        vm.syncWorkCharging().join()
+        vm.syncSuperchargers().join()
+
+        val queued = withTimeout(5_000) {
+            vm.pendingEvents.first { it.size >= 4 }
+        }
+        assertEquals(
+            listOf(
+                SettingsUiEvent.ShowToast("Checking Tesla for work charge..."),
+                SettingsUiEvent.ShowToast("Work charge sync failed: Charging database unavailable", longDuration = true),
+                SettingsUiEvent.ShowToast("Syncing Tesla Superchargers..."),
+                SettingsUiEvent.ShowToast("Supercharger sync failed: Charging database unavailable", longDuration = true)
+            ),
+            queued.map(PendingSettingsUiEvent::event)
+        )
+        queued.forEach { pending -> vm.consumeEvent(pending.id) }
         assertTrue(vm.pendingEvents.value.isEmpty())
     }
 
@@ -909,9 +922,6 @@ class SettingsViewModelTest {
         vm.confirmResetDatabase()
 
         withTimeout(5_000) {
-            while (calls < 4) {
-                kotlinx.coroutines.delay(10)
-            }
             val newJobs = vm.viewModelScope.coroutineContext[Job]?.children
                 ?.toList()
                 .orEmpty()
@@ -925,6 +935,11 @@ class SettingsViewModelTest {
             vm.pendingEvents.value.isEmpty()
         )
     }
+
+    private fun newTestIntentSender(): IntentSender = IntentSender::class.java
+        .getDeclaredConstructor()
+        .apply { isAccessible = true }
+        .newInstance()
 
     private class FakeGarageBackupController(
         private val onExport: suspend (Uri) -> BackupSummary = { error("Unexpected export") },

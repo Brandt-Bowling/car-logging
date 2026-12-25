@@ -17,9 +17,9 @@ import org.json.JSONObject
  * AGP 9.1.1's `generateDebugUnitTestConfig` points Robolectric's `AssetManager` solely at
  * `build/intermediates/assets/debug/mergeDebugAssets` and ignores `sourceSets.test.assets`.
  * Rather than bundling Room schema JSONs into `src/main/assets` or `src/debug/assets`, this
- * helper loads the committed schema files from `test` resources (`app/schemas`) while
- * `androidTest` continues using `androidx.room.testing.MigrationTestHelper` directly via the
- * `androidx.room` Gradle plugin's `copyRoomSchemas` task.
+ * helper loads the committed schema files from `test` resources (`app/schemas`). No `androidTest`
+ * source set exists yet; the `androidx.room` Gradle plugin still copies schemas if/when
+ * instrumented tests are added.
  */
 internal class ClasspathMigrationTestHelper(
     private val context: Context,
@@ -70,32 +70,38 @@ internal class ClasspathMigrationTestHelper(
 
         val targetSchema = loadSchemaJson(version).getJSONObject("database")
         val db = openSupportDatabase(name, version)
-        val currentVersion = db.version
-        if (currentVersion != version) {
-            val path = findMigrationPath(currentVersion, version, migrations.toList())
-                ?: throw IllegalStateException(
-                    "No migration path found from version $currentVersion to $version"
-                )
-            db.beginTransaction()
-            try {
-                path.forEach { it.migrate(db) }
-                db.version = version
-                val identityHash = targetSchema.getString("identityHash")
-                db.execSQL(
-                    "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT)"
-                )
-                db.execSQL(
-                    "INSERT OR REPLACE INTO room_master_table (id, identity_hash) VALUES(42, ?)",
-                    arrayOf(identityHash)
-                )
-                db.setTransactionSuccessful()
-            } finally {
-                db.endTransaction()
+        try {
+            val currentVersion = db.version
+            if (currentVersion != version) {
+                val path = findMigrationPath(currentVersion, version, migrations.toList())
+                    ?: throw IllegalStateException(
+                        "No migration path found from version $currentVersion to $version"
+                    )
+                db.beginTransaction()
+                try {
+                    path.forEach { it.migrate(db) }
+                    validateSchema(db, targetSchema, validateDroppedTables, verifyIdentityHash = false)
+                    db.version = version
+                    val identityHash = targetSchema.getString("identityHash")
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT)"
+                    )
+                    db.execSQL(
+                        "INSERT OR REPLACE INTO room_master_table (id, identity_hash) VALUES(42, ?)",
+                        arrayOf(identityHash)
+                    )
+                    db.setTransactionSuccessful()
+                } finally {
+                    db.endTransaction()
+                }
+            } else {
+                validateSchema(db, targetSchema, validateDroppedTables, verifyIdentityHash = true)
             }
+            return db
+        } catch (t: Throwable) {
+            db.close()
+            throw t
         }
-
-        validateSchema(db, targetSchema, validateDroppedTables)
-        return db
     }
 
     private fun openSupportDatabase(name: String, version: Int): SupportSQLiteDatabase {
@@ -181,10 +187,11 @@ internal class ClasspathMigrationTestHelper(
         return if (current == endVersion) result else null
     }
 
-    private fun validateSchema(
+    internal fun validateSchema(
         db: SupportSQLiteDatabase,
         targetSchema: JSONObject,
-        validateDroppedTables: Boolean
+        validateDroppedTables: Boolean,
+        verifyIdentityHash: Boolean = true
     ) {
         val entities = targetSchema.getJSONArray("entities")
         val expectedTableNames = mutableSetOf<String>()
@@ -197,13 +204,15 @@ internal class ClasspathMigrationTestHelper(
             validateIndices(db, tableName, entity.optJSONArray("indices") ?: JSONArray())
         }
 
-        val expectedHash = targetSchema.getString("identityHash")
-        val actualHash = db.query("SELECT identity_hash FROM room_master_table WHERE id = 42")
-            .use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-        if (actualHash != expectedHash) {
-            throw IllegalStateException(
-                "room_master_table identity hash mismatch: expected=$expectedHash, actual=$actualHash"
-            )
+        if (verifyIdentityHash) {
+            val expectedHash = targetSchema.getString("identityHash")
+            val actualHash = db.query("SELECT identity_hash FROM room_master_table WHERE id = 42")
+                .use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            if (actualHash != expectedHash) {
+                throw IllegalStateException(
+                    "room_master_table identity hash mismatch: expected=$expectedHash, actual=$actualHash"
+                )
+            }
         }
 
         if (validateDroppedTables) {
@@ -229,11 +238,16 @@ internal class ClasspathMigrationTestHelper(
         for (i in 0 until fields.length()) {
             val field = fields.getJSONObject(i)
             val name = field.getString("columnName")
+            val defaultValue = if (field.has("defaultValue") && !field.isNull("defaultValue")) {
+                field.getString("defaultValue")
+            } else {
+                null
+            }
             expectedColumns[name] = ColumnSpec(
                 name = name,
                 affinity = field.getString("affinity"),
                 notNull = field.optBoolean("notNull", false),
-                defaultValue = field.optString("defaultValue", "").ifEmpty { null },
+                defaultValue = defaultValue,
                 primaryKeyPosition = pkPositions[name] ?: 0
             )
         }
@@ -348,23 +362,30 @@ internal class ClasspathMigrationTestHelper(
             val seq: Int,
             val table: String,
             val from: String,
-            val to: String,
+            val to: String?,
             val onUpdate: String,
             val onDelete: String
         )
 
         val rows = mutableListOf<RawFkRow>()
         db.query("PRAGMA foreign_key_list(`$tableName`)").use { cursor ->
+            val idIdx = cursor.getColumnIndexOrThrow("id")
+            val seqIdx = cursor.getColumnIndexOrThrow("seq")
+            val tableIdx = cursor.getColumnIndexOrThrow("table")
+            val fromIdx = cursor.getColumnIndexOrThrow("from")
+            val toIdx = cursor.getColumnIndexOrThrow("to")
+            val onUpdateIdx = cursor.getColumnIndexOrThrow("on_update")
+            val onDeleteIdx = cursor.getColumnIndexOrThrow("on_delete")
             while (cursor.moveToNext()) {
                 rows.add(
                     RawFkRow(
-                        id = cursor.getInt(cursor.getColumnIndexOrThrow("id")),
-                        seq = cursor.getInt(cursor.getColumnIndexOrThrow("seq")),
-                        table = cursor.getString(cursor.getColumnIndexOrThrow("table")),
-                        from = cursor.getString(cursor.getColumnIndexOrThrow("from")),
-                        to = cursor.getString(cursor.getColumnIndexOrThrow("to")),
-                        onUpdate = cursor.getString(cursor.getColumnIndexOrThrow("on_update")),
-                        onDelete = cursor.getString(cursor.getColumnIndexOrThrow("on_delete"))
+                        id = cursor.getInt(idIdx),
+                        seq = cursor.getInt(seqIdx),
+                        table = cursor.getString(tableIdx),
+                        from = cursor.getString(fromIdx),
+                        to = if (cursor.isNull(toIdx)) null else cursor.getString(toIdx),
+                        onUpdate = cursor.getString(onUpdateIdx),
+                        onDelete = cursor.getString(onDeleteIdx)
                     )
                 )
             }
@@ -393,14 +414,20 @@ internal class ClasspathMigrationTestHelper(
             }
         }
         return meta.map { (name, unique) ->
-            val columns = mutableListOf<String>()
-            db.query("PRAGMA index_info(`$name`)").use { cursor ->
-                while (cursor.moveToNext()) {
-                    columns.add(cursor.getString(cursor.getColumnIndexOrThrow("name")))
-                }
-            }
-            IndexSpec(name = name, unique = unique, columns = columns)
+            IndexSpec(name = name, unique = unique, columns = readIndexColumns(db, name))
         }.toSet()
+    }
+
+    private fun readIndexColumns(db: SupportSQLiteDatabase, indexName: String): List<String> {
+        val indexedColumns = mutableListOf<Pair<Int, String>>()
+        db.query("PRAGMA index_info(`$indexName`)").use { cursor ->
+            val seqnoIdx = cursor.getColumnIndexOrThrow("seqno")
+            val nameIdx = cursor.getColumnIndexOrThrow("name")
+            while (cursor.moveToNext()) {
+                indexedColumns.add(cursor.getInt(seqnoIdx) to cursor.getString(nameIdx))
+            }
+        }
+        return indexedColumns.sortedBy { it.first }.map { it.second }
     }
 
     private fun findAffinity(type: String): String {
@@ -419,12 +446,32 @@ internal class ClasspathMigrationTestHelper(
         return normalizeDefaultValue(expected) == normalizeDefaultValue(actual)
     }
 
-    private fun normalizeDefaultValue(value: String): String {
+    internal fun normalizeDefaultValue(value: String): String {
         var normalized = value.trim()
-        while (normalized.startsWith("(") && normalized.endsWith(")")) {
+        while (normalized.startsWith("(") && normalized.endsWith(")") && hasMatchingOuterParens(normalized)) {
             normalized = normalized.substring(1, normalized.length - 1).trim()
         }
         return normalized
+    }
+
+    private fun hasMatchingOuterParens(value: String): Boolean {
+        var depth = 0
+        var inSingleQuote = false
+        var i = 0
+        while (i < value.length) {
+            val ch = value[i]
+            when {
+                ch == '\'' && inSingleQuote && value.getOrNull(i + 1) == '\'' -> i++
+                ch == '\'' -> inSingleQuote = !inSingleQuote
+                !inSingleQuote && ch == '(' -> depth++
+                !inSingleQuote && ch == ')' -> {
+                    depth--
+                    if (depth < 0 || (depth == 0 && i < value.lastIndex)) return false
+                }
+            }
+            i++
+        }
+        return depth == 0
     }
 
     private fun JSONArray.toStringList(): List<String> = (0 until length()).map { getString(it) }
@@ -442,7 +489,7 @@ internal class ClasspathMigrationTestHelper(
         val onDelete: String,
         val onUpdate: String,
         val columns: List<String>,
-        val referencedColumns: List<String>
+        val referencedColumns: List<String?>
     )
 
     private data class IndexSpec(

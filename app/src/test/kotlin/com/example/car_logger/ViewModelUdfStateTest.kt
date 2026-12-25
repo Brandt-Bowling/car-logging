@@ -1,6 +1,7 @@
 package com.example.car_logger
 
 import android.net.Uri
+import android.net.testUri
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -473,6 +474,41 @@ class ViewModelUdfStateTest {
 
         vm.consumeToast(consumedId)
         assertEquals(remaining, vm.pendingToasts.value)
+    }
+
+    @Test
+    fun homeViewModelVehiclePhotoAndReceiptAttachmentToastsQueueAndConsume() = runTest {
+        val vm = registerInStore("home_photo_receipt_toasts", HomeViewModel::class.java) {
+            createHomeViewModel(
+                prefs = createPrefs("home_photo_receipt_toasts"),
+                carDao = MutableCarDao(),
+                recordDao = MutableRecordDao(),
+                odometerLogDao = NoOpOdometerLogDao(),
+                chargingSessionDao = NoOpChargingSessionDao(),
+                uriContentReader = NoOpUriContentReader(),
+                imagesFolderName = "home_photo_receipt_images"
+            )
+        }
+        val car = Car(id = "car-photo", make = "Rivian", model = "R1S", year = 2025, isEv = true)
+
+        suspend fun awaitAndConsumeToast(expectedMessage: String) {
+            val toast = withContext(Dispatchers.Default.limitedParallelism(1)) {
+                withTimeout(5_000) { vm.pendingToasts.first { it.isNotEmpty() }.first() }
+            }
+            assertEquals(expectedMessage, toast.message)
+            vm.consumeToast(toast.id)
+            assertTrue(vm.pendingToasts.value.isEmpty())
+        }
+
+        vm.saveCustomVehicleImage(car, byteArrayOf(1, 2, 3))
+        awaitAndConsumeToast("Updated photo for ${car.displayName}")
+
+        vm.saveVehicleImageFromUri(car, testUri("content://com.example.car_logger/missing-photo.jpg"))
+        awaitAndConsumeToast("Couldn't import photo")
+
+        vm.openManualFuelFillUpSheet()
+        vm.attachReceiptToOpenFuelSheet(testUri("content://com.example.car_logger/missing-receipt.jpg"))
+        awaitAndConsumeToast("Couldn't attach receipt")
     }
 
     @Test

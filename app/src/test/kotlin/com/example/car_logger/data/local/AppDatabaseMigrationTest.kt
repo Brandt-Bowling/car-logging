@@ -4,6 +4,9 @@ import android.app.Application
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import com.example.car_logger.data.local.entity.CarEntity
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
@@ -14,10 +17,13 @@ import com.example.car_logger.data.local.entity.MaintenanceRecordEntity
 import com.example.car_logger.data.local.entity.TireEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import kotlinx.coroutines.test.runTest
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -143,42 +149,8 @@ class AppDatabaseMigrationTest {
 
         val rawDb = context.openOrCreateDatabase(dbName, Context.MODE_PRIVATE, null)
         try {
-            rawDb.execSQL(
-                """
-                CREATE TABLE cars (
-                    id TEXT PRIMARY KEY NOT NULL,
-                    make TEXT NOT NULL,
-                    model TEXT NOT NULL,
-                    year INTEGER NOT NULL,
-                    imageUrl TEXT,
-                    localImagePath TEXT,
-                    licensePlate TEXT,
-                    vin TEXT,
-                    odometer INTEGER,
-                    isEv INTEGER NOT NULL,
-                    isArchived INTEGER NOT NULL,
-                    trim TEXT,
-                    bodyStyle TEXT,
-                    tireRotationInterval INTEGER
-                )
-                """.trimIndent()
-            )
-            rawDb.execSQL(
-                """
-                CREATE TABLE maintenance_records (
-                    id TEXT PRIMARY KEY NOT NULL,
-                    carId TEXT NOT NULL,
-                    title TEXT NOT NULL,
-                    date TEXT NOT NULL,
-                    odometer INTEGER NOT NULL,
-                    description TEXT,
-                    receiptUrl TEXT,
-                    cost REAL,
-                    driveFileId TEXT,
-                    FOREIGN KEY(carId) REFERENCES cars(id) ON DELETE CASCADE
-                )
-                """.trimIndent()
-            )
+            createCarsTable(rawDb, version = 1)
+            createMaintenanceRecordsTable(rawDb, includeLocalReceiptPath = false)
             rawDb.execSQL(
                 "INSERT INTO cars (id, make, model, year, odometer, isEv, isArchived) " +
                     "VALUES ('car-keep-1', 'Toyota', 'RAV4', 2022, 42000, 0, 0)"
@@ -196,13 +168,9 @@ class AppDatabaseMigrationTest {
             .allowMainThreadQueries()
             .build()
         try {
-            var thrown: IllegalStateException? = null
-            try {
+            assertThrows(IllegalStateException::class.java) {
                 db.openHelper.writableDatabase
-            } catch (e: IllegalStateException) {
-                thrown = e
             }
-            assertNotNull("Expected IllegalStateException for unmigrated version 99", thrown)
         } finally {
             db.close()
         }
@@ -213,14 +181,8 @@ class AppDatabaseMigrationTest {
             SQLiteDatabase.OPEN_READONLY
         )
         try {
-            val carCount = checkDb.rawQuery("SELECT COUNT(*) FROM cars WHERE id = 'car-keep-1'", null)
-                .use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
-            val recordCount = checkDb.rawQuery(
-                "SELECT COUNT(*) FROM maintenance_records WHERE id = 'sr-keep-1'",
-                null
-            ).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
-            assertEquals(1, carCount)
-            assertEquals(1, recordCount)
+            assertEquals(1, queryCount(checkDb, "SELECT COUNT(*) FROM cars WHERE id = 'car-keep-1'"))
+            assertEquals(1, queryCount(checkDb, "SELECT COUNT(*) FROM maintenance_records WHERE id = 'sr-keep-1'"))
         } finally {
             checkDb.close()
             context.deleteDatabase(dbName)
@@ -272,6 +234,8 @@ class AppDatabaseMigrationTest {
                 """.trimIndent()
             )
         }
+
+        migrateAndValidateToLatest(dbName)
 
         val db = AppDatabase.createDatabaseBuilder(context, dbName)
             .allowMainThreadQueries()
@@ -388,6 +352,8 @@ class AppDatabaseMigrationTest {
                 """.trimIndent()
             )
         }
+
+        migrateAndValidateToLatest(dbName)
 
         val db = AppDatabase.createDatabaseBuilder(context, dbName)
             .allowMainThreadQueries()
@@ -508,6 +474,8 @@ class AppDatabaseMigrationTest {
                 """.trimIndent()
             )
         }
+
+        migrateAndValidateToLatest(dbName)
 
         val db = AppDatabase.createDatabaseBuilder(context, dbName)
             .allowMainThreadQueries()
@@ -663,9 +631,7 @@ class AppDatabaseMigrationTest {
         )
         try {
             assertEquals(12, migratedDb.version)
-            val rowCount = migratedDb.query("SELECT COUNT(*) FROM utility_bills WHERE id = 'bill-harness-1'")
-                .use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
-            assertEquals(1, rowCount)
+            assertEquals(1, queryCount(migratedDb, "SELECT COUNT(*) FROM utility_bills WHERE id = 'bill-harness-1'"))
 
             // Verify unexpected leftover tables fail strict dropped-table validation.
             migratedDb.execSQL("CREATE TABLE stale_legacy_table (id TEXT PRIMARY KEY NOT NULL)")
@@ -673,20 +639,101 @@ class AppDatabaseMigrationTest {
             migratedDb.close()
         }
 
-        var driftError: IllegalStateException? = null
         try {
-            schemaHelper.runMigrationsAndValidate(
-                name = dbName,
-                version = 12,
-                validateDroppedTables = true
-            ).close()
-        } catch (e: IllegalStateException) {
-            driftError = e
+            assertThrows(IllegalStateException::class.java) {
+                schemaHelper.runMigrationsAndValidate(
+                    name = dbName,
+                    version = 12,
+                    validateDroppedTables = true
+                ).close()
+            }
         } finally {
             context.deleteDatabase(dbName)
         }
-        assertNotNull("Expected harness to reject unexpected leftover table", driftError)
     }
+
+    @Test
+    fun `schema helper preserves balanced sibling groups and rejects empty-string default mismatch`() {
+        assertEquals("(1) + (2)", schemaHelper.normalizeDefaultValue("(1) + (2)"))
+        assertEquals("0", schemaHelper.normalizeDefaultValue("((0))"))
+        assertEquals("'a)b'", schemaHelper.normalizeDefaultValue("('a)b')"))
+
+        val dbName = "migration-test-empty-default.db"
+        context.deleteDatabase(dbName)
+        val rawDb = context.openOrCreateDatabase(dbName, Context.MODE_PRIVATE, null)
+        rawDb.execSQL("CREATE TABLE sample (id TEXT PRIMARY KEY NOT NULL, note TEXT NOT NULL)")
+        rawDb.close()
+
+        val syntheticSchema = JSONObject()
+            .put(
+                "entities",
+                JSONArray().put(
+                    JSONObject()
+                        .put("tableName", "sample")
+                        .put(
+                            "primaryKey",
+                            JSONObject().put("columnNames", JSONArray().put("id"))
+                        )
+                        .put(
+                            "fields",
+                            JSONArray()
+                                .put(
+                                    JSONObject()
+                                        .put("columnName", "id")
+                                        .put("affinity", "TEXT")
+                                        .put("notNull", true)
+                                )
+                                .put(
+                                    JSONObject()
+                                        .put("columnName", "note")
+                                        .put("affinity", "TEXT")
+                                        .put("notNull", true)
+                                        .put("defaultValue", "")
+                                )
+                        )
+                )
+            )
+        val db = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(
+                    object : SupportSQLiteOpenHelper.Callback(1) {
+                        override fun onCreate(db: SupportSQLiteDatabase) = Unit
+                        override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                    }
+                )
+                .build()
+        ).writableDatabase
+        try {
+            assertThrows(IllegalStateException::class.java) {
+                schemaHelper.validateSchema(
+                    db = db,
+                    targetSchema = syntheticSchema,
+                    validateDroppedTables = false,
+                    verifyIdentityHash = false
+                )
+            }
+        } finally {
+            db.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Suppress("SpreadOperator")
+    private fun migrateAndValidateToLatest(dbName: String) {
+        schemaHelper.runMigrationsAndValidate(
+            name = dbName,
+            version = 12,
+            validateDroppedTables = true,
+            *AppDatabase.ALL_MIGRATIONS.toTypedArray()
+        ).close()
+    }
+
+    private fun queryCount(db: SupportSQLiteDatabase, sql: String): Int = db.query(sql)
+        .use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) else 0 }
+
+    private fun queryCount(db: SQLiteDatabase, sql: String): Int = db.rawQuery(sql, null)
+        .use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) else 0 }
 
     private fun createHistoricalDatabase(
         dbName: String,

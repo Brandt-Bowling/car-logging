@@ -273,7 +273,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         const val DATABASE_NAME = "car_logger_database"
 
-        val ALL_MIGRATIONS: Array<Migration> = arrayOf(
+        internal val ALL_MIGRATIONS: List<Migration> = listOf(
             MIGRATION_1_2,
             MIGRATION_2_3,
             MIGRATION_3_4,
@@ -300,7 +300,7 @@ abstract class AppDatabase : RoomDatabase() {
             AppDatabase::class.java,
             name
         )
-            .addMigrations(*ALL_MIGRATIONS)
+            .addMigrations(*ALL_MIGRATIONS.toTypedArray())
 
         fun getInstance(context: Context): AppDatabase = dbInstance ?: synchronized(this) {
             val instance = createDatabaseBuilder(context).build()
