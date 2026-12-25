@@ -50,18 +50,23 @@ import com.example.car_logger.ui.components.GarageNavigationTab
 import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerUiState
 import com.example.car_logger.ui.screens.home.tabs.insights.UtilityBillSheetMode
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+@Immutable
+data class HomeToastMessage(
+    val id: Long,
+    val message: String
+)
 
 @Immutable
 data class FuelFillUpSheetState(
@@ -100,8 +105,19 @@ class HomeViewModel(
         localReceiptAttachmentRepository = localReceiptAttachmentRepository
     )
 
-    private val _toastMessage = MutableSharedFlow<String>(extraBufferCapacity = 2)
-    val toastMessage: SharedFlow<String> = _toastMessage.asSharedFlow()
+    private val nextToastId = AtomicLong(1L)
+    private val _pendingToasts = MutableStateFlow<List<HomeToastMessage>>(emptyList())
+    val pendingToasts: StateFlow<List<HomeToastMessage>> = _pendingToasts.asStateFlow()
+
+    private fun enqueueToast(message: String) {
+        _pendingToasts.update { queue ->
+            queue + HomeToastMessage(id = nextToastId.getAndIncrement(), message = message)
+        }
+    }
+
+    fun consumeToast(id: Long) {
+        _pendingToasts.update { queue -> queue.filterNot { it.id == id } }
+    }
 
     private val _currentTab = MutableStateFlow(GarageNavigationTab.GARAGE)
     val currentTab: StateFlow<GarageNavigationTab> = _currentTab.asStateFlow()
@@ -187,7 +203,7 @@ class HomeViewModel(
         preferencesManager = preferencesManager,
         geminiAiService = geminiAiService,
         uriContentReader = uriContentReader,
-        emitToast = { _toastMessage.emit(it) }
+        emitToast = { enqueueToast(it) }
     )
 
     private val telemetryController = HomeTelemetryController(
@@ -198,8 +214,8 @@ class HomeViewModel(
         cars = cars,
         insightsGranularity = insightsGranularity,
         insightsPeriodOffset = insightsPeriodOffset,
-        tryEmitToast = { _toastMessage.tryEmit(it) },
-        emitToast = { _toastMessage.emit(it) }
+        tryEmitToast = { enqueueToast(it) },
+        emitToast = { enqueueToast(it) }
     )
 
     private val smartDocumentScanController = SmartDocumentScanController(
@@ -394,7 +410,7 @@ class HomeViewModel(
         viewModelScope.launch {
             val savedPath = localReceiptAttachmentRepository.saveReceiptFromUri(prefix = "fuel", uri = uri).getOrNull()
             if (savedPath.isNullOrBlank()) {
-                _toastMessage.emit("Couldn't attach receipt")
+                enqueueToast("Couldn't attach receipt")
                 return@launch
             }
             val current = _fuelFillUpSheetState.value
@@ -473,7 +489,7 @@ class HomeViewModel(
                 ?.filter { it != fillUp.localReceiptPath }
                 ?.forEach { orphaned -> localReceiptAttachmentRepository.deleteReceipt(orphaned) }
             fuelPersistenceService.saveFillUp(fillUp)
-            _toastMessage.emit("Saved fuel fill-up")
+            enqueueToast("Saved fuel fill-up")
         }
     }
 
@@ -485,7 +501,7 @@ class HomeViewModel(
                 localReceiptAttachmentRepository.deleteReceipt(orphaned)
             }
             fuelPersistenceService.deleteFillUp(fillUpId)
-            _toastMessage.emit("Deleted fuel fill-up")
+            enqueueToast("Deleted fuel fill-up")
         }
     }
 
@@ -534,7 +550,7 @@ class HomeViewModel(
             _isSyncingGasPrice.value = true
             try {
                 val result = gasPriceSyncService.syncTodayWithTrialBackfill()
-                _toastMessage.emit(GasPriceSyncService.formatSyncResultMessage(result))
+                enqueueToast(GasPriceSyncService.formatSyncResultMessage(result))
             } catch (e: CancellationException) {
                 throw e
             } finally {
@@ -720,7 +736,7 @@ class HomeViewModel(
             val existing = recordDao.getRecordById(recordId)
             recordDao.deleteRecordById(recordId)
             localReceiptAttachmentRepository.deleteReceipt(existing?.localReceiptPath)
-            _toastMessage.emit("Deleted service record")
+            enqueueToast("Deleted service record")
         }
     }
 
@@ -753,9 +769,9 @@ class HomeViewModel(
         viewModelScope.launch {
             vehicleImageRepository.saveCustomImage(car, imageBytes)
                 .onSuccess { updatedCar ->
-                    _toastMessage.emit("Updated photo for ${car.displayName}")
+                    enqueueToast("Updated photo for ${car.displayName}")
                     onComplete?.invoke(updatedCar)
-                }.onFailure { _toastMessage.emit("Couldn't save photo") }
+                }.onFailure { enqueueToast("Couldn't save photo") }
         }
     }
 
@@ -763,9 +779,9 @@ class HomeViewModel(
         viewModelScope.launch {
             vehicleImageRepository.saveImageFromUri(car, uri)
                 .onSuccess { updatedCar ->
-                    _toastMessage.emit("Updated photo for ${car.displayName}")
+                    enqueueToast("Updated photo for ${car.displayName}")
                     onComplete?.invoke(updatedCar)
-                }.onFailure { _toastMessage.emit("Couldn't import photo") }
+                }.onFailure { enqueueToast("Couldn't import photo") }
         }
     }
 
@@ -773,9 +789,9 @@ class HomeViewModel(
         viewModelScope.launch {
             vehicleImageRepository.resetToDefaultImage(car)
                 .onSuccess { updatedCar ->
-                    _toastMessage.emit("Reset photo for ${car.displayName}")
+                    enqueueToast("Reset photo for ${car.displayName}")
                     onComplete?.invoke(updatedCar)
-                }.onFailure { _toastMessage.emit("Couldn't reset photo") }
+                }.onFailure { enqueueToast("Couldn't reset photo") }
         }
     }
 }

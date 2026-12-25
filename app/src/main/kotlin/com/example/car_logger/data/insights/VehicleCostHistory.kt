@@ -1,5 +1,8 @@
-package com.example.car_logger.ui.screens.vehicledetails.components
+package com.example.car_logger.data.insights
 
+import androidx.compose.runtime.Immutable
+
+@Immutable
 data class YearlyCostSummary(
     val year: Int,
     val totalCost: Double,
@@ -8,6 +11,7 @@ data class YearlyCostSummary(
     val costPerMile: Double?
 )
 
+@Immutable
 data class VehicleCostHistory(
     val lifetimeTotalCost: Double,
     val lifetimeCostPerMile: Double?,
