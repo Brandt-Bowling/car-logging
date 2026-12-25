@@ -325,10 +325,6 @@
     <ID>SuspendFunSwallowedCancellation:HomeScreen.kt:catch (_: CancellationException) { predictiveBackProgress = 0f }</ID>
     <ID>SuspendFunSwallowedCancellation:LocalReceiptAttachmentRepository.kt:LocalReceiptAttachmentRepository$catch (e: Exception) { Result.failure(e) }</ID>
     <ID>SuspendFunSwallowedCancellation:SecretPreferenceStorage.kt:SecretPreferenceStorage$catch (e: Exception) { Log.w(TAG, "Failed to migrate legacy secrets: ${e.message}") }</ID>
-    <ID>SuspendFunSwallowedCancellation:SettingsViewModel.kt:SettingsViewModel$catch (e: Exception) { _events.emit(SettingsUiEvent.ShowToast(e.message ?: "Couldn't export backup")) }</ID>
-    <ID>SuspendFunSwallowedCancellation:SettingsViewModel.kt:SettingsViewModel$catch (e: Exception) { _events.emit(SettingsUiEvent.ShowToast(e.message ?: "Couldn't import backup")) }</ID>
-    <ID>SuspendFunSwallowedCancellation:SettingsViewModel.kt:SettingsViewModel$catch (e: Exception) { _events.emit(SettingsUiEvent.ShowToast(e.message ?: "Couldn't load mock data")) }</ID>
-    <ID>SuspendFunSwallowedCancellation:SettingsViewModel.kt:SettingsViewModel$catch (e: Exception) { _events.emit(SettingsUiEvent.ShowToast(e.message ?: "Couldn't reset database")) }</ID>
     <ID>SuspendFunSwallowedCancellation:SmartcarAuthClient.kt:SmartcarAuthClient$catch (_: Exception) { fallbackIfUnexpired }</ID>
     <ID>SuspendFunSwallowedCancellation:SmartcarAuthClient.kt:SmartcarAuthClient$catch (_: Exception) { false }</ID>
     <ID>SuspendFunSwallowedCancellation:SmartcarAuthClient.kt:SmartcarAuthClient$catch (_: Exception) {}</ID>

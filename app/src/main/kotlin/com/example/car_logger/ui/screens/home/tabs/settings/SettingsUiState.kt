@@ -160,6 +160,12 @@ sealed interface SettingsUiEvent {
 }
 
 @Immutable
+data class PendingSettingsUiEvent(
+    val id: Long,
+    val event: SettingsUiEvent
+)
+
+@Immutable
 internal data class SettingsListCallbacks(
     val onEditGarageName: () -> Unit,
     val onSignInDrive: () -> Unit,

@@ -26,16 +26,16 @@ import com.example.car_logger.services.WallConnectorType
 import com.example.car_logger.services.WorkLocationGeocodeResult
 import com.example.car_logger.services.WorkLocationGeocoder
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class SettingsViewModel(
@@ -53,8 +53,9 @@ class SettingsViewModel(
 
     private val _dialogState = MutableStateFlow<SettingsDialogState>(SettingsDialogState.None)
     private val _isGasPriceSyncing = MutableStateFlow(false)
-    private val _events = MutableSharedFlow<SettingsUiEvent>(extraBufferCapacity = 8)
-    val events: SharedFlow<SettingsUiEvent> = _events.asSharedFlow()
+    private val nextEventId = AtomicLong(1L)
+    private val _pendingEvents = MutableStateFlow<List<PendingSettingsUiEvent>>(emptyList())
+    val pendingEvents: StateFlow<List<PendingSettingsUiEvent>> = _pendingEvents.asStateFlow()
 
     private var workLocationLookupJob: Job? = null
 
@@ -72,11 +73,20 @@ class SettingsViewModel(
         odometerSyncService = odometerSyncService,
         syncSchedulerController = syncSchedulerController,
         workLocationGeocoder = workLocationGeocoder,
-        emitEvent = { event -> _events.emit(event) },
+        emitEvent = { event -> enqueueEvent(event) },
         setDialog = { dialog -> _dialogState.value = dialog },
         currentUiState = { uiState.value },
         currentCars = ::currentCars
     )
+
+    fun consumeEvent(id: Long) {
+        _pendingEvents.update { queue -> queue.filterNot { it.id == id } }
+    }
+
+    private fun enqueueEvent(event: SettingsUiEvent) {
+        val pending = PendingSettingsUiEvent(id = nextEventId.getAndIncrement(), event = event)
+        _pendingEvents.update { queue -> queue + pending }
+    }
 
     fun refreshAuthStatus() {
         viewModelScope.launch {
@@ -86,7 +96,7 @@ class SettingsViewModel(
             }
             if (isLinked && gmCar != null && gmCar.lastOdometerSyncTime == null) {
                 val result = odometerSyncService.syncVehicle(gmCar, isManual = true, forceWake = true)
-                _events.emit(
+                enqueueEvent(
                     SettingsUiEvent.ShowToast(
                         message = OdometerSyncService.formatSyncResultMessage(gmCar, result),
                         longDuration = true
@@ -195,7 +205,7 @@ class SettingsViewModel(
                 val longDuration = result is GasPriceSyncResult.AuthError ||
                     result is GasPriceSyncResult.RateLimited ||
                     result is GasPriceSyncResult.TransientError
-                _events.emit(
+                enqueueEvent(
                     SettingsUiEvent.ShowToast(
                         message = GasPriceSyncService.formatSyncResultMessage(result),
                         longDuration = longDuration
@@ -212,16 +222,16 @@ class SettingsViewModel(
     fun requestGoogleSignIn() {
         val pendingSender = (googleDriveService.authState.value as? DriveAuthState.ReauthorizationRequired)?.intentSender
         if (pendingSender != null) {
-            _events.tryEmit(SettingsUiEvent.LaunchGoogleDriveConsent(pendingSender))
+            enqueueEvent(SettingsUiEvent.LaunchGoogleDriveConsent(pendingSender))
             return
         }
         viewModelScope.launch {
             when (val result = googleDriveService.requestAuthorization()) {
                 is DriveAuthorizationRequestResult.ResolutionRequired -> {
-                    _events.emit(SettingsUiEvent.LaunchGoogleDriveConsent(result.intentSender))
+                    enqueueEvent(SettingsUiEvent.LaunchGoogleDriveConsent(result.intentSender))
                 }
                 is DriveAuthorizationRequestResult.Failed -> {
-                    _events.emit(SettingsUiEvent.ShowToast(result.message, longDuration = true))
+                    enqueueEvent(SettingsUiEvent.ShowToast(result.message, longDuration = true))
                 }
                 else -> Unit
             }
@@ -232,7 +242,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             val result = googleDriveService.handleAuthorizationActivityResult(resultCode, data)
             if (result is DriveAuthorizationRequestResult.Failed) {
-                _events.emit(SettingsUiEvent.ShowToast(result.message, longDuration = true))
+                enqueueEvent(SettingsUiEvent.ShowToast(result.message, longDuration = true))
             }
         }
     }
@@ -264,7 +274,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             val (id, _) = odometerSyncService.getEffectiveSmartcarCredentials()
             if (!id.isNullOrBlank() || OdometerSyncService.DEFAULT_SMARTCAR_APPLICATION_ID.isNotBlank()) {
-                _events.emit(SettingsUiEvent.OpenExternalUrl(odometerSyncService.resolveSmartcarAuthUrl(id.orEmpty())))
+                enqueueEvent(SettingsUiEvent.OpenExternalUrl(odometerSyncService.resolveSmartcarAuthUrl(id.orEmpty())))
             } else {
                 openSmartcarDialog()
             }
@@ -275,7 +285,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             val (id, _) = odometerSyncService.getEffectiveTeslaCredentials()
             if (!id.isNullOrBlank()) {
-                _events.emit(SettingsUiEvent.OpenExternalUrl(odometerSyncService.buildTeslaAuthUrl(id)))
+                enqueueEvent(SettingsUiEvent.OpenExternalUrl(odometerSyncService.buildTeslaAuthUrl(id)))
             } else {
                 openTeslaDialog()
             }
@@ -289,9 +299,9 @@ class SettingsViewModel(
     fun confirmForceWakeSync(car: Car) {
         _dialogState.value = SettingsDialogState.None
         viewModelScope.launch {
-            _events.emit(SettingsUiEvent.ShowToast("Syncing ${car.displayName} odometer..."))
+            enqueueEvent(SettingsUiEvent.ShowToast("Syncing ${car.displayName} odometer..."))
             val result = odometerSyncService.syncVehicle(car, isManual = true, forceWake = true)
-            _events.emit(
+            enqueueEvent(
                 SettingsUiEvent.ShowToast(
                     message = OdometerSyncService.formatSyncResultMessage(car, result),
                     longDuration = true
@@ -327,7 +337,7 @@ class SettingsViewModel(
             preferencesManager.setSmartcarCredentials(clientId, clientSecret, tokenToSave)
             val url = odometerSyncService.resolveSmartcarAuthUrl(clientId)
             _dialogState.value = SettingsDialogState.None
-            _events.emit(SettingsUiEvent.OpenExternalUrl(url))
+            enqueueEvent(SettingsUiEvent.OpenExternalUrl(url))
         }
     }
 
@@ -335,7 +345,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             preferencesManager.disconnectSmartcar()
             _dialogState.value = SettingsDialogState.None
-            _events.emit(SettingsUiEvent.ShowToast("Smartcar disconnected"))
+            enqueueEvent(SettingsUiEvent.ShowToast("Smartcar disconnected"))
         }
     }
 
@@ -375,7 +385,7 @@ class SettingsViewModel(
                 includeChargingHistoryScope = includeChargingHistoryScope
             )
             _dialogState.value = SettingsDialogState.None
-            _events.emit(SettingsUiEvent.OpenExternalUrl(url))
+            enqueueEvent(SettingsUiEvent.OpenExternalUrl(url))
         }
     }
 
@@ -383,7 +393,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             preferencesManager.disconnectTesla()
             _dialogState.value = SettingsDialogState.None
-            _events.emit(SettingsUiEvent.ShowToast("Tesla disconnected"))
+            enqueueEvent(SettingsUiEvent.ShowToast("Tesla disconnected"))
         }
     }
 
@@ -399,7 +409,7 @@ class SettingsViewModel(
                     includeLocationScope = includeLocationScope,
                     includeChargingHistoryScope = includeChargingHistoryScope
                 )
-                _events.emit(SettingsUiEvent.OpenExternalUrl(url))
+                enqueueEvent(SettingsUiEvent.OpenExternalUrl(url))
             } else {
                 openTeslaDialog()
             }
@@ -672,7 +682,7 @@ class SettingsViewModel(
     }
 
     fun openExternalUrl(url: String) {
-        _events.tryEmit(SettingsUiEvent.OpenExternalUrl(url))
+        enqueueEvent(SettingsUiEvent.OpenExternalUrl(url))
     }
 
     fun exportBackup(uri: Uri) {
@@ -680,9 +690,11 @@ class SettingsViewModel(
         viewModelScope.launch {
             try {
                 val summary = controller.exportBackup(uri)
-                _events.emit(SettingsUiEvent.ShowToast("Exported backup (${summary.formatSummary()})"))
+                enqueueEvent(SettingsUiEvent.ShowToast("Exported backup (${summary.formatSummary()})"))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _events.emit(SettingsUiEvent.ShowToast(e.message ?: "Couldn't export backup"))
+                enqueueEvent(SettingsUiEvent.ShowToast(e.message ?: "Couldn't export backup"))
             }
         }
     }
@@ -697,9 +709,11 @@ class SettingsViewModel(
         viewModelScope.launch {
             try {
                 val summary = controller.importBackup(uri)
-                _events.emit(SettingsUiEvent.ShowToast("Restored backup (${summary.formatSummary()})"))
+                enqueueEvent(SettingsUiEvent.ShowToast("Restored backup (${summary.formatSummary()})"))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _events.emit(SettingsUiEvent.ShowToast(e.message ?: "Couldn't import backup"))
+                enqueueEvent(SettingsUiEvent.ShowToast(e.message ?: "Couldn't import backup"))
             }
         }
     }
@@ -716,9 +730,11 @@ class SettingsViewModel(
         viewModelScope.launch {
             try {
                 val summary = controller.loadMockData()
-                _events.emit(SettingsUiEvent.ShowToast("Loaded mock garage (${summary.formatSummary()})"))
+                enqueueEvent(SettingsUiEvent.ShowToast("Loaded mock garage (${summary.formatSummary()})"))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _events.emit(SettingsUiEvent.ShowToast(e.message ?: "Couldn't load mock data"))
+                enqueueEvent(SettingsUiEvent.ShowToast(e.message ?: "Couldn't load mock data"))
             }
         }
     }
@@ -735,9 +751,11 @@ class SettingsViewModel(
         viewModelScope.launch {
             try {
                 controller.resetDatabase()
-                _events.emit(SettingsUiEvent.ShowToast("Cleared beta database"))
+                enqueueEvent(SettingsUiEvent.ShowToast("Cleared beta database"))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _events.emit(SettingsUiEvent.ShowToast(e.message ?: "Couldn't reset database"))
+                enqueueEvent(SettingsUiEvent.ShowToast(e.message ?: "Couldn't reset database"))
             }
         }
     }

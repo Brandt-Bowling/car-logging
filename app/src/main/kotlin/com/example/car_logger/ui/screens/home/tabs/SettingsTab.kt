@@ -81,9 +81,12 @@ fun SettingsTab(
         }
     }
 
-    LaunchedEffect(viewModel) {
-        viewModel.events.collect { event ->
-            when (event) {
+    val pendingEvents by viewModel.pendingEvents.collectAsStateWithLifecycle()
+    val nextEvent = pendingEvents.firstOrNull()
+    LaunchedEffect(nextEvent?.id) {
+        val pending = nextEvent ?: return@LaunchedEffect
+        try {
+            when (val event = pending.event) {
                 is SettingsUiEvent.ShowToast -> {
                     val duration = if (event.longDuration) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
                     Toast.makeText(context, event.message, duration).show()
@@ -99,6 +102,8 @@ fun SettingsTab(
                     signInLauncher.launch(IntentSenderRequest.Builder(event.intentSender).build())
                 }
             }
+        } finally {
+            viewModel.consumeEvent(pending.id)
         }
     }
 
