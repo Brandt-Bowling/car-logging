@@ -2,13 +2,13 @@ package com.example.car_logger
 
 import com.example.car_logger.data.insights.InsightsCalculationEngine
 import com.example.car_logger.data.insights.InsightsTimeGranularity
+import com.example.car_logger.data.insights.VehicleCostHistory
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.MaintenanceRecord
-import com.example.car_logger.ui.screens.vehicledetails.components.VehicleCostHistory
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleInsightsBentoCalculator
 import java.time.LocalDate
 import java.time.ZoneId

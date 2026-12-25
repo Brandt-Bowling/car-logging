@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.car_logger.data.insights.FuelMetricsCalculator
 import com.example.car_logger.data.insights.InsightsTimeGranularity
+import com.example.car_logger.data.insights.VehicleCostHistory
 import com.example.car_logger.data.insights.VehicleCostHistoryCalculator
 import com.example.car_logger.data.insights.VehicleFuelMetrics
 import com.example.car_logger.data.local.LocalReceiptAttachmentRepository
@@ -42,7 +43,6 @@ import com.example.car_logger.services.GoogleDriveService
 import com.example.car_logger.services.OdometerSyncResult
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.ui.components.VehicleSubView
-import com.example.car_logger.ui.screens.vehicledetails.components.VehicleCostHistory
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleInsightsBentoCalculator
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleInsightsBentoState
 import java.util.UUID

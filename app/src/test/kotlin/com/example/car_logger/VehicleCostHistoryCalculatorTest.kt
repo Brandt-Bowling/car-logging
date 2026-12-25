@@ -1,6 +1,8 @@
 package com.example.car_logger
 
+import com.example.car_logger.data.insights.VehicleCostHistory
 import com.example.car_logger.data.insights.VehicleCostHistoryCalculator
+import com.example.car_logger.data.insights.YearlyCostSummary
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.data.model.MaintenanceRecord
@@ -110,5 +112,30 @@ class VehicleCostHistoryCalculatorTest {
 
         val evHistory = VehicleCostHistoryCalculator.calculate(records = emptyList(), car = evCar, fuelFillUps = fillUps)
         assertEquals(0.0, evHistory.lifetimeTotalCost, 1e-6)
+    }
+
+    @Test
+    fun costHistoryModelsLiveInDataInsightsPackage() {
+        val car = Car(id = "c1", make = "Honda", model = "Civic", year = 2021, odometer = 35_000, isEv = false)
+        val serviceRecords = listOf(
+            MaintenanceRecord(
+                id = "r1",
+                carId = "c1",
+                title = "Oil Change",
+                date = "2025-03-01",
+                odometer = 25_000,
+                cost = 100.0
+            )
+        )
+
+        val result = VehicleCostHistoryCalculator.calculate(records = serviceRecords, car = car)
+
+        assertEquals("com.example.car_logger.data.insights", VehicleCostHistory::class.java.packageName)
+        assertEquals("com.example.car_logger.data.insights", YearlyCostSummary::class.java.packageName)
+        assertEquals("com.example.car_logger.data.insights", result::class.java.packageName)
+        assertEquals("com.example.car_logger.data.insights", result.yearlyBreakdowns.single()::class.java.packageName)
+        assertEquals(100.0, result.lifetimeTotalCost, 1e-6)
+        assertEquals(0.01, result.lifetimeCostPerMile!!, 1e-6)
+        assertEquals(2025, result.yearlyBreakdowns.single().year)
     }
 }
