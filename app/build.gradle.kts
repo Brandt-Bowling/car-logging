@@ -84,10 +84,17 @@ android {
         buildConfig = true
     }
 
+    val robolectricRepoUrl = providers
+        .systemProperty("robolectric.dependency.repo.url")
+        .orElse("https://storage.googleapis.com/maven-central/maven2")
+
     testOptions {
         unitTests {
             isReturnDefaultValues = true
             isIncludeAndroidResources = true
+            all { test ->
+                test.systemProperty("robolectric.dependency.repo.url", robolectricRepoUrl.get())
+            }
         }
     }
 
