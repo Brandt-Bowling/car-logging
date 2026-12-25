@@ -1,0 +1,843 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 12,
+    "identityHash": "4c24a56b6242ce4b9202096da5b47a99",
+    "entities": [
+      {
+        "tableName": "cars",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `make` TEXT NOT NULL, `model` TEXT NOT NULL, `year` INTEGER NOT NULL, `imageUrl` TEXT, `localImagePath` TEXT, `licensePlate` TEXT, `vin` TEXT, `odometer` INTEGER, `isEv` INTEGER NOT NULL, `isArchived` INTEGER NOT NULL, `trim` TEXT, `bodyStyle` TEXT, `tireRotationInterval` INTEGER, `telemetryProvider` TEXT, `telemetryStatus` TEXT, `lastOdometerSyncTime` INTEGER, `driveFolderId` TEXT, `driveFolderName` TEXT, `comparisonVehicleName` TEXT, `comparisonVehicleMpg` REAL, `comparisonVehicleYear` INTEGER, `comparisonVehicleSource` TEXT, `comparisonVehiclePowertrain` TEXT, `comparisonVehicleWinterLossPct` REAL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "make",
+            "columnName": "make",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "model",
+            "columnName": "model",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "year",
+            "columnName": "year",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "imageUrl",
+            "columnName": "imageUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "localImagePath",
+            "columnName": "localImagePath",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "licensePlate",
+            "columnName": "licensePlate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "vin",
+            "columnName": "vin",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "odometer",
+            "columnName": "odometer",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "isEv",
+            "columnName": "isEv",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isArchived",
+            "columnName": "isArchived",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "trim",
+            "columnName": "trim",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "bodyStyle",
+            "columnName": "bodyStyle",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "tireRotationInterval",
+            "columnName": "tireRotationInterval",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "telemetryProvider",
+            "columnName": "telemetryProvider",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "telemetryStatus",
+            "columnName": "telemetryStatus",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastOdometerSyncTime",
+            "columnName": "lastOdometerSyncTime",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "driveFolderId",
+            "columnName": "driveFolderId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "driveFolderName",
+            "columnName": "driveFolderName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "comparisonVehicleName",
+            "columnName": "comparisonVehicleName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "comparisonVehicleMpg",
+            "columnName": "comparisonVehicleMpg",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "comparisonVehicleYear",
+            "columnName": "comparisonVehicleYear",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "comparisonVehicleSource",
+            "columnName": "comparisonVehicleSource",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "comparisonVehiclePowertrain",
+            "columnName": "comparisonVehiclePowertrain",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "comparisonVehicleWinterLossPct",
+            "columnName": "comparisonVehicleWinterLossPct",
+            "affinity": "REAL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "maintenance_records",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `carId` TEXT NOT NULL, `title` TEXT NOT NULL, `date` TEXT NOT NULL, `odometer` INTEGER NOT NULL, `description` TEXT, `receiptUrl` TEXT, `cost` REAL, `driveFileId` TEXT, `localReceiptPath` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`carId`) REFERENCES `cars`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "carId",
+            "columnName": "carId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "date",
+            "columnName": "date",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "odometer",
+            "columnName": "odometer",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "description",
+            "columnName": "description",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "receiptUrl",
+            "columnName": "receiptUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cost",
+            "columnName": "cost",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "driveFileId",
+            "columnName": "driveFileId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "localReceiptPath",
+            "columnName": "localReceiptPath",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_maintenance_records_carId",
+            "unique": false,
+            "columnNames": [
+              "carId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_maintenance_records_carId` ON `${TABLE_NAME}` (`carId`)"
+          },
+          {
+            "name": "index_maintenance_records_driveFileId",
+            "unique": false,
+            "columnNames": [
+              "driveFileId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_maintenance_records_driveFileId` ON `${TABLE_NAME}` (`driveFileId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "cars",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "carId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "tires",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `carId` TEXT NOT NULL, `manufacturer` TEXT NOT NULL, `model` TEXT NOT NULL, `dateInstalled` TEXT NOT NULL, `odometerInstalled` INTEGER NOT NULL, `estimatedTreadLifeMiles` INTEGER NOT NULL, `lastRotationDate` TEXT, `lastRotationOdometer` INTEGER, `receiptUrl` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`carId`) REFERENCES `cars`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "carId",
+            "columnName": "carId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "manufacturer",
+            "columnName": "manufacturer",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "model",
+            "columnName": "model",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dateInstalled",
+            "columnName": "dateInstalled",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "odometerInstalled",
+            "columnName": "odometerInstalled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "estimatedTreadLifeMiles",
+            "columnName": "estimatedTreadLifeMiles",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastRotationDate",
+            "columnName": "lastRotationDate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastRotationOdometer",
+            "columnName": "lastRotationOdometer",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "receiptUrl",
+            "columnName": "receiptUrl",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_tires_carId",
+            "unique": false,
+            "columnNames": [
+              "carId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_tires_carId` ON `${TABLE_NAME}` (`carId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "cars",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "carId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "glovebox",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`carId` TEXT NOT NULL, `registrationUrl` TEXT, `insuranceUrl` TEXT, `manualUrl` TEXT, PRIMARY KEY(`carId`), FOREIGN KEY(`carId`) REFERENCES `cars`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "carId",
+            "columnName": "carId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "registrationUrl",
+            "columnName": "registrationUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "insuranceUrl",
+            "columnName": "insuranceUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "manualUrl",
+            "columnName": "manualUrl",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "carId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_glovebox_carId",
+            "unique": false,
+            "columnNames": [
+              "carId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_glovebox_carId` ON `${TABLE_NAME}` (`carId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "cars",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "carId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "odometer_logs",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `carId` TEXT NOT NULL, `odometer` INTEGER NOT NULL, `timestamp` INTEGER NOT NULL, `source` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "carId",
+            "columnName": "carId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "odometer",
+            "columnName": "odometer",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timestamp",
+            "columnName": "timestamp",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_odometer_logs_carId_timestamp",
+            "unique": false,
+            "columnNames": [
+              "carId",
+              "timestamp"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_odometer_logs_carId_timestamp` ON `${TABLE_NAME}` (`carId`, `timestamp`)"
+          }
+        ]
+      },
+      {
+        "tableName": "utility_bills",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `providerName` TEXT NOT NULL, `startDateMs` INTEGER NOT NULL, `endDateMs` INTEGER NOT NULL, `totalKwh` REAL NOT NULL, `totalAmount` REAL NOT NULL, `fixedCharges` REAL NOT NULL, `calculatedRate` REAL NOT NULL, `overrideRate` REAL, `effectiveRate` REAL NOT NULL, `uploadedAtMs` INTEGER NOT NULL, `source` TEXT, `fileName` TEXT, `isTouPlan` INTEGER NOT NULL DEFAULT 0, `offPeakSupplyRate` REAL, `onPeakSupplyRate` REAL, `distributionRatePerKwh` REAL, `offPeakKwh` REAL, `onPeakKwh` REAL, `breakdownItemsJson` TEXT, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "providerName",
+            "columnName": "providerName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startDateMs",
+            "columnName": "startDateMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endDateMs",
+            "columnName": "endDateMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "totalKwh",
+            "columnName": "totalKwh",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "totalAmount",
+            "columnName": "totalAmount",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fixedCharges",
+            "columnName": "fixedCharges",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "calculatedRate",
+            "columnName": "calculatedRate",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "overrideRate",
+            "columnName": "overrideRate",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "effectiveRate",
+            "columnName": "effectiveRate",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "uploadedAtMs",
+            "columnName": "uploadedAtMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "fileName",
+            "columnName": "fileName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isTouPlan",
+            "columnName": "isTouPlan",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "offPeakSupplyRate",
+            "columnName": "offPeakSupplyRate",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "onPeakSupplyRate",
+            "columnName": "onPeakSupplyRate",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "distributionRatePerKwh",
+            "columnName": "distributionRatePerKwh",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "offPeakKwh",
+            "columnName": "offPeakKwh",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "onPeakKwh",
+            "columnName": "onPeakKwh",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "breakdownItemsJson",
+            "columnName": "breakdownItemsJson",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "charging_sessions",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `carId` TEXT, `startDateMs` INTEGER NOT NULL, `endDateMs` INTEGER NOT NULL, `kwh` REAL NOT NULL, `venue` TEXT NOT NULL, `directCost` REAL, `chargerName` TEXT, `isSummary` INTEGER NOT NULL, `fingerprint` TEXT NOT NULL, `uploadBatchId` TEXT, `uploadedAtMs` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "carId",
+            "columnName": "carId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "startDateMs",
+            "columnName": "startDateMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endDateMs",
+            "columnName": "endDateMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kwh",
+            "columnName": "kwh",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "venue",
+            "columnName": "venue",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "directCost",
+            "columnName": "directCost",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "chargerName",
+            "columnName": "chargerName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isSummary",
+            "columnName": "isSummary",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fingerprint",
+            "columnName": "fingerprint",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "uploadBatchId",
+            "columnName": "uploadBatchId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "uploadedAtMs",
+            "columnName": "uploadedAtMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_charging_sessions_startDateMs_endDateMs",
+            "unique": false,
+            "columnNames": [
+              "startDateMs",
+              "endDateMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_charging_sessions_startDateMs_endDateMs` ON `${TABLE_NAME}` (`startDateMs`, `endDateMs`)"
+          },
+          {
+            "name": "index_charging_sessions_fingerprint",
+            "unique": true,
+            "columnNames": [
+              "fingerprint"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_charging_sessions_fingerprint` ON `${TABLE_NAME}` (`fingerprint`)"
+          }
+        ]
+      },
+      {
+        "tableName": "gas_price_snapshots",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`dateIso` TEXT NOT NULL, `epochDay` INTEGER NOT NULL, `stateCode` TEXT NOT NULL, `pricePerGallon` REAL NOT NULL, `fetchedAtMs` INTEGER NOT NULL, PRIMARY KEY(`dateIso`))",
+        "fields": [
+          {
+            "fieldPath": "dateIso",
+            "columnName": "dateIso",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "epochDay",
+            "columnName": "epochDay",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stateCode",
+            "columnName": "stateCode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pricePerGallon",
+            "columnName": "pricePerGallon",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fetchedAtMs",
+            "columnName": "fetchedAtMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "dateIso"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_gas_price_snapshots_epochDay",
+            "unique": false,
+            "columnNames": [
+              "epochDay"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_gas_price_snapshots_epochDay` ON `${TABLE_NAME}` (`epochDay`)"
+          }
+        ]
+      },
+      {
+        "tableName": "fuel_fill_ups",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `carId` TEXT NOT NULL, `date` TEXT NOT NULL, `timestampMs` INTEGER NOT NULL, `gallons` REAL NOT NULL, `totalCost` REAL NOT NULL, `pricePerGallon` REAL NOT NULL, `odometer` INTEGER, `isFullTank` INTEGER NOT NULL, `stationName` TEXT, `notes` TEXT, `localReceiptPath` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`carId`) REFERENCES `cars`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "carId",
+            "columnName": "carId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "date",
+            "columnName": "date",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timestampMs",
+            "columnName": "timestampMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "gallons",
+            "columnName": "gallons",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "totalCost",
+            "columnName": "totalCost",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pricePerGallon",
+            "columnName": "pricePerGallon",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "odometer",
+            "columnName": "odometer",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "isFullTank",
+            "columnName": "isFullTank",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stationName",
+            "columnName": "stationName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "notes",
+            "columnName": "notes",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "localReceiptPath",
+            "columnName": "localReceiptPath",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_fuel_fill_ups_carId_timestampMs",
+            "unique": false,
+            "columnNames": [
+              "carId",
+              "timestampMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_fuel_fill_ups_carId_timestampMs` ON `${TABLE_NAME}` (`carId`, `timestampMs`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "cars",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "carId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '4c24a56b6242ce4b9202096da5b47a99')"
+    ]
+  }
+}
