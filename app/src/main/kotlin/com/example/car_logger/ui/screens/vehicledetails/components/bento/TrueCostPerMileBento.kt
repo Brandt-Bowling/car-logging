@@ -22,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,22 +37,22 @@ import java.util.Locale
 @Composable
 internal fun TrueCostPerMileBentoTile(
     state: VehicleInsightsBentoState,
-    isExpanded: Boolean,
+    isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val bg by animateColorAsState(
-        targetValue = if (isExpanded) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        targetValue = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
         animationSpec = ExpressiveMotionTokens.ColorSpring,
         label = "tco_tile_bg"
     )
     val fg by animateColorAsState(
-        targetValue = if (isExpanded) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+        targetValue = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
         animationSpec = ExpressiveMotionTokens.ColorSpring,
         label = "tco_tile_fg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (isExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
         animationSpec = ExpressiveMotionTokens.ColorSpring,
         label = "tco_tile_border"
     )
@@ -62,6 +64,7 @@ internal fun TrueCostPerMileBentoTile(
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .clip(RoundedCornerShape(22.dp))
+            .semantics { selected = isSelected }
             .expressiveBounceClick(pressedScale = 0.96f, onClick = onClick)
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {

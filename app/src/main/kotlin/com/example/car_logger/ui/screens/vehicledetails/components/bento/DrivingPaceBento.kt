@@ -28,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,28 +46,40 @@ import java.util.Locale
 @Composable
 internal fun DrivingPaceBentoTile(
     metrics: VehicleBentoPeriodMetrics,
-    isExpanded: Boolean,
+    isSelected: Boolean,
     numberFormat: NumberFormat,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val bg by animateColorAsState(
-        targetValue = if (isExpanded) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
         animationSpec = ExpressiveMotionTokens.ColorSpring,
         label = "pace_tile_bg"
     )
     val fg by animateColorAsState(
-        targetValue = if (isExpanded) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+        targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
         animationSpec = ExpressiveMotionTokens.ColorSpring,
         label = "pace_tile_fg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (isExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
         animationSpec = ExpressiveMotionTokens.ColorSpring,
         label = "pace_tile_border"
     )
     val sparkBars = remember(metrics.activityBars) {
-        val raw = metrics.activityBars.takeLast(5)
+        val bars = metrics.activityBars
+        val raw = when {
+            bars.size <= 5 -> bars
+            else -> {
+                val lastActiveIdx = bars.indexOfLast { it.car1Miles > 0 }
+                if (lastActiveIdx >= 0) {
+                    val endExclusive = (maxOf(lastActiveIdx, 4) + 1).coerceAtMost(bars.size)
+                    bars.subList(endExclusive - 5, endExclusive)
+                } else {
+                    bars.takeLast(5)
+                }
+            }
+        }
         if (raw.isEmpty()) {
             listOf(0.35f, 0.55f, 0.45f, 0.8f, 0.6f)
         } else {
@@ -81,6 +95,7 @@ internal fun DrivingPaceBentoTile(
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .clip(RoundedCornerShape(22.dp))
+            .semantics { selected = isSelected }
             .expressiveBounceClick(pressedScale = 0.96f, onClick = onClick)
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
@@ -260,7 +275,12 @@ private fun DrivingPaceBarChart(
     modifier: Modifier = Modifier
 ) {
     val maxMiles = remember(bars) { bars.maxOfOrNull { it.car1Miles }?.coerceAtLeast(1) ?: 1 }
-    val barWidth = if (bars.size <= 5) 26.dp else 20.dp
+    val barWidth = when {
+        bars.size <= 5 -> 26.dp
+        bars.size <= 7 -> 20.dp
+        bars.size <= 10 -> 14.dp
+        else -> 11.dp
+    }
 
     Row(
         modifier = modifier
@@ -272,6 +292,7 @@ private fun DrivingPaceBarChart(
     ) {
         bars.forEachIndexed { index, bar ->
             val isSelected = index == activeIdx
+            val axisLabel = if (bars.size > 7) bar.shortLabel.take(1) else bar.shortLabel
             val targetFill = if (bar.car1Miles > 0) (bar.car1Miles.toFloat() / (maxMiles * 1.12f)).coerceIn(0.14f, 1f) else 0f
             val animatedFill by animateFloatAsState(
                 targetValue = targetFill,
@@ -317,11 +338,12 @@ private fun DrivingPaceBarChart(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = bar.shortLabel,
+                    text = axisLabel,
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                    softWrap = false,
                     textAlign = TextAlign.Center
                 )
             }

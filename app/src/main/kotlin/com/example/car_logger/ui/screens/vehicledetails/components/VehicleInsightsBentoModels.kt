@@ -79,6 +79,11 @@ data class VehicleInsightsBentoState(
         periodLabel = "30D",
         windowText = ""
     ),
+    val ytd: VehicleBentoPeriodMetrics = VehicleBentoPeriodMetrics(
+        granularity = InsightsTimeGranularity.YTD,
+        periodLabel = "YTD",
+        windowText = ""
+    ),
     val lifetimeMaintenanceCost: Double = 0.0,
     val lifetimeChargingCost: Double = 0.0,
     val lifetimeTotalCost: Double = 0.0,
@@ -91,6 +96,7 @@ data class VehicleInsightsBentoState(
 ) {
     fun metricsFor(granularity: InsightsTimeGranularity): VehicleBentoPeriodMetrics = when (granularity) {
         InsightsTimeGranularity.MONTHLY -> monthly
+        InsightsTimeGranularity.YTD -> ytd
         else -> weekly
     }
 }
@@ -169,6 +175,12 @@ object VehicleInsightsBentoCalculator {
             periodLabel = "30D"
         )
 
+        val ytdPeriod = computePeriodMetrics(
+            input = periodInput,
+            granularity = InsightsTimeGranularity.YTD,
+            periodLabel = "YTD"
+        )
+
         val lifetimeMaintCost = costHistory.lifetimeTotalCost
         val lifetimeChargingCost = computeLifetimeChargingCostForCar(
             targetCar = targetCar,
@@ -204,7 +216,7 @@ object VehicleInsightsBentoCalculator {
         val chargingCpm = if (trackedMiles > 0 && lifetimeChargingCost > 0.0) {
             lifetimeChargingCost / trackedMiles.toDouble()
         } else {
-            monthlyPeriod.energyCostPerMile ?: weeklyPeriod.energyCostPerMile
+            monthlyPeriod.energyCostPerMile ?: weeklyPeriod.energyCostPerMile ?: ytdPeriod.energyCostPerMile
         }
 
         val allInCpm = when {
@@ -224,6 +236,7 @@ object VehicleInsightsBentoCalculator {
         return VehicleInsightsBentoState(
             weekly = weeklyPeriod,
             monthly = monthlyPeriod,
+            ytd = ytdPeriod,
             lifetimeMaintenanceCost = lifetimeMaintCost,
             lifetimeChargingCost = lifetimeChargingCost,
             lifetimeTotalCost = lifetimeTotalCost,
