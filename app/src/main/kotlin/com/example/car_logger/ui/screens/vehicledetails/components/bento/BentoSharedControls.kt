@@ -1,5 +1,6 @@
 package com.example.car_logger.ui.screens.vehicledetails.components.bento
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
@@ -22,10 +23,38 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.car_logger.data.insights.InsightsTimeGranularity
+import com.example.car_logger.ui.theme.ExpressiveMotionTokens
+
+private data class BentoPeriodOption(
+    val granularity: InsightsTimeGranularity,
+    val label: String,
+    val contentDescription: String
+)
+
+private val BentoPeriodOptions = listOf(
+    BentoPeriodOption(
+        granularity = InsightsTimeGranularity.WEEKLY,
+        label = "7D",
+        contentDescription = "Weekly (7 days)"
+    ),
+    BentoPeriodOption(
+        granularity = InsightsTimeGranularity.MONTHLY,
+        label = "30D",
+        contentDescription = "Monthly (30 days)"
+    ),
+    BentoPeriodOption(
+        granularity = InsightsTimeGranularity.YTD,
+        label = "YTD",
+        contentDescription = "Year to date"
+    )
+)
 
 @Composable
 internal fun BentoDrawerHeaderRow(
@@ -63,30 +92,11 @@ internal fun InDrawerPeriodConnectedToggle(
     onSelectGranularity: (InsightsTimeGranularity) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isWeekly = granularity == InsightsTimeGranularity.WEEKLY
-    val leftRightRadius by animateDpAsState(
-        targetValue = if (isWeekly) 16.dp else 6.dp,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
-        label = "drawer_period_left_r"
-    )
-    val rightLeftRadius by animateDpAsState(
-        targetValue = if (!isWeekly) 16.dp else 6.dp,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
-        label = "drawer_period_right_r"
-    )
-
-    val leftShape = RoundedCornerShape(
-        topStart = 16.dp,
-        bottomStart = 16.dp,
-        topEnd = leftRightRadius,
-        bottomEnd = leftRightRadius
-    )
-    val rightShape = RoundedCornerShape(
-        topStart = rightLeftRadius,
-        bottomStart = rightLeftRadius,
-        topEnd = 16.dp,
-        bottomEnd = 16.dp
-    )
+    val activeGranularity = when (granularity) {
+        InsightsTimeGranularity.MONTHLY -> InsightsTimeGranularity.MONTHLY
+        InsightsTimeGranularity.YTD -> InsightsTimeGranularity.YTD
+        else -> InsightsTimeGranularity.WEEKLY
+    }
 
     Surface(
         modifier = modifier,
@@ -99,36 +109,56 @@ internal fun InDrawerPeriodConnectedToggle(
             horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                shape = leftShape,
-                color = if (isWeekly) MaterialTheme.colorScheme.primary else Color.Transparent,
-                contentColor = if (isWeekly) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .clip(leftShape)
-                    .clickable { onSelectGranularity(InsightsTimeGranularity.WEEKLY) }
-            ) {
-                Text(
-                    text = "Weekly (7D)",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+            BentoPeriodOptions.forEachIndexed { index, option ->
+                val isSelected = option.granularity == activeGranularity
+                val startRadius by animateDpAsState(
+                    targetValue = if (index == 0 || isSelected) 16.dp else 6.dp,
+                    animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+                    label = "drawer_period_start_r_$index"
                 )
-            }
+                val endRadius by animateDpAsState(
+                    targetValue = if (index == BentoPeriodOptions.lastIndex || isSelected) 16.dp else 6.dp,
+                    animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+                    label = "drawer_period_end_r_$index"
+                )
+                val containerColor by animateColorAsState(
+                    targetValue = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    animationSpec = ExpressiveMotionTokens.ColorSpring,
+                    label = "drawer_period_bg_$index"
+                )
+                val contentColor by animateColorAsState(
+                    targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = ExpressiveMotionTokens.ColorSpring,
+                    label = "drawer_period_fg_$index"
+                )
+                val itemShape = RoundedCornerShape(
+                    topStart = startRadius,
+                    bottomStart = startRadius,
+                    topEnd = endRadius,
+                    bottomEnd = endRadius
+                )
 
-            Surface(
-                shape = rightShape,
-                color = if (!isWeekly) MaterialTheme.colorScheme.primary else Color.Transparent,
-                contentColor = if (!isWeekly) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .clip(rightShape)
-                    .clickable { onSelectGranularity(InsightsTimeGranularity.MONTHLY) }
-            ) {
-                Text(
-                    text = "Monthly (30D)",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                )
+                Surface(
+                    shape = itemShape,
+                    color = containerColor,
+                    contentColor = contentColor,
+                    modifier = Modifier
+                        .clip(itemShape)
+                        .semantics {
+                            selected = isSelected
+                            contentDescription = option.contentDescription
+                        }
+                        .clickable { onSelectGranularity(option.granularity) }
+                ) {
+                    Text(
+                        text = option.label,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                    )
+                }
             }
         }
     }

@@ -1,11 +1,9 @@
 package com.example.car_logger.ui.screens.vehicledetails.components
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -49,17 +47,13 @@ fun VehicleInsightsBentoGrid(
     onSelectGranularity: (InsightsTimeGranularity) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var expandedTile by rememberSaveable { mutableStateOf<VehicleBentoTile?>(null) }
+    var selectedTile by rememberSaveable { mutableStateOf(VehicleBentoTile.PACE) }
     var inspectedBarIndex by remember(granularity) { mutableStateOf<Int?>(null) }
     val periodMetrics = remember(state, granularity) { state.metricsFor(granularity) }
     val numberFormat = remember { NumberFormat.getNumberInstance(Locale.US) }
     val savingsBg = ExpressiveThemeTokens.savingsContainer
     val savingsAccent = ExpressiveThemeTokens.savingsAccent
     val savingsText = ExpressiveThemeTokens.savingsText
-
-    fun toggleTile(tile: VehicleBentoTile) {
-        expandedTile = if (expandedTile == tile) null else tile
-    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -73,17 +67,17 @@ fun VehicleInsightsBentoGrid(
         ) {
             DrivingPaceBentoTile(
                 metrics = periodMetrics,
-                isExpanded = expandedTile == VehicleBentoTile.PACE,
+                isSelected = selectedTile == VehicleBentoTile.PACE,
                 numberFormat = numberFormat,
-                onClick = { toggleTile(VehicleBentoTile.PACE) },
+                onClick = { selectedTile = VehicleBentoTile.PACE },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
             )
             EvEfficiencyBentoTile(
                 metrics = periodMetrics,
-                isExpanded = expandedTile == VehicleBentoTile.EFFICIENCY,
-                onClick = { toggleTile(VehicleBentoTile.EFFICIENCY) },
+                isSelected = selectedTile == VehicleBentoTile.EFFICIENCY,
+                onClick = { selectedTile = VehicleBentoTile.EFFICIENCY },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
@@ -98,20 +92,20 @@ fun VehicleInsightsBentoGrid(
         ) {
             SavedVsGasBentoTile(
                 metrics = periodMetrics,
-                isExpanded = expandedTile == VehicleBentoTile.SAVINGS,
+                isSelected = selectedTile == VehicleBentoTile.SAVINGS,
                 savingsBg = savingsBg,
                 savingsAccent = savingsAccent,
                 savingsText = savingsText,
                 numberFormat = numberFormat,
-                onClick = { toggleTile(VehicleBentoTile.SAVINGS) },
+                onClick = { selectedTile = VehicleBentoTile.SAVINGS },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
             )
             TrueCostPerMileBentoTile(
                 state = state,
-                isExpanded = expandedTile == VehicleBentoTile.TCO,
-                onClick = { toggleTile(VehicleBentoTile.TCO) },
+                isSelected = selectedTile == VehicleBentoTile.TCO,
+                onClick = { selectedTile = VehicleBentoTile.TCO },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
@@ -119,7 +113,7 @@ fun VehicleInsightsBentoGrid(
         }
 
         VehicleBentoDockedDrawer(
-            expandedTile = expandedTile,
+            selectedTile = selectedTile,
             state = state,
             periodMetrics = periodMetrics,
             granularity = granularity,
@@ -139,7 +133,7 @@ fun VehicleInsightsBentoGrid(
 
 @Composable
 private fun VehicleBentoDockedDrawer(
-    expandedTile: VehicleBentoTile?,
+    selectedTile: VehicleBentoTile,
     state: VehicleInsightsBentoState,
     periodMetrics: VehicleBentoPeriodMetrics,
     granularity: InsightsTimeGranularity,
@@ -152,66 +146,56 @@ private fun VehicleBentoDockedDrawer(
     onSelectGranularity: (InsightsTimeGranularity) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    AnimatedVisibility(
-        visible = expandedTile != null,
-        enter = fadeIn(animationSpec = ExpressiveMotionTokens.SnappySpring) +
-            expandVertically(animationSpec = ExpressiveMotionTokens.SpatialSizeSpring),
-        exit = fadeOut(animationSpec = ExpressiveMotionTokens.SnappySpring) +
-            shrinkVertically(animationSpec = ExpressiveMotionTokens.SpatialSizeSpring),
-        modifier = modifier
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        modifier = modifier.fillMaxWidth()
     ) {
-        if (expandedTile != null) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                AnimatedContent(
-                    targetState = expandedTile,
-                    transitionSpec = {
-                        fadeIn(ExpressiveMotionTokens.SnappySpring) togetherWith
-                            fadeOut(ExpressiveMotionTokens.SnappySpring)
-                    },
-                    label = "bento_docked_drawer_content"
-                ) { tile ->
-                    val contentModifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                    when (tile) {
-                        VehicleBentoTile.PACE -> DrivingPaceDrawerContent(
-                            metrics = periodMetrics,
-                            granularity = granularity,
-                            inspectedBarIndex = inspectedBarIndex,
-                            onInspectBar = onInspectBar,
-                            onSelectGranularity = onSelectGranularity,
-                            numberFormat = numberFormat,
-                            modifier = contentModifier
-                        )
-                        VehicleBentoTile.EFFICIENCY -> EvEfficiencyDrawerContent(
-                            metrics = periodMetrics,
-                            granularity = granularity,
-                            workAccent = savingsAccent,
-                            onSelectGranularity = onSelectGranularity,
-                            modifier = contentModifier
-                        )
-                        VehicleBentoTile.SAVINGS -> SavedVsGasDrawerContent(
-                            metrics = periodMetrics,
-                            granularity = granularity,
-                            savingsBg = savingsBg,
-                            savingsAccent = savingsAccent,
-                            savingsText = savingsText,
-                            numberFormat = numberFormat,
-                            onSelectGranularity = onSelectGranularity,
-                            modifier = contentModifier
-                        )
-                        VehicleBentoTile.TCO -> TrueCostPerMileDrawerContent(
-                            state = state,
-                            numberFormat = numberFormat,
-                            modifier = contentModifier
-                        )
-                    }
-                }
+        AnimatedContent(
+            targetState = selectedTile,
+            transitionSpec = {
+                fadeIn(ExpressiveMotionTokens.SnappySpring) togetherWith
+                    fadeOut(ExpressiveMotionTokens.SnappySpring) using
+                    SizeTransform { _, _ -> ExpressiveMotionTokens.SpatialSizeSpring }
+            },
+            label = "bento_docked_drawer_content"
+        ) { tile ->
+            val contentModifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+            when (tile) {
+                VehicleBentoTile.PACE -> DrivingPaceDrawerContent(
+                    metrics = periodMetrics,
+                    granularity = granularity,
+                    inspectedBarIndex = inspectedBarIndex,
+                    onInspectBar = onInspectBar,
+                    onSelectGranularity = onSelectGranularity,
+                    numberFormat = numberFormat,
+                    modifier = contentModifier
+                )
+                VehicleBentoTile.EFFICIENCY -> EvEfficiencyDrawerContent(
+                    metrics = periodMetrics,
+                    granularity = granularity,
+                    workAccent = savingsAccent,
+                    onSelectGranularity = onSelectGranularity,
+                    modifier = contentModifier
+                )
+                VehicleBentoTile.SAVINGS -> SavedVsGasDrawerContent(
+                    metrics = periodMetrics,
+                    granularity = granularity,
+                    savingsBg = savingsBg,
+                    savingsAccent = savingsAccent,
+                    savingsText = savingsText,
+                    numberFormat = numberFormat,
+                    onSelectGranularity = onSelectGranularity,
+                    modifier = contentModifier
+                )
+                VehicleBentoTile.TCO -> TrueCostPerMileDrawerContent(
+                    state = state,
+                    numberFormat = numberFormat,
+                    modifier = contentModifier
+                )
             }
         }
     }

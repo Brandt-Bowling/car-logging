@@ -23,6 +23,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,7 +46,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun SavedVsGasBentoTile(
     metrics: VehicleBentoPeriodMetrics,
-    isExpanded: Boolean,
+    isSelected: Boolean,
     savingsBg: Color,
     savingsAccent: Color,
     savingsText: Color,
@@ -53,17 +55,17 @@ internal fun SavedVsGasBentoTile(
     modifier: Modifier = Modifier
 ) {
     val bg by animateColorAsState(
-        targetValue = if (isExpanded) savingsBg else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        targetValue = if (isSelected) savingsBg else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
         animationSpec = ExpressiveMotionTokens.ColorSpring,
         label = "savings_tile_bg"
     )
     val fg by animateColorAsState(
-        targetValue = if (isExpanded) savingsText else MaterialTheme.colorScheme.onSurface,
+        targetValue = if (isSelected) savingsText else MaterialTheme.colorScheme.onSurface,
         animationSpec = ExpressiveMotionTokens.ColorSpring,
         label = "savings_tile_fg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (isExpanded) savingsAccent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+        targetValue = if (isSelected) savingsAccent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
         animationSpec = ExpressiveMotionTokens.ColorSpring,
         label = "savings_tile_border"
     )
@@ -83,6 +85,7 @@ internal fun SavedVsGasBentoTile(
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .clip(RoundedCornerShape(22.dp))
+            .semantics { selected = isSelected }
             .expressiveBounceClick(pressedScale = 0.96f, onClick = onClick)
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {

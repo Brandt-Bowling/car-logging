@@ -22,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,22 +37,22 @@ import java.util.Locale
 @Composable
 internal fun EvEfficiencyBentoTile(
     metrics: VehicleBentoPeriodMetrics,
-    isExpanded: Boolean,
+    isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val bg by animateColorAsState(
-        targetValue = if (isExpanded) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        targetValue = if (isSelected) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
         animationSpec = ExpressiveMotionTokens.ColorSpring,
         label = "eff_tile_bg"
     )
     val fg by animateColorAsState(
-        targetValue = if (isExpanded) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurface,
+        targetValue = if (isSelected) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurface,
         animationSpec = ExpressiveMotionTokens.ColorSpring,
         label = "eff_tile_fg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (isExpanded) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+        targetValue = if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
         animationSpec = ExpressiveMotionTokens.ColorSpring,
         label = "eff_tile_border"
     )
@@ -62,6 +64,7 @@ internal fun EvEfficiencyBentoTile(
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .clip(RoundedCornerShape(22.dp))
+            .semantics { selected = isSelected }
             .expressiveBounceClick(pressedScale = 0.96f, onClick = onClick)
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
@@ -112,9 +115,11 @@ internal fun EvEfficiencyBentoTile(
                         style = MaterialTheme.typography.labelSmall,
                         color = fg.copy(alpha = 0.78f),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (metrics.totalKwh > 0.0) {
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "${metrics.homePct}% Home",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),

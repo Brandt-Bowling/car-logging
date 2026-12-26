@@ -10,8 +10,10 @@ import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.MaintenanceRecord
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleInsightsBentoCalculator
+import com.example.car_logger.ui.screens.vehicledetails.components.VehicleInsightsBentoState
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -413,5 +415,133 @@ class VehicleInsightsBentoCalculatorTest {
         assertEquals("Custom fixed", customWeekly.gasPriceSourceLabel)
         assertFalse(customWeekly.gasPriceIsStale)
         assertNull(customWeekly.gasPriceAsOfDateIso)
+    }
+
+    @Test
+    fun compute_calculatesYtdPeriodMetricsAndMatchesInsightsEngine() {
+        val defaultYtd = VehicleInsightsBentoState().metricsFor(InsightsTimeGranularity.YTD)
+        assertEquals(InsightsTimeGranularity.YTD, defaultYtd.granularity)
+        assertEquals("YTD", defaultYtd.periodLabel)
+
+        val jan1Ms = LocalDate.of(2026, 1, 1).atTime(12, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val mar10Ms = LocalDate.of(2026, 3, 10).atTime(10, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val mar15Ms = LocalDate.of(2026, 3, 15).atTime(18, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val nov1Ms = LocalDate.of(2026, 11, 1).atTime(23, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val nov15NightMs = LocalDate.of(2026, 11, 15).atTime(23, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val nov16Ms = LocalDate.of(2026, 11, 16).atTime(10, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val nov18Ms = LocalDate.of(2026, 11, 18).atTime(23, 59, 59, 999_000_000).atZone(zoneId).toInstant().toEpochMilli()
+        val dec31Ms = LocalDate.of(2026, 12, 31).atTime(23, 59, 59, 999_000_000).atZone(zoneId).toInstant().toEpochMilli()
+
+        // Model 3: ~5,000 mi YTD (600 mi in Nov); Blazer: ~3,000 mi YTD (per-month rounding gives ~62% share vs 67% monthly)
+        val logs = listOf(
+            OdometerLogEntity("m1", "car_m3", 15000, jan1Ms, "TESLA_FLEET"),
+            OdometerLogEntity("m2", "car_m3", 16500, mar15Ms, "TESLA_FLEET"),
+            OdometerLogEntity("m3", "car_m3", 19400, nov1Ms, "TESLA_FLEET"),
+            OdometerLogEntity("m4", "car_m3", 19880, nov15NightMs, "TESLA_FLEET"),
+            OdometerLogEntity("m5", "car_m3", 20000, nov18Ms, "TESLA_FLEET"),
+            OdometerLogEntity("b1", "car_blazer", 12000, jan1Ms, "SMARTCAR"),
+            OdometerLogEntity("b2", "car_blazer", 13000, mar15Ms, "SMARTCAR"),
+            OdometerLogEntity("b3", "car_blazer", 14700, nov1Ms, "SMARTCAR"),
+            OdometerLogEntity("b4", "car_blazer", 14940, nov15NightMs, "SMARTCAR"),
+            OdometerLogEntity("b5", "car_blazer", 15000, nov18Ms, "SMARTCAR")
+        )
+        val bill = UtilityBillEntity(
+            id = "b_ytd",
+            providerName = "DTE Energy",
+            startDateMs = jan1Ms,
+            endDateMs = dec31Ms,
+            totalKwh = 1000.0,
+            totalAmount = 160.0,
+            fixedCharges = 0.0,
+            calculatedRate = 0.16,
+            effectiveRate = 0.16,
+            uploadedAtMs = nov18Ms
+        )
+        val sessions = listOf(
+            ChargingSessionEntity(
+                id = "s_mar",
+                startDateMs = mar10Ms,
+                endDateMs = mar10Ms + 3_600_000L,
+                kwh = 50.0,
+                carId = "car_m3",
+                fingerprint = "fp_ytd_mar",
+                uploadedAtMs = nov18Ms,
+                venue = "HOME"
+            ),
+            ChargingSessionEntity(
+                id = "s_nov",
+                startDateMs = nov16Ms,
+                endDateMs = nov16Ms + 3_600_000L,
+                kwh = 10.0,
+                carId = "car_m3",
+                fingerprint = "fp_ytd_nov",
+                uploadedAtMs = nov18Ms,
+                venue = "PUBLIC",
+                directCost = 4.00
+            )
+        )
+
+        val bentoState = VehicleInsightsBentoCalculator.compute(
+            targetCar = model3,
+            allCars = listOf(model3, blazer),
+            allLogs = logs,
+            records = emptyList(),
+            costHistory = VehicleCostHistory(0.0, null, emptyList(), 0.0),
+            utilityBills = listOf(bill),
+            chargingSessions = sessions,
+            gasPrice = 3.50f,
+            baselineMpg = 28.0f,
+            defaultElectricityRate = 0.16f,
+            useCustomElectricityRate = false,
+            nowMs = nov18Ms
+        )
+        val expectedInsightsYtd = InsightsCalculationEngine.computeUiState(
+            cars = listOf(model3, blazer),
+            allLogs = logs,
+            granularity = InsightsTimeGranularity.YTD,
+            selectedCarId = model3.id,
+            gasPrice = 3.50f,
+            baselineMpg = 28.0f,
+            periodOffset = 0,
+            nowMs = nov18Ms,
+            utilityBills = listOf(bill),
+            chargingSessions = sessions,
+            defaultElectricityRate = 0.16f,
+            useCustomElectricityRate = false
+        )
+
+        val expectedBlazerYtd = InsightsCalculationEngine.computeUiState(
+            cars = listOf(model3, blazer),
+            allLogs = logs,
+            granularity = InsightsTimeGranularity.YTD,
+            selectedCarId = blazer.id,
+            gasPrice = 3.50f,
+            baselineMpg = 28.0f,
+            periodOffset = 0,
+            nowMs = nov18Ms,
+            utilityBills = listOf(bill),
+            chargingSessions = sessions,
+            defaultElectricityRate = 0.16f,
+            useCustomElectricityRate = false
+        )
+
+        val ytd = bentoState.metricsFor(InsightsTimeGranularity.YTD)
+        val monthly = bentoState.metricsFor(InsightsTimeGranularity.MONTHLY)
+        assertEquals(bentoState.ytd, ytd)
+        assertEquals(InsightsTimeGranularity.YTD, ytd.granularity)
+        assertEquals("YTD", ytd.periodLabel)
+        assertEquals("2026", ytd.windowText)
+        assertTrue(ytd.hasOdometerData)
+        assertEquals(12, ytd.activityBars.size)
+        assertTrue(ytd.totalMiles > monthly.totalMiles)
+        assertEquals(expectedInsightsYtd.totalMiles, ytd.totalMiles)
+        val expectedFleetMiles = expectedInsightsYtd.totalMiles + expectedBlazerYtd.totalMiles
+        val expectedFleetSharePct = ((expectedInsightsYtd.totalMiles.toDouble() / expectedFleetMiles.toDouble()) * 100.0).roundToInt()
+        assertEquals(expectedFleetSharePct, ytd.fleetSharePct)
+        assertTrue(ytd.fleetSharePct < monthly.fleetSharePct)
+        assertEquals(expectedInsightsYtd.electricityCost.combinedTotalKwh, ytd.totalKwh, 0.001)
+        assertEquals(expectedInsightsYtd.electricityCost.combinedTotalCost, ytd.totalElectricityCost, 0.001)
+        assertEquals(expectedInsightsYtd.gasComparison.totalCost, ytd.gasEquivalentCost, 0.001)
+        assertEquals(expectedInsightsYtd.gasComparison.netFuelSavings ?: Double.NaN, ytd.netFuelSavings ?: Double.NaN, 0.001)
     }
 }
