@@ -1,4 +1,4 @@
-package com.example.car_logger.ui.screens.home.tabs.insights
+package com.example.car_logger.ui.components.charging
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -7,25 +7,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.EvStation
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Work
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.car_logger.data.insights.ChargingVenue
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
-import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.ui.theme.expressiveBounceClick
 import java.util.Locale
 
@@ -46,7 +47,7 @@ internal fun ReassignChargingVenueDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "${String.format(Locale.US, "%.1f", session.kwh)} kWh · currently " +
+                    text = "${formatChargingKwh(session.kwh)} kWh · currently " +
                         currentVenue.shortLabel,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -70,6 +71,7 @@ internal fun ReassignChargingVenueDialog(
 
 @Composable
 private fun VenueOption(venue: ChargingVenue, onClick: () -> Unit) {
+    val style = chargingVenueUiStyle(venue)
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -83,9 +85,9 @@ private fun VenueOption(venue: ChargingVenue, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = venue.icon(),
+                imageVector = style.icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = style.iconTint,
                 modifier = Modifier.size(20.dp)
             )
             Column {
@@ -108,14 +110,64 @@ private fun VenueOption(venue: ChargingVenue, onClick: () -> Unit) {
     }
 }
 
-internal fun ChargingSessionEntity.chargingVenue(): ChargingVenue = when (ElectricityImportParser.normalizeVenue(venue)) {
-    ElectricityImportParser.VENUE_WORK -> ChargingVenue.WORK
-    ElectricityImportParser.VENUE_PUBLIC -> ChargingVenue.PUBLIC
-    else -> ChargingVenue.HOME
-}
+@Composable
+internal fun EditChargingCostDialog(
+    session: ChargingSessionEntity,
+    onSave: (Double) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var costInput by remember(session.id) {
+        mutableStateOf(session.directCost?.let { String.format(Locale.US, "%.2f", it) }.orEmpty())
+    }
+    var inputError by remember(session.id) { mutableStateOf<String?>(null) }
 
-private fun ChargingVenue.icon(): ImageVector = when (this) {
-    ChargingVenue.HOME -> Icons.Rounded.Home
-    ChargingVenue.WORK -> Icons.Rounded.Work
-    ChargingVenue.PUBLIC -> Icons.Rounded.EvStation
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (session.directCost == null) "Set charging cost" else "Edit charging cost") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "${formatChargingKwh(session.kwh)} kWh · ${session.chargerName ?: "Public charger"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = costInput,
+                    onValueChange = {
+                        costInput = it
+                        inputError = null
+                    },
+                    label = { Text("Total paid ($)") },
+                    prefix = { Text("$") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                inputError?.let { err ->
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val parsed = costInput.trim().toDoubleOrNull()
+                    if (parsed == null || !parsed.isFinite() || parsed < 0.0) {
+                        inputError = "Enter a valid amount ($0.00 or higher)."
+                    } else {
+                        onSave(parsed)
+                    }
+                }
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }

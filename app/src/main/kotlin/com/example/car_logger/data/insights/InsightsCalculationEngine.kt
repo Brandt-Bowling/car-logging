@@ -226,12 +226,7 @@ object InsightsCalculationEngine {
         )
     }
 
-    private fun filterTelemetryLogs(allLogs: List<OdometerLogEntity>): List<OdometerLogEntity> = allLogs.filter {
-        it.source != "MAINTENANCE" &&
-            it.source != "INITIAL" &&
-            !it.id.startsWith("rec_") &&
-            !it.id.startsWith("car_odo_")
-    }
+    private fun filterTelemetryLogs(allLogs: List<OdometerLogEntity>): List<OdometerLogEntity> = allLogs.filter { it.isTelemetryOrMileageBaseline() }
 
     private fun carLogsFor(car: Car?, telemetryLogs: List<OdometerLogEntity>): List<OdometerLogEntity> = if (car != null) telemetryLogs.filter { it.carId == car.id }.sortedBy { it.timestamp } else emptyList()
 

@@ -1,7 +1,6 @@
 package com.example.car_logger.ui.screens.vehicledetails.tabs
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,25 +12,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AttachFile
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.LocalGasStation
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -40,9 +31,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.car_logger.data.activity.ActivityCategory
+import com.example.car_logger.data.activity.ActivityFeedResult
 import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.insights.VehicleCostHistory
 import com.example.car_logger.data.insights.VehicleFuelMetrics
@@ -50,317 +42,230 @@ import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.data.model.MaintenanceRecord
 import com.example.car_logger.data.model.Tire
-import com.example.car_logger.ui.screens.dialogs.DeleteFuelFillUpConfirmDialog
+import com.example.car_logger.ui.components.activity.ActivityCardCallbacks
+import com.example.car_logger.ui.components.activity.ActivityDetailSheetsHost
+import com.example.car_logger.ui.components.activity.ActivityEmptyState
+import com.example.car_logger.ui.components.activity.ActivityFilterCallbacks
+import com.example.car_logger.ui.components.activity.ActivityFilterControls
+import com.example.car_logger.ui.components.activity.ActivityFilterState
+import com.example.car_logger.ui.components.activity.ActivityItemCard
+import com.example.car_logger.ui.components.activity.ActivityMutationActions
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleCostHistoryCard
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleHeroCard
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleInsightsBentoGrid
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleInsightsBentoState
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleTireHealthCard
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
-import com.example.car_logger.ui.theme.expressiveBounceClick
-import java.text.NumberFormat
 import java.util.Locale
 
 @Immutable
-data class VehicleOverviewFuelUi(
+data class VehicleOverviewState(
+    val car: Car,
+    val records: List<MaintenanceRecord>,
+    val costHistory: VehicleCostHistory,
+    val bentoState: VehicleInsightsBentoState,
+    val bentoGranularity: InsightsTimeGranularity,
+    val activeTire: Tire?,
     val fuelFillUps: List<FuelFillUp> = emptyList(),
     val fuelMetrics: VehicleFuelMetrics? = null,
+    val allCars: List<Car> = emptyList(),
+    val activityFeed: ActivityFeedResult = ActivityFeedResult.EMPTY,
+    val activityFilterState: ActivityFilterState = ActivityFilterState(
+        searchQuery = "",
+        availableCategories = listOf(ActivityCategory.ALL, ActivityCategory.SERVICE),
+        selectedCategory = ActivityCategory.ALL,
+        availableYears = emptyList(),
+        selectedYear = null,
+        onlyAttachments = false,
+        hasAnyAttachments = false,
+        searchPlaceholder = "Search activity history"
+    )
+)
+
+@Immutable
+data class VehicleOverviewActions(
+    val onSelectBentoGranularity: (InsightsTimeGranularity) -> Unit,
+    val onOpenPhotoCustomizer: () -> Unit,
+    val onEditVinClick: () -> Unit,
+    val onEditLicensePlateClick: () -> Unit,
+    val onLogRotationClick: () -> Unit,
+    val onEditIntervalClick: () -> Unit,
+    val onInstallNewTireClick: () -> Unit,
+    val onRecordClick: (MaintenanceRecord) -> Unit,
+    val onAttachmentClick: (MaintenanceRecord) -> Unit,
     val onLogFuelClick: () -> Unit = {},
     val onFuelFillUpClick: (FuelFillUp) -> Unit = {},
     val onFuelAttachmentClick: (FuelFillUp) -> Unit = {},
-    val onDeleteFuelFillUp: (String) -> Unit = {}
+    val activityFilterCallbacks: ActivityFilterCallbacks = ActivityFilterCallbacks(
+        onSearchQueryChange = {},
+        onSelectCategory = {},
+        onSelectYear = {},
+        onToggleOnlyAttachments = {},
+        onClearFilters = {}
+    ),
+    val activityMutations: ActivityMutationActions = ActivityMutationActions()
 )
 
 @Composable
 fun VehicleOverviewTab(
-    car: Car,
-    records: List<MaintenanceRecord>,
-    filteredRecords: List<MaintenanceRecord>,
-    costHistory: VehicleCostHistory,
-    bentoState: VehicleInsightsBentoState,
-    bentoGranularity: InsightsTimeGranularity,
-    onSelectBentoGranularity: (InsightsTimeGranularity) -> Unit,
-    activeTire: Tire?,
-    searchQuery: String,
-    selectedYear: Int?,
-    onSearchQueryChange: (String) -> Unit,
-    onSelectYear: (Int?) -> Unit,
-    onOpenPhotoCustomizer: () -> Unit,
-    onEditVinClick: () -> Unit,
-    onEditLicensePlateClick: () -> Unit,
-    onLogRotationClick: () -> Unit,
-    onEditIntervalClick: () -> Unit,
-    onInstallNewTireClick: () -> Unit,
-    onRecordClick: (MaintenanceRecord) -> Unit,
-    onAttachmentClick: (MaintenanceRecord) -> Unit,
-    onDeleteRecord: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    fuelUi: VehicleOverviewFuelUi = VehicleOverviewFuelUi()
+    state: VehicleOverviewState,
+    actions: VehicleOverviewActions,
+    modifier: Modifier = Modifier
 ) {
-    var pendingDeleteFuelId by remember { mutableStateOf<String?>(null) }
+    val car = state.car
+    val feed = state.activityFeed
+    val filterState = state.activityFilterState
+    var selectedDetailKey by remember { mutableStateOf<String?>(null) }
 
-    pendingDeleteFuelId?.let { targetId ->
-        DeleteFuelFillUpConfirmDialog(
-            onConfirm = {
-                pendingDeleteFuelId = null
-                fuelUi.onDeleteFuelFillUp(targetId)
-            },
-            onDismiss = { pendingDeleteFuelId = null }
+    val activePeriodMetrics = remember(state.bentoState, state.bentoGranularity) {
+        state.bentoState.metricsFor(state.bentoGranularity)
+    }
+
+    val cardCallbacks = remember(actions) {
+        ActivityCardCallbacks(
+            onServiceClick = actions.onRecordClick,
+            onServiceAttachmentClick = actions.onAttachmentClick,
+            onFuelClick = actions.onFuelFillUpClick,
+            onFuelAttachmentClick = actions.onFuelAttachmentClick,
+            onChargingClick = { selectedDetailKey = it.key },
+            onTireClick = { selectedDetailKey = it.key },
+            onTireAttachmentClick = actions.activityMutations.onTireAttachmentClick,
+            onOdometerClick = { selectedDetailKey = it.key }
         )
     }
 
-    val availableYears = remember(records) {
-        records.mapNotNull { it.date.take(4).toIntOrNull() }.distinct().sortedDescending()
-    }
-    val activePeriodMetrics = remember(bentoState, bentoGranularity) {
-        bentoState.metricsFor(bentoGranularity)
-    }
+    val hasActiveFilters = filterState.searchQuery.isNotBlank() ||
+        feed.effectiveCategory != ActivityCategory.ALL ||
+        feed.effectiveSelectedYear != null ||
+        filterState.onlyAttachments
+
+    ActivityDetailSheetsHost(
+        selectedItemKey = selectedDetailKey,
+        feed = feed,
+        cars = state.allCars.ifEmpty { listOf(car) },
+        actions = actions.activityMutations,
+        onClearSelection = { selectedDetailKey = null },
+        onViewVehicle = null
+    )
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Hero Vehicle Visual Card with Live Telemetry Ribbon
-        item {
+        item(key = "hero") {
             VehicleHeroCard(
                 car = car,
-                onOpenPhotoCustomizer = onOpenPhotoCustomizer,
-                onEditVinClick = onEditVinClick,
-                onEditLicensePlateClick = onEditLicensePlateClick,
+                onOpenPhotoCustomizer = actions.onOpenPhotoCustomizer,
+                onEditVinClick = actions.onEditVinClick,
+                onEditLicensePlateClick = actions.onEditLicensePlateClick,
                 dailyRate = activePeriodMetrics.dailyRate.takeIf { activePeriodMetrics.hasOdometerData }
             )
         }
 
-        // 2. 2x2 Micro-Visual Bento Grid + Shared Docked Drawer (Concept C - Variation 1)
-        item {
+        item(key = "bento") {
             VehicleInsightsBentoGrid(
-                state = bentoState,
-                granularity = bentoGranularity,
-                onSelectGranularity = onSelectBentoGranularity
+                state = state.bentoState,
+                granularity = state.bentoGranularity,
+                onSelectGranularity = actions.onSelectBentoGranularity
             )
         }
 
-        // 3. Combined Tires & Next Rotation Card
-        item {
+        item(key = "tires") {
             VehicleTireHealthCard(
                 car = car,
-                activeTire = activeTire,
-                records = records,
-                onLogRotationClick = onLogRotationClick,
-                onEditIntervalClick = onEditIntervalClick,
-                onInstallNewTireClick = onInstallNewTireClick
+                activeTire = state.activeTire,
+                records = state.records,
+                onLogRotationClick = actions.onLogRotationClick,
+                onEditIntervalClick = actions.onEditIntervalClick,
+                onInstallNewTireClick = actions.onInstallNewTireClick
             )
         }
 
-        // 3. Cost History Card (Per Year & Overall based on logs)
-        item {
+        item(key = "cost_history") {
             VehicleCostHistoryCard(
-                costHistory = costHistory,
-                selectedYear = selectedYear,
-                onSelectYear = onSelectYear
+                costHistory = state.costHistory,
+                selectedYear = filterState.selectedYear,
+                onSelectYear = actions.activityFilterCallbacks.onSelectYear
             )
         }
 
-        // 3b. Non-EV Fuel Summary & History
         if (!car.isEv) {
-            item {
+            item(key = "fuel_summary") {
                 VehicleFuelSummaryCard(
-                    fuelMetrics = fuelUi.fuelMetrics,
-                    fuelFillUps = fuelUi.fuelFillUps,
-                    onLogFuelClick = fuelUi.onLogFuelClick,
-                    onFuelFillUpClick = fuelUi.onFuelFillUpClick,
-                    onFuelAttachmentClick = fuelUi.onFuelAttachmentClick,
-                    onRequestDeleteFuelFillUp = { pendingDeleteFuelId = it }
+                    fuelMetrics = state.fuelMetrics,
+                    fillUpCount = state.fuelFillUps.size,
+                    lifetimeSpendFallback = state.fuelFillUps.sumOf { it.totalCost },
+                    onLogFuelClick = actions.onLogFuelClick
                 )
             }
         }
 
-        // 4. Search Bar
-        item {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = onSearchQueryChange,
-                placeholder = { Text("Search service history") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onSearchQueryChange("") }) {
-                            Icon(Icons.Filled.Clear, contentDescription = "Clear search")
-                        }
-                    }
-                },
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+        item(key = "activity_filters") {
+            ActivityFilterControls(
+                state = filterState,
+                callbacks = actions.activityFilterCallbacks,
+                horizontalPadding = PaddingValues(horizontal = 0.dp)
             )
         }
 
-        // 5. Year Filter Chips (if multiple years exist)
-        if (availableYears.isNotEmpty()) {
-            item {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    item {
-                        FilterChip(
-                            selected = selectedYear == null,
-                            onClick = { onSelectYear(null) },
-                            label = { Text("All years") }
-                        )
-                    }
-                    items(availableYears) { year ->
-                        FilterChip(
-                            selected = selectedYear == year,
-                            onClick = { onSelectYear(if (selectedYear == year) null else year) },
-                            label = { Text(year.toString()) }
-                        )
-                    }
-                }
-            }
-        }
-
-        // 6. Section Header
-        item {
+        item(key = "activity_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (selectedYear != null) "$selectedYear service history" else "Service history",
+                    text = if (feed.effectiveSelectedYear != null) {
+                        "${feed.effectiveSelectedYear} activity"
+                    } else {
+                        "Activity history"
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Text(
-                    text = "${filteredRecords.size} record${if (filteredRecords.size == 1) "" else "s"}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (hasActiveFilters) {
+                        TextButton(onClick = actions.activityFilterCallbacks.onClearFilters) {
+                            Text("Clear")
+                        }
+                    }
+                    val count = feed.filteredItems.size
+                    Text(
+                        text = "$count ${if (count == 1) "entry" else "entries"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        if (feed.filteredItems.isEmpty()) {
+            item(key = "activity_empty") {
+                ActivityEmptyState(
+                    hasActiveFilters = hasActiveFilters,
+                    onClearFilters = actions.activityFilterCallbacks.onClearFilters,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+            }
+        } else {
+            items(feed.filteredItems, key = { it.key }) { item ->
+                ActivityItemCard(
+                    item = item,
+                    car = car,
+                    showVehicleLabel = false,
+                    callbacks = cardCallbacks,
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = ExpressiveMotionTokens.ItemFadeSpring,
+                        fadeOutSpec = ExpressiveMotionTokens.ItemFadeSpring,
+                        placementSpec = ExpressiveMotionTokens.ItemPlacementSpring
+                    )
                 )
             }
         }
 
-        // 7. Filtered Records List
-        if (filteredRecords.isEmpty()) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Filled.Build,
-                            contentDescription = null,
-                            modifier = Modifier.size(44.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = if (records.isEmpty()) "No service records yet" else "No matching records",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        } else {
-            items(filteredRecords, key = { it.id }) { record ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .animateItem(
-                            fadeInSpec = ExpressiveMotionTokens.ItemFadeSpring,
-                            fadeOutSpec = ExpressiveMotionTokens.ItemFadeSpring,
-                            placementSpec = ExpressiveMotionTokens.ItemPlacementSpring
-                        )
-                        .expressiveBounceClick(pressedScale = 0.98f) { onRecordClick(record) },
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = record.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            if (!record.description.isNullOrBlank()) {
-                                Text(
-                                    text = record.description,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = record.date.take(10),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text("•", color = MaterialTheme.colorScheme.outlineVariant)
-                                val formattedOdo = "${NumberFormat.getNumberInstance(Locale.US).format(record.odometer)} mi"
-                                Text(
-                                    text = formattedOdo,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                if (record.cost != null) {
-                                    Text("•", color = MaterialTheme.colorScheme.outlineVariant)
-                                    val formattedCost = "$${String.format(Locale.US, "%.2f", record.cost)}"
-                                    Text(
-                                        text = formattedCost,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                        }
-
-                        if (record.hasReceiptAttachment) {
-                            IconButton(onClick = { onAttachmentClick(record) }) {
-                                Icon(
-                                    Icons.Filled.AttachFile,
-                                    contentDescription = "View receipt",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-
-                        IconButton(onClick = { onDeleteRecord(record.id) }) {
-                            Icon(
-                                Icons.Filled.Delete,
-                                contentDescription = "Delete",
-                                tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Bottom space for M3 Floating Toolbar
-        item {
+        item(key = "toolbar_spacer") {
             Spacer(modifier = Modifier.height(96.dp))
         }
     }
@@ -369,11 +274,9 @@ fun VehicleOverviewTab(
 @Composable
 private fun VehicleFuelSummaryCard(
     fuelMetrics: VehicleFuelMetrics?,
-    fuelFillUps: List<FuelFillUp>,
-    onLogFuelClick: () -> Unit,
-    onFuelFillUpClick: (FuelFillUp) -> Unit,
-    onFuelAttachmentClick: (FuelFillUp) -> Unit,
-    onRequestDeleteFuelFillUp: (String) -> Unit
+    fillUpCount: Int,
+    lifetimeSpendFallback: Double,
+    onLogFuelClick: () -> Unit
 ) {
     Card(
         shape = RoundedCornerShape(20.dp),
@@ -388,7 +291,7 @@ private fun VehicleFuelSummaryCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -404,7 +307,7 @@ private fun VehicleFuelSummaryCard(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Fuel history",
+                        text = "Fuel summary",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -414,80 +317,16 @@ private fun VehicleFuelSummaryCard(
                 }
             }
 
-            val totalSpend = fuelMetrics?.lifetimeTotalCost ?: fuelFillUps.sumOf { it.totalCost }
+            val totalSpend = fuelMetrics?.lifetimeTotalCost ?: lifetimeSpendFallback
             val mpgText = fuelMetrics?.lifetimeMpg?.let {
                 String.format(Locale.US, "%.1f MPG", it)
             } ?: "Log 2 full tanks for MPG"
+            val countLabel = "$fillUpCount fill-up${if (fillUpCount == 1) "" else "s"}"
             Text(
-                text = "Total fuel: $${String.format(Locale.US, "%.2f", totalSpend)} • $mpgText",
+                text = "Total fuel: $${String.format(Locale.US, "%.2f", totalSpend)} • $mpgText • $countLabel",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-
-            if (fuelFillUps.isEmpty()) {
-                Text(
-                    text = "No fuel fill-ups logged yet",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                fuelFillUps.take(5).forEach { fillUp ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .expressiveBounceClick(pressedScale = 0.98f) { onFuelFillUpClick(fillUp) },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                        ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = fillUp.stationName?.takeIf { it.isNotBlank() } ?: "Fuel Fill-Up",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                val subtitleParts = buildList {
-                                    add(fillUp.date.take(10))
-                                    add("${String.format(Locale.US, "%.2f", fillUp.gallons)} gal")
-                                    add("$${String.format(Locale.US, "%.2f", fillUp.totalCost)}")
-                                    if (!fillUp.isFullTank) add("Partial")
-                                }
-                                Text(
-                                    text = subtitleParts.joinToString(" • "),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            if (fillUp.hasReceiptAttachment) {
-                                IconButton(onClick = { onFuelAttachmentClick(fillUp) }) {
-                                    Icon(
-                                        Icons.Filled.AttachFile,
-                                        contentDescription = "View fuel receipt",
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                            IconButton(onClick = { onRequestDeleteFuelFillUp(fillUp.id) }) {
-                                Icon(
-                                    Icons.Filled.Delete,
-                                    contentDescription = "Delete fuel fill-up",
-                                    tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }
