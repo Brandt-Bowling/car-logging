@@ -3,8 +3,8 @@ package com.example.car_logger.insights
 import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.ui.components.GarageNavigationTab
+import com.example.car_logger.ui.components.VehicleScopeFilterMode
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScopeHeaderResolver
-import com.example.car_logger.ui.screens.home.tabs.insights.InsightsVehicleFilterMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -45,7 +45,7 @@ class InsightsScopeHeaderResolverTest {
             )
 
             assertFalse("Expected showOuterStrip false on $tab", state.showOuterStrip)
-            assertEquals("Expected HIDDEN filter mode on $tab", InsightsVehicleFilterMode.HIDDEN, state.vehicleFilterMode)
+            assertEquals("Expected HIDDEN filter mode on $tab", VehicleScopeFilterMode.HIDDEN, state.vehicleFilterMode)
             assertFalse("Expected showObservationWindowRow false on $tab", state.showObservationWindowRow)
             assertFalse("Expected showResetAffordance false on $tab", state.showResetAffordance)
         }
@@ -63,7 +63,7 @@ class InsightsScopeHeaderResolverTest {
         )
 
         assertFalse(state.showOuterStrip)
-        assertEquals(InsightsVehicleFilterMode.HIDDEN, state.vehicleFilterMode)
+        assertEquals(VehicleScopeFilterMode.HIDDEN, state.vehicleFilterMode)
         assertFalse(state.showObservationWindowRow)
         assertFalse(state.showResetAffordance)
         assertFalse(state.showMileageSplitCard)
@@ -85,7 +85,7 @@ class InsightsScopeHeaderResolverTest {
             canGoNext = false
         )
         assertFalse(noData.showOuterStrip)
-        assertEquals(InsightsVehicleFilterMode.HIDDEN, noData.vehicleFilterMode)
+        assertEquals(VehicleScopeFilterMode.HIDDEN, noData.vehicleFilterMode)
         assertFalse(noData.showObservationWindowRow)
         assertFalse(noData.showResetAffordance)
 
@@ -98,7 +98,7 @@ class InsightsScopeHeaderResolverTest {
             canGoNext = false
         )
         assertTrue(odometerData.showOuterStrip)
-        assertEquals(InsightsVehicleFilterMode.HIDDEN, odometerData.vehicleFilterMode)
+        assertEquals(VehicleScopeFilterMode.HIDDEN, odometerData.vehicleFilterMode)
         assertTrue(odometerData.showObservationWindowRow)
         assertFalse(odometerData.showResetAffordance)
 
@@ -111,7 +111,7 @@ class InsightsScopeHeaderResolverTest {
             canGoNext = true
         )
         assertTrue(chargingOnlyPastWindow.showOuterStrip)
-        assertEquals(InsightsVehicleFilterMode.HIDDEN, chargingOnlyPastWindow.vehicleFilterMode)
+        assertEquals(VehicleScopeFilterMode.HIDDEN, chargingOnlyPastWindow.vehicleFilterMode)
         assertTrue(chargingOnlyPastWindow.showObservationWindowRow)
         assertTrue(chargingOnlyPastWindow.showResetAffordance)
     }
@@ -134,7 +134,7 @@ class InsightsScopeHeaderResolverTest {
         )
 
         assertTrue(stateNoData.showOuterStrip)
-        assertEquals(InsightsVehicleFilterMode.CONNECTED_BUTTON_GROUP, stateNoData.vehicleFilterMode)
+        assertEquals(VehicleScopeFilterMode.CONNECTED_BUTTON_GROUP, stateNoData.vehicleFilterMode)
         assertFalse(stateNoData.showObservationWindowRow)
         assertFalse(stateNoData.showResetAffordance)
 
@@ -148,7 +148,7 @@ class InsightsScopeHeaderResolverTest {
         )
 
         assertTrue(stateWithData.showOuterStrip)
-        assertEquals(InsightsVehicleFilterMode.CONNECTED_BUTTON_GROUP, stateWithData.vehicleFilterMode)
+        assertEquals(VehicleScopeFilterMode.CONNECTED_BUTTON_GROUP, stateWithData.vehicleFilterMode)
         assertTrue(stateWithData.showObservationWindowRow)
         assertTrue(stateWithData.showResetAffordance)
     }
@@ -172,7 +172,7 @@ class InsightsScopeHeaderResolverTest {
                 canGoNext = false
             )
             assertTrue(state.showOuterStrip)
-            assertEquals(InsightsVehicleFilterMode.CONNECTED_BUTTON_GROUP, state.vehicleFilterMode)
+            assertEquals(VehicleScopeFilterMode.CONNECTED_BUTTON_GROUP, state.vehicleFilterMode)
         }
 
         val fourActive = threeActive + car("c4", "Civic")
@@ -188,7 +188,7 @@ class InsightsScopeHeaderResolverTest {
                 canGoNext = false
             )
             assertTrue(state.showOuterStrip)
-            assertEquals(InsightsVehicleFilterMode.SCROLLABLE_CONNECTED_BUTTON_GROUP, state.vehicleFilterMode)
+            assertEquals(VehicleScopeFilterMode.SCROLLABLE_CONNECTED_BUTTON_GROUP, state.vehicleFilterMode)
         }
     }
 
@@ -207,7 +207,7 @@ class InsightsScopeHeaderResolverTest {
             selectedCarId = null,
             canGoNext = false
         )
-        assertEquals(InsightsVehicleFilterMode.HIDDEN, oneState.vehicleFilterMode)
+        assertEquals(VehicleScopeFilterMode.HIDDEN, oneState.vehicleFilterMode)
 
         val twoState = InsightsScopeHeaderResolver.resolve(
             currentTab = GarageNavigationTab.INSIGHTS,
@@ -217,7 +217,7 @@ class InsightsScopeHeaderResolverTest {
             selectedCarId = null,
             canGoNext = false
         )
-        assertEquals(InsightsVehicleFilterMode.CONNECTED_BUTTON_GROUP, twoState.vehicleFilterMode)
+        assertEquals(VehicleScopeFilterMode.CONNECTED_BUTTON_GROUP, twoState.vehicleFilterMode)
         assertTrue(twoState.showOuterStrip)
 
         val threeState = InsightsScopeHeaderResolver.resolve(
@@ -228,7 +228,7 @@ class InsightsScopeHeaderResolverTest {
             selectedCarId = null,
             canGoNext = false
         )
-        assertEquals(InsightsVehicleFilterMode.CONNECTED_BUTTON_GROUP, threeState.vehicleFilterMode)
+        assertEquals(VehicleScopeFilterMode.CONNECTED_BUTTON_GROUP, threeState.vehicleFilterMode)
         assertTrue(threeState.showOuterStrip)
 
         val fourState = InsightsScopeHeaderResolver.resolve(
@@ -239,7 +239,7 @@ class InsightsScopeHeaderResolverTest {
             selectedCarId = null,
             canGoNext = false
         )
-        assertEquals(InsightsVehicleFilterMode.SCROLLABLE_CONNECTED_BUTTON_GROUP, fourState.vehicleFilterMode)
+        assertEquals(VehicleScopeFilterMode.SCROLLABLE_CONNECTED_BUTTON_GROUP, fourState.vehicleFilterMode)
         assertTrue(fourState.showOuterStrip)
     }
 

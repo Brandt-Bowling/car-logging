@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.data.model.MaintenanceRecord
+import com.example.car_logger.data.model.Tire
 import com.example.car_logger.di.AppViewModelFactories
 import com.example.car_logger.ui.components.DriveAttachmentViewerSheet
 import com.example.car_logger.ui.components.VehicleContainerTransformHost
@@ -138,6 +139,9 @@ class MainActivity : ComponentActivity() {
                                 cardBoundsRegistry = boundsRegistry,
                                 onOpenFuelAttachmentViewer = { fillUp ->
                                     activeAttachment = AttachmentPreviewTarget.fromFuelFillUp(fillUp)
+                                },
+                                onOpenTireAttachmentViewer = { tire ->
+                                    activeAttachment = AttachmentPreviewTarget.fromTire(tire)
                                 }
                             )
                         },
@@ -177,6 +181,9 @@ class MainActivity : ComponentActivity() {
                                 onOpenFuelFillUpSheet = homeViewModel::openEditFuelFillUpSheet,
                                 onOpenFuelAttachmentViewer = { fillUp ->
                                     activeAttachment = AttachmentPreviewTarget.fromFuelFillUp(fillUp)
+                                },
+                                onOpenTireAttachmentViewer = { tire ->
+                                    activeAttachment = AttachmentPreviewTarget.fromTire(tire)
                                 }
                             )
                         }
@@ -308,6 +315,11 @@ private data class AttachmentPreviewTarget(
         fun fromFuelFillUp(fillUp: FuelFillUp): AttachmentPreviewTarget = AttachmentPreviewTarget(
             title = fillUp.stationName?.takeIf { it.isNotBlank() }?.let { "$it receipt" } ?: "Fuel receipt",
             localReceiptPath = fillUp.localReceiptPath
+        )
+
+        fun fromTire(tire: Tire): AttachmentPreviewTarget = AttachmentPreviewTarget(
+            title = "${tire.manufacturer} ${tire.model} receipt",
+            receiptUrl = tire.receiptUrl
         )
     }
 }

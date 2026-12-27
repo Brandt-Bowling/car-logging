@@ -20,6 +20,8 @@ import com.example.car_logger.data.insights.ObservationWindowDisplayLabel
 import com.example.car_logger.data.insights.VehicleGasComparisonItem
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.ui.components.GarageNavigationTab
+import com.example.car_logger.ui.screens.home.OuterShellScopeStripContent
+import com.example.car_logger.ui.screens.home.OuterShellScopeStripContentState
 import com.example.car_logger.ui.screens.home.tabs.InsightsTab
 import com.example.car_logger.ui.theme.CarLoggerTheme
 import com.example.car_logger.ui.theme.ExpressiveThemeTokens
@@ -696,21 +698,27 @@ private fun ScopeStripPreviewSurface(
             modifier = modifier.fillMaxWidth(),
             color = ExpressiveThemeTokens.shellColor
         ) {
-            InsightsOuterShellScopeStrip(
-                headerState = headerState,
-                activeCars = InsightsCalculationEngine.resolveActiveCars(cars),
-                selectedCarId = selectedCarId,
-                observationWindowState = InsightsObservationWindowStripState(
-                    granularity = granularity,
-                    observationWindowLabel = observationWindowLabel,
-                    displayLabel = displayLabel,
-                    canGoPrevious = canGoPrevious,
-                    canGoNext = canGoNext,
-                    showResetAffordance = headerState.showResetAffordance
-                ),
-                callbacks = InsightsScopeStripCallbacks(),
-                modifier = Modifier.padding(top = 8.dp)
-            )
+            if (headerState.showOuterStrip) {
+                OuterShellScopeStripContent(
+                    state = OuterShellScopeStripContentState(
+                        vehicleMode = headerState.vehicleFilterMode,
+                        vehicleCars = InsightsCalculationEngine.resolveActiveCars(cars),
+                        selectedCarId = selectedCarId,
+                        showObservationWindowRow = headerState.showObservationWindowRow,
+                        observationWindowState = InsightsObservationWindowStripState(
+                            granularity = granularity,
+                            observationWindowLabel = observationWindowLabel,
+                            displayLabel = displayLabel,
+                            canGoPrevious = canGoPrevious,
+                            canGoNext = canGoNext,
+                            showResetAffordance = headerState.showResetAffordance
+                        ),
+                        onSelectVehicle = {},
+                        insightsCallbacks = InsightsScopeStripCallbacks()
+                    ),
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
         }
     }
 }

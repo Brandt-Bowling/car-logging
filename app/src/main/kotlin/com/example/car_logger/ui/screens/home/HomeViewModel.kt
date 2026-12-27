@@ -4,6 +4,11 @@ import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.car_logger.data.activity.ActivityCategory
+import com.example.car_logger.data.activity.ActivityFeedFilter
+import com.example.car_logger.data.activity.ActivityFeedResult
+import com.example.car_logger.data.activity.ActivityFeedStreams
+import com.example.car_logger.data.activity.combineActivityFeed
 import com.example.car_logger.data.gas.UsStateCatalog
 import com.example.car_logger.data.insights.ChargingVenue
 import com.example.car_logger.data.insights.ComparisonPowertrain
@@ -30,13 +35,16 @@ import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.MaintenanceRecordEntity
 import com.example.car_logger.data.local.entity.OdometerLogEntity
+import com.example.car_logger.data.local.entity.TireEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.data.model.MaintenanceRecord
+import com.example.car_logger.data.model.Tire
 import com.example.car_logger.data.vehicle.ComparisonVehicleCatalog
 import com.example.car_logger.data.vehicle.ComparisonVehicleSelection
 import com.example.car_logger.data.vehicle.VehicleImageRepository
+import com.example.car_logger.services.ChargingSessionActionService
 import com.example.car_logger.services.FuelEconomyMenuOption
 import com.example.car_logger.services.FuelFillUpPersistenceService
 import com.example.car_logger.services.GasPriceSyncService
@@ -104,6 +112,7 @@ class HomeViewModel(
         odometerLogDao = odometerLogDao,
         localReceiptAttachmentRepository = localReceiptAttachmentRepository
     )
+    private val chargingActionService = ChargingSessionActionService(chargingSessionDao)
 
     private val nextToastId = AtomicLong(1L)
     private val _pendingToasts = MutableStateFlow<List<HomeToastMessage>>(emptyList())
@@ -161,6 +170,44 @@ class HomeViewModel(
     val allFuelFillUps: StateFlow<List<FuelFillUp>> = fuelFillUpDao.getAllFillUps().map { entities ->
         entities.map { it.toModel() }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _activityVehicleFilter = MutableStateFlow<String?>(null)
+    private val _activityCategory = MutableStateFlow(ActivityCategory.ALL)
+    private val _activitySelectedYear = MutableStateFlow<Int?>(null)
+
+    private val _activityOnlyAttachments = MutableStateFlow(false)
+    val activityOnlyAttachments: StateFlow<Boolean> = _activityOnlyAttachments.asStateFlow()
+
+    private val _activitySearchQuery = MutableStateFlow("")
+    val activitySearchQuery: StateFlow<String> = _activitySearchQuery.asStateFlow()
+
+    private val activityFilterFlow = combine(
+        combine(_activityVehicleFilter, _activityCategory, _activitySelectedYear, ::Triple),
+        combine(_activityOnlyAttachments, _activitySearchQuery, ::Pair)
+    ) { (carId, category, year), (onlyAttachments, query) ->
+        ActivityFeedFilter(
+            selectedCarId = carId,
+            category = category,
+            selectedYear = year,
+            onlyAttachments = onlyAttachments,
+            searchQuery = query
+        )
+    }
+
+    val activityFeed: StateFlow<ActivityFeedResult> = combineActivityFeed(
+        streams = ActivityFeedStreams(
+            cars = cars,
+            records = allRecords,
+            fuelFillUps = allFuelFillUps,
+            chargingSessions = chargingSessionDao.getAllSessions(),
+            tires = tireDao.getAllTires().map { entities -> entities.map { it.toModel() } },
+            odometerLogs = odometerLogDao.getAllLogs(),
+            utilityBills = utilityBillDao.getAllBills(),
+            defaultElectricityRate = preferencesManager.defaultElectricityRateFlow,
+            useCustomElectricityRate = preferencesManager.useCustomElectricityRateFlow
+        ),
+        filterFlow = activityFilterFlow
+    ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ActivityFeedResult.EMPTY)
 
     private val _fuelFillUpSheetState = MutableStateFlow<FuelFillUpSheetState?>(null)
     val fuelFillUpSheetState: StateFlow<FuelFillUpSheetState?> = _fuelFillUpSheetState.asStateFlow()
@@ -357,6 +404,53 @@ class HomeViewModel(
     fun updateDefaultElectricityRate(rate: Float) = electricityImportController.updateDefaultElectricityRate(rate)
     fun useSavedBillRate() = electricityImportController.useSavedBillRate()
     fun updateChargingSessionDirectCost(sessionId: String, newCost: Double) = electricityImportController.updateChargingSessionDirectCost(sessionId, newCost)
+
+    fun reassignChargingSessionCar(sessionId: String, targetCarId: String?) {
+        viewModelScope.launch {
+            chargingActionService.reassignCar(sessionId, targetCarId, cars.value)?.let { enqueueToast(it) }
+        }
+    }
+
+    fun setActivityVehicleFilter(carId: String?) {
+        _activityVehicleFilter.value = carId
+    }
+
+    fun setActivityCategory(category: ActivityCategory) {
+        _activityCategory.value = category
+    }
+
+    fun setActivitySelectedYear(year: Int?) {
+        _activitySelectedYear.value = year
+    }
+
+    fun setActivityOnlyAttachments(onlyAttachments: Boolean) {
+        _activityOnlyAttachments.value = onlyAttachments
+    }
+
+    fun setActivitySearchQuery(query: String) {
+        _activitySearchQuery.value = query
+    }
+
+    fun clearActivityFilters() {
+        _activityCategory.value = ActivityCategory.ALL
+        _activitySelectedYear.value = null
+        _activityOnlyAttachments.value = false
+        _activitySearchQuery.value = ""
+    }
+
+    fun deleteTire(tire: Tire) {
+        viewModelScope.launch {
+            tireDao.deleteTire(TireEntity.fromModel(tire))
+            enqueueToast("Deleted tire set")
+        }
+    }
+
+    fun deleteOdometerLog(logId: String) {
+        viewModelScope.launch {
+            odometerLogDao.deleteLogById(logId)
+            enqueueToast("Deleted odometer reading")
+        }
+    }
 
     fun scanDocumentUri(uri: Uri) = smartDocumentScanController.scanDocumentUri(uri, cars.value)
 

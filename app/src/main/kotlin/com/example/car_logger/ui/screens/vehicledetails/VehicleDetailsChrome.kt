@@ -46,6 +46,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.car_logger.data.activity.ActivityFeedResult
 import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.insights.VehicleCostHistory
 import com.example.car_logger.data.insights.VehicleFuelMetrics
@@ -59,10 +60,14 @@ import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.ui.components.EnvelopedBodyCanvas
 import com.example.car_logger.ui.components.VehicleFloatingToolbar
 import com.example.car_logger.ui.components.VehicleSubView
+import com.example.car_logger.ui.components.activity.ActivityFilterCallbacks
+import com.example.car_logger.ui.components.activity.ActivityFilterState
+import com.example.car_logger.ui.components.activity.ActivityMutationActions
 import com.example.car_logger.ui.screens.dialogs.DriveFolderPickerSheet
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleInsightsBentoState
 import com.example.car_logger.ui.screens.vehicledetails.tabs.GloveboxTab
-import com.example.car_logger.ui.screens.vehicledetails.tabs.VehicleOverviewFuelUi
+import com.example.car_logger.ui.screens.vehicledetails.tabs.VehicleOverviewActions
+import com.example.car_logger.ui.screens.vehicledetails.tabs.VehicleOverviewState
 import com.example.car_logger.ui.screens.vehicledetails.tabs.VehicleOverviewTab
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
 import com.example.car_logger.ui.theme.ExpressiveThemeTokens
@@ -142,27 +147,25 @@ internal data class VehicleDetailsBodyState(
     val carItem: Car,
     val currentSubView: VehicleSubView,
     val records: List<MaintenanceRecord>,
-    val filteredRecords: List<MaintenanceRecord>,
     val costHistory: VehicleCostHistory,
     val bentoState: VehicleInsightsBentoState,
     val bentoGranularity: InsightsTimeGranularity,
     val activeTire: Tire?,
     val glovebox: Glovebox?,
-    val searchQuery: String,
-    val selectedYearFilter: Int?,
     val isDriveSignedIn: Boolean,
     val driveAccountEmail: String? = null,
     val isDriveReauthRequired: Boolean = false,
     val isSyncingDrive: Boolean,
     val fuelFillUps: List<FuelFillUp> = emptyList(),
-    val fuelMetrics: VehicleFuelMetrics? = null
+    val fuelMetrics: VehicleFuelMetrics? = null,
+    val allCars: List<Car> = emptyList(),
+    val activityFeed: ActivityFeedResult = ActivityFeedResult.EMPTY,
+    val activityFilterState: ActivityFilterState
 )
 
 @Immutable
 internal data class VehicleDetailsBodyCallbacks(
     val onSelectBentoGranularity: (InsightsTimeGranularity) -> Unit,
-    val onSearchQueryChange: (String) -> Unit,
-    val onSelectYear: (Int?) -> Unit,
     val onOpenPhotoCustomizer: () -> Unit,
     val onEditVinClick: () -> Unit,
     val onEditLicensePlateClick: () -> Unit,
@@ -171,7 +174,6 @@ internal data class VehicleDetailsBodyCallbacks(
     val onInstallNewTireClick: () -> Unit,
     val onRecordClick: (MaintenanceRecord) -> Unit,
     val onAttachmentClick: (MaintenanceRecord) -> Unit,
-    val onDeleteRecord: (String) -> Unit,
     val onOpenFolderPicker: () -> Unit,
     val onSyncDriveFolder: () -> Unit,
     val onReconnectDrive: () -> Unit = {},
@@ -180,7 +182,8 @@ internal data class VehicleDetailsBodyCallbacks(
     val onLogFuelClick: () -> Unit = {},
     val onFuelFillUpClick: (FuelFillUp) -> Unit = {},
     val onFuelAttachmentClick: (FuelFillUp) -> Unit = {},
-    val onDeleteFuelFillUp: (String) -> Unit = {}
+    val activityFilterCallbacks: ActivityFilterCallbacks,
+    val activityMutations: ActivityMutationActions = ActivityMutationActions()
 )
 
 @Composable
@@ -203,34 +206,34 @@ internal fun VehicleDetailsBodyContent(
         ) { page ->
             when (VehicleSubView.entries[page]) {
                 VehicleSubView.VEHICLE -> VehicleOverviewTab(
-                    car = state.carItem,
-                    records = state.records,
-                    filteredRecords = state.filteredRecords,
-                    costHistory = state.costHistory,
-                    bentoState = state.bentoState,
-                    bentoGranularity = state.bentoGranularity,
-                    onSelectBentoGranularity = callbacks.onSelectBentoGranularity,
-                    activeTire = state.activeTire,
-                    searchQuery = state.searchQuery,
-                    selectedYear = state.selectedYearFilter,
-                    onSearchQueryChange = callbacks.onSearchQueryChange,
-                    onSelectYear = callbacks.onSelectYear,
-                    onOpenPhotoCustomizer = callbacks.onOpenPhotoCustomizer,
-                    onEditVinClick = callbacks.onEditVinClick,
-                    onEditLicensePlateClick = callbacks.onEditLicensePlateClick,
-                    onLogRotationClick = callbacks.onLogRotationClick,
-                    onEditIntervalClick = callbacks.onEditIntervalClick,
-                    onInstallNewTireClick = callbacks.onInstallNewTireClick,
-                    onRecordClick = callbacks.onRecordClick,
-                    onAttachmentClick = callbacks.onAttachmentClick,
-                    onDeleteRecord = callbacks.onDeleteRecord,
-                    fuelUi = VehicleOverviewFuelUi(
+                    state = VehicleOverviewState(
+                        car = state.carItem,
+                        records = state.records,
+                        costHistory = state.costHistory,
+                        bentoState = state.bentoState,
+                        bentoGranularity = state.bentoGranularity,
+                        activeTire = state.activeTire,
                         fuelFillUps = state.fuelFillUps,
                         fuelMetrics = state.fuelMetrics,
+                        allCars = state.allCars,
+                        activityFeed = state.activityFeed,
+                        activityFilterState = state.activityFilterState
+                    ),
+                    actions = VehicleOverviewActions(
+                        onSelectBentoGranularity = callbacks.onSelectBentoGranularity,
+                        onOpenPhotoCustomizer = callbacks.onOpenPhotoCustomizer,
+                        onEditVinClick = callbacks.onEditVinClick,
+                        onEditLicensePlateClick = callbacks.onEditLicensePlateClick,
+                        onLogRotationClick = callbacks.onLogRotationClick,
+                        onEditIntervalClick = callbacks.onEditIntervalClick,
+                        onInstallNewTireClick = callbacks.onInstallNewTireClick,
+                        onRecordClick = callbacks.onRecordClick,
+                        onAttachmentClick = callbacks.onAttachmentClick,
                         onLogFuelClick = callbacks.onLogFuelClick,
                         onFuelFillUpClick = callbacks.onFuelFillUpClick,
                         onFuelAttachmentClick = callbacks.onFuelAttachmentClick,
-                        onDeleteFuelFillUp = callbacks.onDeleteFuelFillUp
+                        activityFilterCallbacks = callbacks.activityFilterCallbacks,
+                        activityMutations = callbacks.activityMutations
                     )
                 )
                 VehicleSubView.GLOVEBOX -> GloveboxTab(

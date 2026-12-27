@@ -6,10 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -60,28 +58,30 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.car_logger.data.insights.InsightsCalculationEngine
+import com.example.car_logger.data.activity.ActivityFeedResult
 import com.example.car_logger.data.insights.InsightsUiState
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.data.model.MaintenanceRecord
+import com.example.car_logger.data.model.Tire
 import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.ui.components.EnvelopedBodyCanvas
 import com.example.car_logger.ui.components.GarageNavigationBar
 import com.example.car_logger.ui.components.GarageNavigationTab
 import com.example.car_logger.ui.components.SpeedDialFab
 import com.example.car_logger.ui.components.VehicleCardBoundsRegistry
+import com.example.car_logger.ui.components.activity.ActivityFilterCallbacks
+import com.example.car_logger.ui.components.activity.ActivityFilterState
+import com.example.car_logger.ui.components.activity.ActivityMutationActions
+import com.example.car_logger.ui.screens.home.tabs.ActivityScopeHeaderResolver
 import com.example.car_logger.ui.screens.home.tabs.ActivityTab
+import com.example.car_logger.ui.screens.home.tabs.ActivityTabActions
 import com.example.car_logger.ui.screens.home.tabs.GarageTab
 import com.example.car_logger.ui.screens.home.tabs.InsightsTab
 import com.example.car_logger.ui.screens.home.tabs.insights.ChargerUsageReviewSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePickerUiState
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsActions
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsElectricityImportState
-import com.example.car_logger.ui.screens.home.tabs.insights.InsightsObservationWindowStripState
-import com.example.car_logger.ui.screens.home.tabs.insights.InsightsOuterShellScopeStrip
-import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScopeHeaderResolver
-import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScopeHeaderState
 import com.example.car_logger.ui.screens.home.tabs.insights.InsightsScopeStripCallbacks
 import com.example.car_logger.ui.screens.home.tabs.insights.UtilityBillReviewSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.UtilityBillSheetMode
@@ -91,10 +91,11 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 
 @Immutable
-private data class HomeTabFuelActions(
-    val fuelFillUps: List<FuelFillUp>,
-    val onOpenFuelFillUpSheet: (FuelFillUp) -> Unit,
-    val onOpenFuelAttachmentViewer: (FuelFillUp) -> Unit
+private data class HomeTabActivityState(
+    val feed: ActivityFeedResult,
+    val filterState: ActivityFilterState,
+    val filterCallbacks: ActivityFilterCallbacks,
+    val actions: ActivityTabActions
 )
 
 @Immutable
@@ -119,7 +120,8 @@ fun HomeScreen(
     settingsContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     cardBoundsRegistry: VehicleCardBoundsRegistry? = null,
-    onOpenFuelAttachmentViewer: (FuelFillUp) -> Unit = {}
+    onOpenFuelAttachmentViewer: (FuelFillUp) -> Unit = {},
+    onOpenTireAttachmentViewer: (Tire) -> Unit = {}
 ) {
     val context = LocalContext.current
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
@@ -127,8 +129,9 @@ fun HomeScreen(
     val homeFabState by viewModel.homeFabState.collectAsStateWithLifecycle()
     val garageName by viewModel.garageName.collectAsStateWithLifecycle()
     val cars by viewModel.cars.collectAsStateWithLifecycle()
-    val allRecords by viewModel.allRecords.collectAsStateWithLifecycle()
-    val allFuelFillUps by viewModel.allFuelFillUps.collectAsStateWithLifecycle()
+    val activityFeed by viewModel.activityFeed.collectAsStateWithLifecycle()
+    val activitySearchQuery by viewModel.activitySearchQuery.collectAsStateWithLifecycle()
+    val activityOnlyAttachments by viewModel.activityOnlyAttachments.collectAsStateWithLifecycle()
     val hasUrgentService by viewModel.hasUrgentService.collectAsStateWithLifecycle()
     val insightsUiState by viewModel.insightsUiState.collectAsStateWithLifecycle()
     val comparisonPickerState by viewModel.comparisonPickerState.collectAsStateWithLifecycle()
@@ -190,6 +193,57 @@ fun HomeScreen(
         insightsUiState = insightsUiState,
         callbacks = scopeStripCallbacks
     )
+    val activityStripState = remember(activityFeed.selectableCars) {
+        ActivityScopeHeaderResolver.resolve(
+            currentTab = GarageNavigationTab.ACTIVITY,
+            selectableCars = activityFeed.selectableCars
+        )
+    }
+    val activityFilterState = remember(activitySearchQuery, activityFeed, activityOnlyAttachments) {
+        ActivityFilterState(
+            searchQuery = activitySearchQuery,
+            availableCategories = activityFeed.availableCategories,
+            selectedCategory = activityFeed.effectiveCategory,
+            availableYears = activityFeed.availableYears,
+            selectedYear = activityFeed.effectiveSelectedYear,
+            onlyAttachments = activityOnlyAttachments,
+            hasAnyAttachments = activityFeed.hasAnyAttachments
+        )
+    }
+    val activityFilterCallbacks = remember(viewModel, activityOnlyAttachments) {
+        ActivityFilterCallbacks(
+            onSearchQueryChange = viewModel::setActivitySearchQuery,
+            onSelectCategory = viewModel::setActivityCategory,
+            onSelectYear = viewModel::setActivitySelectedYear,
+            onToggleOnlyAttachments = { viewModel.setActivityOnlyAttachments(!activityOnlyAttachments) },
+            onClearFilters = viewModel::clearActivityFilters
+        )
+    }
+    val activityTabActions = remember(
+        viewModel,
+        onOpenRecordDialog,
+        onOpenAttachmentViewer,
+        onOpenFuelAttachmentViewer,
+        onOpenTireAttachmentViewer,
+        onNavigateToCarDetails
+    ) {
+        ActivityTabActions(
+            onRecordClick = onOpenRecordDialog,
+            onRecordAttachmentClick = onOpenAttachmentViewer,
+            onFuelFillUpClick = viewModel::openEditFuelFillUpSheet,
+            onFuelAttachmentClick = onOpenFuelAttachmentViewer,
+            mutations = ActivityMutationActions(
+                onTireAttachmentClick = onOpenTireAttachmentViewer,
+                onUpdateChargingCost = viewModel::updateChargingSessionDirectCost,
+                onReassignChargingVenue = viewModel::reassignChargingSessionVenue,
+                onReassignChargingCar = viewModel::reassignChargingSessionCar,
+                onDeleteChargingSession = viewModel::deleteChargingSession,
+                onDeleteTire = viewModel::deleteTire,
+                onDeleteOdometerLog = viewModel::deleteOdometerLog
+            ),
+            onViewVehicle = onNavigateToCarDetails
+        )
+    }
 
     var showRenameDialog by remember { mutableStateOf(false) }
     var showArchivedOnly by remember { mutableStateOf(false) }
@@ -232,22 +286,14 @@ fun HomeScreen(
                     onRenameClick = { showRenameDialog = true },
                     onToggleShowArchived = { showArchivedOnly = !showArchivedOnly }
                 )
-                AnimatedVisibility(
-                    visible = outerStripState.isVisible,
-                    enter = expandVertically(animationSpec = ExpressiveMotionTokens.SpatialSizeSpring) +
-                        fadeIn(animationSpec = ExpressiveMotionTokens.SpatialSpring),
-                    exit = shrinkVertically(animationSpec = ExpressiveMotionTokens.SnappySizeSpring) +
-                        fadeOut(animationSpec = ExpressiveMotionTokens.SnappySpring),
-                    label = "insights_outer_scope_strip"
-                ) {
-                    InsightsOuterShellScopeStrip(
-                        headerState = outerStripState.headerState,
-                        activeCars = outerStripState.activeCars,
-                        selectedCarId = insightsUiState.selectedCarId,
-                        observationWindowState = outerStripState.observationWindowState,
-                        callbacks = outerStripState.callbacks
-                    )
-                }
+                HomeOuterShellScopeStrip(
+                    currentTab = currentTab,
+                    outerStripState = outerStripState,
+                    insightsSelectedCarId = insightsUiState.selectedCarId,
+                    activityStripState = activityStripState,
+                    activitySelectedCarId = activityFeed.effectiveSelectedCarId,
+                    onSelectActivityVehicle = viewModel::setActivityVehicleFilter
+                )
             }
         },
         bottomBar = {
@@ -279,16 +325,25 @@ fun HomeScreen(
                     },
                     onActionClick = { action ->
                         viewModel.closeSpeedDial()
+                        val scopedCarId = if (currentTab == GarageNavigationTab.ACTIVITY) {
+                            activityFeed.effectiveSelectedCarId
+                        } else {
+                            null
+                        }
                         when (action) {
                             HomeFabAction.ADD_VEHICLE -> onOpenAddCarSheet()
                             HomeFabAction.LOG_CHARGING -> viewModel.openManualChargerUsageSheet()
                             HomeFabAction.LOG_SERVICE -> {
-                                onOpenAddRecordDialog(cars.firstOrNull { !it.isArchived }?.id ?: cars.firstOrNull()?.id)
+                                onOpenAddRecordDialog(
+                                    scopedCarId
+                                        ?: cars.firstOrNull { !it.isArchived }?.id
+                                        ?: cars.firstOrNull()?.id
+                                )
                             }
                             HomeFabAction.SCAN_DOCUMENT -> {
                                 showScanSourceChooser = true
                             }
-                            HomeFabAction.LOG_FUEL -> viewModel.openManualFuelFillUpSheet()
+                            HomeFabAction.LOG_FUEL -> viewModel.openManualFuelFillUpSheet(scopedCarId)
                         }
                     },
                     predictiveBackProgress = predictiveBackProgress
@@ -300,7 +355,6 @@ fun HomeScreen(
             HomeTabContent(
                 currentTab = currentTab,
                 cars = cars,
-                allRecords = allRecords,
                 showArchivedOnly = showArchivedOnly,
                 showMileageSplitCard = outerStripState.headerState.showMileageSplitCard,
                 insightsUiState = insightsUiState,
@@ -308,16 +362,15 @@ fun HomeScreen(
                 comparisonPickerState = comparisonPickerState,
                 insightsActions = insightsActions,
                 garageActions = garageActions,
-                fuelActions = HomeTabFuelActions(
-                    fuelFillUps = allFuelFillUps,
-                    onOpenFuelFillUpSheet = viewModel::openEditFuelFillUpSheet,
-                    onOpenFuelAttachmentViewer = onOpenFuelAttachmentViewer
+                activityState = HomeTabActivityState(
+                    feed = activityFeed,
+                    filterState = activityFilterState,
+                    filterCallbacks = activityFilterCallbacks,
+                    actions = activityTabActions
                 ),
                 cardBoundsRegistry = cardBoundsRegistry,
                 onNavigateToCarDetails = onNavigateToCarDetails,
                 onOpenAddCarSheet = onOpenAddCarSheet,
-                onOpenRecordDialog = onOpenRecordDialog,
-                onOpenAttachmentViewer = onOpenAttachmentViewer,
                 settingsContent = settingsContent
             )
         }
@@ -376,6 +429,11 @@ fun HomeScreen(
         val lastUploadBatch = remember(insightsUiState.chargingSessions) {
             ElectricityImportParser.resolveLastUploadBatch(insightsUiState.chargingSessions)
         }
+        val initialChargerCarId = resolveInitialChargerCarId(
+            currentTab = currentTab,
+            activitySelectedCarId = activityFeed.effectiveSelectedCarId,
+            insightsSelectedCarId = insightsUiState.selectedCarId
+        )
         ChargerUsageReviewSheet(
             initialImport = insightsImportState.pendingChargerImport,
             cars = activeEvCars,
@@ -383,7 +441,7 @@ fun HomeScreen(
             onUploadFile = launchChargerPicker,
             onDismiss = insightsActions.onDismissChargerUsageSheet,
             onSaveSessions = insightsActions.onSaveChargingSessions,
-            initialSelectedCarId = insightsUiState.selectedCarId,
+            initialSelectedCarId = initialChargerCarId,
             initialVenue = insightsImportState.selectedVenue,
             lastUploadBatch = lastUploadBatch,
             onUndoLastUpload = insightsActions.onUndoLastChargingUpload,
@@ -533,7 +591,6 @@ private fun HomeTopBar(
 private fun HomeTabContent(
     currentTab: GarageNavigationTab,
     cars: List<Car>,
-    allRecords: List<MaintenanceRecord>,
     showArchivedOnly: Boolean,
     showMileageSplitCard: Boolean,
     insightsUiState: InsightsUiState,
@@ -541,12 +598,10 @@ private fun HomeTabContent(
     comparisonPickerState: ComparisonVehiclePickerUiState,
     insightsActions: InsightsActions,
     garageActions: HomeGarageActions,
-    fuelActions: HomeTabFuelActions,
+    activityState: HomeTabActivityState,
     cardBoundsRegistry: VehicleCardBoundsRegistry?,
     onNavigateToCarDetails: (Car) -> Unit,
     onOpenAddCarSheet: () -> Unit,
-    onOpenRecordDialog: (MaintenanceRecord) -> Unit,
-    onOpenAttachmentViewer: (MaintenanceRecord) -> Unit,
     settingsContent: @Composable () -> Unit
 ) {
     AnimatedContent(
@@ -583,13 +638,11 @@ private fun HomeTabContent(
                 cardBoundsRegistry = cardBoundsRegistry
             )
             GarageNavigationTab.ACTIVITY -> ActivityTab(
-                records = allRecords,
+                feed = activityState.feed,
                 cars = cars,
-                onRecordClick = onOpenRecordDialog,
-                onAttachmentClick = onOpenAttachmentViewer,
-                fuelFillUps = fuelActions.fuelFillUps,
-                onFuelFillUpClick = fuelActions.onOpenFuelFillUpSheet,
-                onFuelAttachmentClick = fuelActions.onOpenFuelAttachmentViewer
+                filterState = activityState.filterState,
+                filterCallbacks = activityState.filterCallbacks,
+                actions = activityState.actions
             )
             GarageNavigationTab.INSIGHTS -> InsightsTab(
                 state = insightsUiState,
@@ -707,93 +760,3 @@ private fun buildScopeStripCallbacks(viewModel: HomeViewModel) = InsightsScopeSt
     onNextPeriod = viewModel::navigateInsightsNextPeriod,
     onResetPeriod = viewModel::resetInsightsPeriod
 )
-
-@Immutable
-private data class HomeInsightsOuterStripUiState(
-    val isVisible: Boolean,
-    val headerState: InsightsScopeHeaderState,
-    val activeCars: List<Car>,
-    val observationWindowState: InsightsObservationWindowStripState,
-    val callbacks: InsightsScopeStripCallbacks
-)
-
-@Composable
-private fun rememberInsightsOuterStripState(
-    currentTab: GarageNavigationTab,
-    cars: List<Car>,
-    insightsUiState: InsightsUiState,
-    callbacks: InsightsScopeStripCallbacks
-): HomeInsightsOuterStripUiState {
-    val activeCars = remember(cars) { InsightsCalculationEngine.resolveActiveCars(cars) }
-    val insightsStripState = remember(
-        cars,
-        insightsUiState.hasOdometerData,
-        insightsUiState.electricityCost.hasAnyData,
-        insightsUiState.fuelInsights.hasAnyData,
-        insightsUiState.selectedCarId,
-        insightsUiState.canGoNext
-    ) {
-        InsightsScopeHeaderResolver.resolve(
-            currentTab = GarageNavigationTab.INSIGHTS,
-            cars = cars,
-            hasOdometerData = insightsUiState.hasOdometerData,
-            hasChargingData = insightsUiState.electricityCost.hasAnyData,
-            selectedCarId = insightsUiState.selectedCarId,
-            canGoNext = insightsUiState.canGoNext,
-            hasFuelData = insightsUiState.fuelInsights.hasAnyData
-        )
-    }
-    val isOuterStripVisible =
-        currentTab == GarageNavigationTab.INSIGHTS && insightsStripState.showOuterStrip
-    val observationWindowLabel = remember(
-        insightsUiState.hasOdometerData,
-        insightsUiState.observationWindowText,
-        insightsUiState.gasPricePeriodHistory.windowLabel,
-        insightsUiState.granularity,
-        insightsUiState.periodOffset
-    ) {
-        InsightsCalculationEngine.resolveObservationWindowLabel(insightsUiState)
-    }
-    val observationWindowDisplayLabel = remember(
-        insightsUiState.granularity,
-        insightsUiState.periodOffset,
-        observationWindowLabel
-    ) {
-        InsightsCalculationEngine.formatCompactObservationWindowLabel(
-            granularity = insightsUiState.granularity,
-            periodOffset = insightsUiState.periodOffset
-        )
-    }
-    val observationWindowState = remember(
-        insightsUiState.granularity,
-        observationWindowLabel,
-        observationWindowDisplayLabel,
-        insightsUiState.canGoPrevious,
-        insightsUiState.canGoNext,
-        insightsStripState.showResetAffordance
-    ) {
-        InsightsObservationWindowStripState(
-            granularity = insightsUiState.granularity,
-            observationWindowLabel = observationWindowLabel,
-            displayLabel = observationWindowDisplayLabel,
-            canGoPrevious = insightsUiState.canGoPrevious,
-            canGoNext = insightsUiState.canGoNext,
-            showResetAffordance = insightsStripState.showResetAffordance
-        )
-    }
-    return remember(
-        isOuterStripVisible,
-        insightsStripState,
-        activeCars,
-        observationWindowState,
-        callbacks
-    ) {
-        HomeInsightsOuterStripUiState(
-            isVisible = isOuterStripVisible,
-            headerState = insightsStripState,
-            activeCars = activeCars,
-            observationWindowState = observationWindowState,
-            callbacks = callbacks
-        )
-    }
-}

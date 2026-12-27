@@ -23,7 +23,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.car_logger.data.model.FuelFillUp
 import com.example.car_logger.data.model.MaintenanceRecord
+import com.example.car_logger.data.model.Tire
 import com.example.car_logger.services.OdometerSyncService
+import com.example.car_logger.ui.components.activity.ActivityFilterCallbacks
+import com.example.car_logger.ui.components.activity.ActivityFilterState
+import com.example.car_logger.ui.components.activity.ActivityMutationActions
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -37,7 +41,8 @@ fun VehicleDetailsScreen(
     modifier: Modifier = Modifier,
     onOpenLogFuelDialog: (String) -> Unit = {},
     onOpenFuelFillUpSheet: (FuelFillUp) -> Unit = {},
-    onOpenFuelAttachmentViewer: (FuelFillUp) -> Unit = {}
+    onOpenFuelAttachmentViewer: (FuelFillUp) -> Unit = {},
+    onOpenTireAttachmentViewer: (Tire) -> Unit = {}
 ) {
     val car by viewModel.car.collectAsStateWithLifecycle()
     val carItem = car ?: run {
@@ -63,12 +68,12 @@ fun VehicleDetailsScreen(
     }
 
     LaunchedEffect(viewModel) {
-        viewModel.driveEvents.collect { event ->
+        viewModel.events.collect { event ->
             when (event) {
-                is VehicleDetailsDriveEvent.LaunchConsent -> {
+                is VehicleDetailsEvent.LaunchConsent -> {
                     driveReconnectLauncher.launch(IntentSenderRequest.Builder(event.intentSender).build())
                 }
-                is VehicleDetailsDriveEvent.ShowToast -> {
+                is VehicleDetailsEvent.ShowToast -> {
                     Toast.makeText(context, event.message, Toast.LENGTH_LONG).show()
                 }
             }
@@ -81,29 +86,62 @@ fun VehicleDetailsScreen(
             Toast.makeText(context, OdometerSyncService.formatSyncResultMessage(carItem, it), Toast.LENGTH_LONG).show()
         }
     }
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val activityFeed by viewModel.activityFeed.collectAsStateWithLifecycle()
+    val onlyActivityAttachments by viewModel.onlyActivityAttachments.collectAsStateWithLifecycle()
+    val activityFilterState = remember(searchQuery, activityFeed, onlyActivityAttachments) {
+        ActivityFilterState(
+            searchQuery = searchQuery,
+            availableCategories = activityFeed.availableCategories,
+            selectedCategory = activityFeed.effectiveCategory,
+            availableYears = activityFeed.availableYears,
+            selectedYear = activityFeed.effectiveSelectedYear,
+            onlyAttachments = onlyActivityAttachments,
+            hasAnyAttachments = activityFeed.hasAnyAttachments,
+            searchPlaceholder = "Search activity history"
+        )
+    }
+    val activityFilterCallbacks = remember(viewModel, onlyActivityAttachments) {
+        ActivityFilterCallbacks(
+            onSearchQueryChange = viewModel::setSearchQuery,
+            onSelectCategory = viewModel::setSelectedActivityCategory,
+            onSelectYear = viewModel::setSelectedYearFilter,
+            onToggleOnlyAttachments = { viewModel.setOnlyActivityAttachments(!onlyActivityAttachments) },
+            onClearFilters = viewModel::clearActivityFilters
+        )
+    }
+    val activityMutations = remember(viewModel, onOpenTireAttachmentViewer) {
+        ActivityMutationActions(
+            onTireAttachmentClick = onOpenTireAttachmentViewer,
+            onUpdateChargingCost = viewModel::updateChargingSessionDirectCost,
+            onReassignChargingVenue = viewModel::reassignChargingSessionVenue,
+            onReassignChargingCar = viewModel::reassignChargingSessionCar,
+            onDeleteChargingSession = viewModel::deleteChargingSession,
+            onDeleteTire = viewModel::deleteTire,
+            onDeleteOdometerLog = viewModel::deleteOdometerLog
+        )
+    }
     val bodyState = VehicleDetailsBodyState(
         carItem = carItem,
         currentSubView = currentSubView,
         records = viewModel.records.collectAsStateWithLifecycle().value,
-        filteredRecords = viewModel.filteredRecords.collectAsStateWithLifecycle().value,
         costHistory = viewModel.costHistory.collectAsStateWithLifecycle().value,
         bentoState = viewModel.vehicleBentoState.collectAsStateWithLifecycle().value,
         bentoGranularity = viewModel.bentoGranularity.collectAsStateWithLifecycle().value,
         activeTire = viewModel.activeTire.collectAsStateWithLifecycle().value,
         glovebox = viewModel.glovebox.collectAsStateWithLifecycle().value,
-        searchQuery = viewModel.searchQuery.collectAsStateWithLifecycle().value,
-        selectedYearFilter = viewModel.selectedYearFilter.collectAsStateWithLifecycle().value,
         isDriveSignedIn = viewModel.isDriveSignedIn.collectAsStateWithLifecycle().value,
         driveAccountEmail = viewModel.driveAccountEmail.collectAsStateWithLifecycle().value,
         isDriveReauthRequired = viewModel.isDriveReauthRequired.collectAsStateWithLifecycle().value,
         isSyncingDrive = viewModel.isSyncingDrive.collectAsStateWithLifecycle().value,
         fuelFillUps = viewModel.fuelFillUps.collectAsStateWithLifecycle().value,
-        fuelMetrics = viewModel.fuelMetrics.collectAsStateWithLifecycle().value
+        fuelMetrics = viewModel.fuelMetrics.collectAsStateWithLifecycle().value,
+        allCars = viewModel.allCars.collectAsStateWithLifecycle().value,
+        activityFeed = activityFeed,
+        activityFilterState = activityFilterState
     )
     val bodyCallbacks = VehicleDetailsBodyCallbacks(
         onSelectBentoGranularity = viewModel::setBentoGranularity,
-        onSearchQueryChange = viewModel::setSearchQuery,
-        onSelectYear = viewModel::setSelectedYearFilter,
         onOpenPhotoCustomizer = { dialogState = dialogState.copy(photoCustomizer = true) },
         onEditVinClick = { dialogState = dialogState.copy(editVin = true) },
         onEditLicensePlateClick = { dialogState = dialogState.copy(editLicensePlate = true) },
@@ -112,7 +150,6 @@ fun VehicleDetailsScreen(
         onInstallNewTireClick = { dialogState = dialogState.copy(newTire = true) },
         onRecordClick = onOpenRecordDialog,
         onAttachmentClick = onOpenAttachmentViewer,
-        onDeleteRecord = viewModel::deleteRecord,
         onOpenFolderPicker = { dialogState = dialogState.copy(folderPicker = true) },
         onSyncDriveFolder = { viewModel.syncDriveFolder() },
         onReconnectDrive = viewModel::requestDriveReconnect,
@@ -121,7 +158,8 @@ fun VehicleDetailsScreen(
         onLogFuelClick = { onOpenLogFuelDialog(carItem.id) },
         onFuelFillUpClick = onOpenFuelFillUpSheet,
         onFuelAttachmentClick = onOpenFuelAttachmentViewer,
-        onDeleteFuelFillUp = viewModel::deleteFuelFillUp
+        activityFilterCallbacks = activityFilterCallbacks,
+        activityMutations = activityMutations
     )
 
     VehicleDetailsDialogsHost(

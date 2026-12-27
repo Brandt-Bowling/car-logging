@@ -4,17 +4,12 @@ import androidx.compose.runtime.Immutable
 import com.example.car_logger.data.insights.InsightsCalculationEngine
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.ui.components.GarageNavigationTab
-
-enum class InsightsVehicleFilterMode {
-    HIDDEN,
-    CONNECTED_BUTTON_GROUP,
-    SCROLLABLE_CONNECTED_BUTTON_GROUP
-}
+import com.example.car_logger.ui.components.VehicleScopeFilterMode
 
 @Immutable
 data class InsightsScopeHeaderState(
     val showOuterStrip: Boolean,
-    val vehicleFilterMode: InsightsVehicleFilterMode,
+    val vehicleFilterMode: VehicleScopeFilterMode,
     val showObservationWindowRow: Boolean,
     val showResetAffordance: Boolean,
     val showMileageSplitCard: Boolean
@@ -34,15 +29,15 @@ object InsightsScopeHeaderResolver {
         val activeCars = InsightsCalculationEngine.resolveActiveCars(cars)
         val isInsightsWithCars = currentTab == GarageNavigationTab.INSIGHTS && cars.isNotEmpty()
         val vehicleFilterMode = when {
-            !isInsightsWithCars || activeCars.size <= 1 -> InsightsVehicleFilterMode.HIDDEN
-            activeCars.size <= 3 -> InsightsVehicleFilterMode.CONNECTED_BUTTON_GROUP
-            else -> InsightsVehicleFilterMode.SCROLLABLE_CONNECTED_BUTTON_GROUP
+            !isInsightsWithCars || activeCars.size <= 1 -> VehicleScopeFilterMode.HIDDEN
+            activeCars.size <= 3 -> VehicleScopeFilterMode.CONNECTED_BUTTON_GROUP
+            else -> VehicleScopeFilterMode.SCROLLABLE_CONNECTED_BUTTON_GROUP
         }
         // Include hasFuelData so fuel-only ICE garages retain Observation Window controls after removing the in-list bar.
         val showObservationWindowRow =
             isInsightsWithCars && (hasOdometerData || hasChargingData || hasFuelData)
         val showOuterStrip =
-            isInsightsWithCars && (vehicleFilterMode != InsightsVehicleFilterMode.HIDDEN || showObservationWindowRow)
+            isInsightsWithCars && (vehicleFilterMode != VehicleScopeFilterMode.HIDDEN || showObservationWindowRow)
         val showResetAffordance = showObservationWindowRow && canGoNext
         val showMileageSplitCard = hasOdometerData && selectedCarId == null
 

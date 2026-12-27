@@ -5,6 +5,12 @@ import android.content.IntentSender
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.car_logger.data.activity.ActivityCategory
+import com.example.car_logger.data.activity.ActivityFeedFilter
+import com.example.car_logger.data.activity.ActivityFeedResult
+import com.example.car_logger.data.activity.ActivityFeedStreams
+import com.example.car_logger.data.activity.combineActivityFeed
+import com.example.car_logger.data.insights.ChargingVenue
 import com.example.car_logger.data.insights.FuelMetricsCalculator
 import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.insights.VehicleCostHistory
@@ -33,11 +39,11 @@ import com.example.car_logger.data.model.MaintenanceRecord
 import com.example.car_logger.data.model.Tire
 import com.example.car_logger.data.model.TireRotationCalculator
 import com.example.car_logger.data.vehicle.VehicleImageRepository
+import com.example.car_logger.services.ChargingSessionActionService
 import com.example.car_logger.services.DriveAuthState
 import com.example.car_logger.services.DriveAuthorizationRequestResult
 import com.example.car_logger.services.DriveFileItem
 import com.example.car_logger.services.DriveReceiptSyncUseCase
-import com.example.car_logger.services.FuelFillUpPersistenceService
 import com.example.car_logger.services.GeminiAiService
 import com.example.car_logger.services.GoogleDriveService
 import com.example.car_logger.services.OdometerSyncResult
@@ -58,9 +64,9 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-sealed interface VehicleDetailsDriveEvent {
-    data class LaunchConsent(val intentSender: IntentSender) : VehicleDetailsDriveEvent
-    data class ShowToast(val message: String) : VehicleDetailsDriveEvent
+sealed interface VehicleDetailsEvent {
+    data class LaunchConsent(val intentSender: IntentSender) : VehicleDetailsEvent
+    data class ShowToast(val message: String) : VehicleDetailsEvent
 }
 
 class VehicleDetailsViewModel(
@@ -84,12 +90,7 @@ class VehicleDetailsViewModel(
     internal val driveReceiptSyncUseCase: DriveReceiptSyncUseCase
 ) : ViewModel() {
 
-    private val fuelPersistenceService = FuelFillUpPersistenceService(
-        carDao = carDao,
-        fuelFillUpDao = fuelFillUpDao,
-        odometerLogDao = odometerLogDao,
-        localReceiptAttachmentRepository = localReceiptAttachmentRepository
-    )
+    private val chargingActionService = ChargingSessionActionService(chargingSessionDao)
 
     val isSyncingOdometer: StateFlow<Boolean> = odometerSyncService.isSyncing
     val isDriveSignedIn: StateFlow<Boolean> = combine(
@@ -114,8 +115,8 @@ class VehicleDetailsViewModel(
         .map { it is DriveAuthState.ReauthorizationRequired }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
-    private val _driveEvents = Channel<VehicleDetailsDriveEvent>(Channel.BUFFERED)
-    val driveEvents: Flow<VehicleDetailsDriveEvent> = _driveEvents.receiveAsFlow()
+    private val _events = Channel<VehicleDetailsEvent>(Channel.BUFFERED)
+    val events: Flow<VehicleDetailsEvent> = _events.receiveAsFlow()
 
     val cooldownHoursFlow: StateFlow<Int> = preferencesManager.syncCooldownHoursFlow.stateIn(
         viewModelScope,
@@ -135,8 +136,16 @@ class VehicleDetailsViewModel(
     private val _selectedYearFilter = MutableStateFlow<Int?>(null)
     val selectedYearFilter: StateFlow<Int?> = _selectedYearFilter.asStateFlow()
 
+    private val _selectedActivityCategory = MutableStateFlow(ActivityCategory.ALL)
+
+    private val _onlyActivityAttachments = MutableStateFlow(false)
+    val onlyActivityAttachments: StateFlow<Boolean> = _onlyActivityAttachments.asStateFlow()
+
     private val _isSyncingDrive = MutableStateFlow(false)
     val isSyncingDrive: StateFlow<Boolean> = _isSyncingDrive.asStateFlow()
+
+    val allCars: StateFlow<List<Car>> = carDao.getAllCars().map { list -> list.map { it.toModel() } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), listOfNotNull(initialCar))
 
     val car: StateFlow<Car?> = carDao.observeCarById(carId).map { it?.toModel() }.stateIn(
         viewModelScope,
@@ -189,7 +198,7 @@ class VehicleDetailsViewModel(
     val vehicleBentoState: StateFlow<VehicleInsightsBentoState> = combine(
         combine(
             car,
-            carDao.getAllCars().map { list -> list.map { it.toModel() } },
+            allCars,
             odometerLogDao.getAllLogs(),
             ::Triple
         ),
@@ -226,10 +235,10 @@ class VehicleDetailsViewModel(
                 gasPriceStateCode = stateCode
             )
         }
-    ) { (targetCar, allCars, allLogs), (carRecords, carCostHistory), (bills, sessions, snapshots), pricing ->
+    ) { (targetCar, garageCars, allLogs), (carRecords, carCostHistory), (bills, sessions, snapshots), pricing ->
         VehicleInsightsBentoCalculator.compute(
             targetCar = targetCar,
-            allCars = allCars,
+            allCars = garageCars,
             allLogs = allLogs,
             records = carRecords,
             costHistory = carCostHistory,
@@ -245,6 +254,43 @@ class VehicleDetailsViewModel(
             winterMpgAdjustmentEnabled = pricing.winterMpgAdjustmentEnabled
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VehicleInsightsBentoState())
+
+    private val activityFilterFlow = combine(
+        combine(_selectedActivityCategory, _selectedYearFilter, ::Pair),
+        combine(_onlyActivityAttachments, _searchQuery, ::Pair)
+    ) { (category, year), (onlyAttachments, query) ->
+        ActivityFeedFilter(
+            selectedCarId = carId,
+            category = category,
+            selectedYear = year,
+            onlyAttachments = onlyAttachments,
+            searchQuery = query,
+            strictCarScope = true
+        )
+    }
+
+    private val activityCarsFlow = combine(allCars, car) { garageCars, currentCar ->
+        if (currentCar != null && garageCars.none { it.id == currentCar.id }) {
+            garageCars + currentCar
+        } else {
+            garageCars
+        }
+    }
+
+    val activityFeed: StateFlow<ActivityFeedResult> = combineActivityFeed(
+        streams = ActivityFeedStreams(
+            cars = activityCarsFlow,
+            records = records,
+            fuelFillUps = fuelFillUps,
+            chargingSessions = chargingSessionDao.getAllSessions(),
+            tires = tireDao.getAllTiresForCar(carId).map { list -> list.map { it.toModel() } },
+            odometerLogs = odometerLogDao.getLogsForCar(carId),
+            utilityBills = utilityBillDao.getAllBills(),
+            defaultElectricityRate = preferencesManager.defaultElectricityRateFlow,
+            useCustomElectricityRate = preferencesManager.useCustomElectricityRateFlow
+        ),
+        filterFlow = activityFilterFlow
+    ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ActivityFeedResult.EMPTY)
 
     val filteredRecords: StateFlow<List<MaintenanceRecord>> =
         combine(records, searchQuery, selectedYearFilter) { recs, query, year ->
@@ -274,6 +320,21 @@ class VehicleDetailsViewModel(
 
     fun setSelectedYearFilter(year: Int?) {
         _selectedYearFilter.value = year
+    }
+
+    fun setSelectedActivityCategory(category: ActivityCategory) {
+        _selectedActivityCategory.value = category
+    }
+
+    fun setOnlyActivityAttachments(onlyAttachments: Boolean) {
+        _onlyActivityAttachments.value = onlyAttachments
+    }
+
+    fun clearActivityFilters() {
+        _selectedActivityCategory.value = ActivityCategory.ALL
+        _selectedYearFilter.value = null
+        _onlyActivityAttachments.value = false
+        _searchQuery.value = ""
     }
 
     fun setSubView(subView: VehicleSubView) {
@@ -414,16 +475,16 @@ class VehicleDetailsViewModel(
     fun requestDriveReconnect() {
         val pendingSender = (googleDriveService.authState.value as? DriveAuthState.ReauthorizationRequired)?.intentSender
         if (pendingSender != null) {
-            _driveEvents.trySend(VehicleDetailsDriveEvent.LaunchConsent(pendingSender))
+            _events.trySend(VehicleDetailsEvent.LaunchConsent(pendingSender))
             return
         }
         viewModelScope.launch {
             when (val result = googleDriveService.requestAuthorization()) {
                 is DriveAuthorizationRequestResult.ResolutionRequired -> {
-                    _driveEvents.send(VehicleDetailsDriveEvent.LaunchConsent(result.intentSender))
+                    _events.send(VehicleDetailsEvent.LaunchConsent(result.intentSender))
                 }
                 is DriveAuthorizationRequestResult.Failed -> {
-                    _driveEvents.send(VehicleDetailsDriveEvent.ShowToast(result.message))
+                    _events.send(VehicleDetailsEvent.ShowToast(result.message))
                 }
                 else -> Unit
             }
@@ -434,22 +495,44 @@ class VehicleDetailsViewModel(
         viewModelScope.launch {
             val result = googleDriveService.handleAuthorizationActivityResult(resultCode, data)
             if (result is DriveAuthorizationRequestResult.Failed) {
-                _driveEvents.send(VehicleDetailsDriveEvent.ShowToast(result.message))
+                _events.send(VehicleDetailsEvent.ShowToast(result.message))
             }
         }
     }
 
-    fun deleteRecord(recordId: String) {
+    fun deleteChargingSession(sessionId: String) {
+        viewModelScope.launch { _events.send(VehicleDetailsEvent.ShowToast(chargingActionService.deleteSession(sessionId))) }
+    }
+
+    fun reassignChargingSessionVenue(sessionId: String, targetVenue: ChargingVenue) {
         viewModelScope.launch {
-            val existing = recordDao.getRecordById(recordId)
-            recordDao.deleteRecordById(recordId)
-            localReceiptAttachmentRepository.deleteReceipt(existing?.localReceiptPath)
+            chargingActionService.reassignVenue(sessionId, targetVenue)?.let { _events.send(VehicleDetailsEvent.ShowToast(it)) }
         }
     }
 
-    fun deleteFuelFillUp(fillUpId: String) {
+    fun reassignChargingSessionCar(sessionId: String, targetCarId: String?) {
         viewModelScope.launch {
-            fuelPersistenceService.deleteFillUp(fillUpId)
+            chargingActionService.reassignCar(sessionId, targetCarId, allCars.value)?.let { _events.send(VehicleDetailsEvent.ShowToast(it)) }
+        }
+    }
+
+    fun updateChargingSessionDirectCost(sessionId: String, newCost: Double) {
+        viewModelScope.launch {
+            chargingActionService.updateDirectCost(sessionId, newCost)?.let { _events.send(VehicleDetailsEvent.ShowToast(it)) }
+        }
+    }
+
+    fun deleteTire(tire: Tire) {
+        viewModelScope.launch {
+            tireDao.deleteTire(TireEntity.fromModel(tire))
+            _events.send(VehicleDetailsEvent.ShowToast("Deleted tire set"))
+        }
+    }
+
+    fun deleteOdometerLog(logId: String) {
+        viewModelScope.launch {
+            odometerLogDao.deleteLogById(logId)
+            _events.send(VehicleDetailsEvent.ShowToast("Deleted odometer reading"))
         }
     }
 

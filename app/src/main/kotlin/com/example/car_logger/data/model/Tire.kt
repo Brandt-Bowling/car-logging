@@ -25,6 +25,15 @@ data class Tire(
         val remaining = remainingMiles(currentOdometer).toFloat()
         return (remaining / estimatedTreadLifeMiles.toFloat()).coerceIn(0f, 1f)
     }
+
+    fun isDefaultRotationPlaceholder(): Boolean = manufacturer.equals(DEFAULT_FACTORY_MANUFACTURER, ignoreCase = true) &&
+        model.equals(DEFAULT_FACTORY_MODEL, ignoreCase = true) &&
+        odometerInstalled <= 0
+
+    companion object {
+        internal const val DEFAULT_FACTORY_MANUFACTURER = "Factory"
+        internal const val DEFAULT_FACTORY_MODEL = "tires"
+    }
 }
 
 data class TireRotationStatus(
@@ -49,8 +58,8 @@ object TireRotationCalculator {
     ): Tire = Tire(
         id = id,
         carId = carId,
-        manufacturer = "Factory",
-        model = "tires",
+        manufacturer = Tire.DEFAULT_FACTORY_MANUFACTURER,
+        model = Tire.DEFAULT_FACTORY_MODEL,
         dateInstalled = date,
         odometerInstalled = 0,
         estimatedTreadLifeMiles = 50000,

@@ -17,19 +17,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.EvStation
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Work
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -38,10 +33,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,22 +45,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.car_logger.data.activity.resolveChargerSourceLabel
 import com.example.car_logger.data.insights.ChargingVenue
 import com.example.car_logger.data.insights.ElectricityCostData
 import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.insights.PeriodChargingLogItem
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.model.Car
-import com.example.car_logger.services.ElectricityImportParser
+import com.example.car_logger.ui.components.charging.EditChargingCostDialog
+import com.example.car_logger.ui.components.charging.ReassignChargingVenueDialog
+import com.example.car_logger.ui.components.charging.chargingVenueUiStyle
+import com.example.car_logger.ui.components.charging.formatChargingKwh
+import com.example.car_logger.ui.components.charging.formatChargingSessionTimestamp
 import com.example.car_logger.ui.theme.ExpressiveThemeTokens
 import com.example.car_logger.ui.theme.expressiveBounceClick
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -94,7 +88,6 @@ fun PeriodChargingLogsSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val topInset = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
     val topClearance = maxOf(topInset + 8.dp, 72.dp)
-    val workContainerColor = ExpressiveThemeTokens.savingsContainer
     val workAccentColor = ExpressiveThemeTokens.savingsAccent
 
     val isHome = venue == ChargingVenue.HOME
@@ -142,73 +135,18 @@ fun PeriodChargingLogsSheet(
         selectedCarId?.let { carNameById[it] } ?: "All vehicles"
     }
 
-    val bannerBg = when (venue) {
-        ChargingVenue.HOME -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-        ChargingVenue.WORK -> workContainerColor.copy(alpha = 0.72f)
-        ChargingVenue.PUBLIC -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f)
-    }
-    val bannerAccent = when (venue) {
-        ChargingVenue.HOME -> MaterialTheme.colorScheme.primary
-        ChargingVenue.WORK -> workAccentColor
-        ChargingVenue.PUBLIC -> MaterialTheme.colorScheme.tertiary
-    }
+    val venueStyle = chargingVenueUiStyle(venue)
+    val bannerBg = venueStyle.bannerBg
+    val bannerAccent = venueStyle.bannerAccent
 
     sessionPendingCostEdit?.let { target ->
-        var costInput by remember(target.id) {
-            mutableStateOf(target.directCost?.let { String.format(Locale.US, "%.2f", it) }.orEmpty())
-        }
-        var inputError by remember(target.id) { mutableStateOf<String?>(null) }
-        AlertDialog(
-            onDismissRequest = { sessionPendingCostEdit = null },
-            title = { Text("Set charging cost") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "${formatSheetKwh(target.kwh)} kWh · ${target.chargerName ?: "Public charger"}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = costInput,
-                        onValueChange = {
-                            costInput = it
-                            inputError = null
-                        },
-                        label = { Text("Total paid ($)") },
-                        prefix = { Text("$") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (inputError != null) {
-                        Text(
-                            text = inputError!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
+        EditChargingCostDialog(
+            session = target,
+            onSave = { cost ->
+                onUpdateSessionCost(target.id, cost)
+                sessionPendingCostEdit = null
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val parsed = costInput.trim().toDoubleOrNull()
-                        if (parsed == null || parsed < 0.0) {
-                            inputError = "Enter a valid amount ($0.00 or higher)."
-                        } else {
-                            onUpdateSessionCost(target.id, parsed)
-                            sessionPendingCostEdit = null
-                        }
-                    }
-                ) {
-                    Text("Save")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { sessionPendingCostEdit = null }) {
-                    Text("Cancel")
-                }
-            }
+            onDismiss = { sessionPendingCostEdit = null }
         )
     }
 
@@ -251,11 +189,7 @@ fun PeriodChargingLogsSheet(
                     color = bannerBg
                 ) {
                     Icon(
-                        imageVector = when (venue) {
-                            ChargingVenue.HOME -> Icons.Rounded.Home
-                            ChargingVenue.WORK -> Icons.Rounded.Work
-                            ChargingVenue.PUBLIC -> Icons.Rounded.EvStation
-                        },
+                        imageVector = venueStyle.icon,
                         contentDescription = null,
                         tint = bannerAccent,
                         modifier = Modifier
@@ -354,7 +288,7 @@ fun PeriodChargingLogsSheet(
                         )
                         val countLabel = if (sessionCount == 1) "1 session" else "$sessionCount sessions"
                         Text(
-                            text = "${formatSheetKwh(totalKwh)} kWh · $countLabel",
+                            text = "${formatChargingKwh(totalKwh)} kWh · $countLabel",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -514,21 +448,14 @@ private fun PeriodChargingLogRow(
     val isHome = venue == ChargingVenue.HOME
     val isWork = venue == ChargingVenue.WORK
     val dateLabel = remember(session.startDateMs, session.endDateMs, session.isSummary) {
-        formatLogTimestamp(session)
+        formatChargingSessionTimestamp(session, includeYear = false)
     }
     val vehicleLabel = when {
         session.carId == null && item.isSharedSplit -> "All vehicles (split)"
         session.carId == null -> "All vehicles"
         else -> carNameById[session.carId] ?: "Vehicle"
     }
-    val sourceTag = when {
-        !session.chargerName.isNullOrBlank() -> session.chargerName
-        session.uploadBatchId == ElectricityImportParser.AUTO_WALL_CONNECTOR_BATCH_ID -> "Wall Connector"
-        session.uploadBatchId == ElectricityImportParser.AUTO_WORK_CHARGING_BATCH_ID -> "Tesla Work Auto"
-        session.uploadBatchId == ElectricityImportParser.AUTO_SUPERCHARGER_BATCH_ID -> "Tesla Supercharger"
-        session.uploadBatchId == ElectricityImportParser.AUTO_SMARTCAR_CHARGING_BATCH_ID -> "Smartcar DC"
-        else -> null
-    }
+    val sourceTag = resolveChargerSourceLabel(session)
 
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -563,9 +490,9 @@ private fun PeriodChargingLogRow(
 
                 Text(
                     text = buildString {
-                        append("${formatSheetKwh(item.attributedKwh)} kWh")
+                        append("${formatChargingKwh(item.attributedKwh)} kWh")
                         if (item.isSharedSplit || item.isProratedSummary) {
-                            append(" (of ${formatSheetKwh(session.kwh)} kWh)")
+                            append(" (of ${formatChargingKwh(session.kwh)} kWh)")
                         }
                         if (isWork) {
                             append(" · Free")
@@ -638,35 +565,4 @@ private fun PeriodChargingLogRow(
             }
         }
     }
-}
-
-private fun formatLogTimestamp(
-    session: ChargingSessionEntity,
-    zoneId: ZoneId = ZoneId.systemDefault()
-): String {
-    if (session.isSummary) {
-        return ElectricityImportParser.formatPeriodShort(session.startDateMs, session.endDateMs, zoneId)
-    }
-    val startZdt = Instant.ofEpochMilli(session.startDateMs).atZone(zoneId)
-    val endZdt = Instant.ofEpochMilli(session.endDateMs).atZone(zoneId)
-    val sameDay = startZdt.toLocalDate() == endZdt.toLocalDate()
-    val hasStartTime = startZdt.hour != 0 || startZdt.minute != 0
-    if (sameDay && hasStartTime) {
-        val dateFmt = DateTimeFormatter.ofPattern("MMM d", Locale.US)
-        val timeFmt = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
-        val endIsMeaningful = session.endDateMs > session.startDateMs + 60_000L &&
-            !(endZdt.hour == 23 && endZdt.minute == 59)
-        return if (endIsMeaningful) {
-            "${startZdt.format(dateFmt)} · ${startZdt.format(timeFmt)} – ${endZdt.format(timeFmt)}"
-        } else {
-            "${startZdt.format(dateFmt)} · ${startZdt.format(timeFmt)}"
-        }
-    }
-    return ElectricityImportParser.formatPeriodShort(session.startDateMs, session.endDateMs, zoneId)
-}
-
-private fun formatSheetKwh(kwh: Double): String = if (kwh >= 100.0) {
-    String.format(Locale.US, "%.0f", kwh)
-} else {
-    String.format(Locale.US, "%.1f", kwh)
 }

@@ -9,7 +9,7 @@ import com.example.car_logger.data.local.dao.ChargingSessionDao
 import com.example.car_logger.data.local.dao.UtilityBillDao
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
-import com.example.car_logger.services.ChargingSessionReassigner
+import com.example.car_logger.services.ChargingSessionActionService
 import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.services.GeminiAiService
 import com.example.car_logger.services.ParsedChargerImportResult
@@ -38,6 +38,7 @@ internal class ElectricityImportController(
     private val uriContentReader: UriContentReader,
     private val emitToast: suspend (String) -> Unit
 ) {
+    private val chargingActionService = ChargingSessionActionService(chargingSessionDao)
     private val _insightsChargingVenue = MutableStateFlow(ChargingVenue.HOME)
     val insightsChargingVenue: StateFlow<ChargingVenue> = _insightsChargingVenue.asStateFlow()
 
@@ -302,29 +303,13 @@ internal class ElectricityImportController(
 
     fun deleteChargingSession(sessionId: String) {
         scope.launch {
-            withContext(Dispatchers.IO) { chargingSessionDao.deleteSessionById(sessionId) }
-            emitToast("Deleted charging session")
+            emitToast(chargingActionService.deleteSession(sessionId))
         }
     }
 
     fun reassignChargingSessionVenue(sessionId: String, targetVenue: ChargingVenue) {
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                val all = chargingSessionDao.getAllSessionsList()
-                val existing = all.firstOrNull { it.id == sessionId } ?: return@withContext null
-                ChargingSessionReassigner.reassign(existing, targetVenue, all)?.also {
-                    chargingSessionDao.insertSession(it.updated)
-                }
-            } ?: return@launch
-            val duplicate = result.likelyDuplicate
-            emitToast(
-                if (duplicate == null) {
-                    "Moved session to ${targetVenue.shortLabel}"
-                } else {
-                    "Moved to ${targetVenue.shortLabel} · may duplicate a " +
-                        "${String.format(Locale.US, "%.1f", duplicate.kwh)} kWh session — delete one if so"
-                }
-            )
+            chargingActionService.reassignVenue(sessionId, targetVenue)?.let { emitToast(it) }
         }
     }
 
@@ -344,19 +329,7 @@ internal class ElectricityImportController(
 
     fun updateChargingSessionDirectCost(sessionId: String, newCost: Double) {
         scope.launch {
-            val sanitizedCost = newCost.coerceAtLeast(0.0)
-            val updated = withContext(Dispatchers.IO) {
-                val existing = chargingSessionDao.getAllSessionsList().firstOrNull { it.id == sessionId }
-                if (existing != null) {
-                    chargingSessionDao.insertSession(existing.copy(directCost = sanitizedCost))
-                    true
-                } else {
-                    false
-                }
-            }
-            if (updated) {
-                emitToast("Updated session cost to $${String.format(Locale.US, "%.2f", sanitizedCost)}")
-            }
+            chargingActionService.updateDirectCost(sessionId, newCost)?.let { emitToast(it) }
         }
     }
 }
