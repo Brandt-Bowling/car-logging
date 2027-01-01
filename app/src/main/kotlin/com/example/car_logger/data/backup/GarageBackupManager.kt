@@ -7,10 +7,12 @@ import com.example.car_logger.BuildConfig
 import com.example.car_logger.data.gas.UsStateCatalog
 import com.example.car_logger.data.insights.ComparisonPowertrain
 import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
+import com.example.car_logger.data.insights.formatBaselineMpgLabel
 import com.example.car_logger.data.local.AppDatabase
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.ChargingSessionDao
+import com.example.car_logger.data.local.dao.ComparisonBenchmarkDao
 import com.example.car_logger.data.local.dao.FuelFillUpDao
 import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.dao.GloveboxDao
@@ -20,6 +22,7 @@ import com.example.car_logger.data.local.dao.TireDao
 import com.example.car_logger.data.local.dao.UtilityBillDao
 import com.example.car_logger.data.local.entity.CarEntity
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
+import com.example.car_logger.data.local.entity.ComparisonBenchmarkEntity
 import com.example.car_logger.data.local.entity.FuelFillUpEntity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.GloveboxEntity
@@ -28,6 +31,8 @@ import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.local.entity.TireEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.mock.MockDataSeeder
+import com.example.car_logger.data.model.ComparisonBenchmark
+import com.example.car_logger.data.vehicle.ComparisonVehicleSource
 import com.example.car_logger.services.ParsedBillLineItem
 import com.example.car_logger.services.UtilityBillBreakdownCodec
 import java.time.LocalDate
@@ -52,7 +57,8 @@ data class GarageBackupPayload(
     val utilityBills: List<UtilityBillBackup> = emptyList(),
     val chargingSessions: List<ChargingSessionBackup> = emptyList(),
     val gasPriceSnapshots: List<GasPriceSnapshotBackup> = emptyList(),
-    val fuelFillUps: List<FuelFillUpBackup> = emptyList()
+    val fuelFillUps: List<FuelFillUpBackup> = emptyList(),
+    val comparisonBenchmarks: List<ComparisonBenchmarkBackup> = emptyList()
 )
 
 @Serializable
@@ -486,6 +492,57 @@ data class FuelFillUpBackup(
     }
 }
 
+@Serializable
+data class ComparisonBenchmarkBackup(
+    val id: String,
+    val carId: String,
+    val sortOrder: Int = 0,
+    val name: String,
+    val year: Int? = null,
+    val source: String = ComparisonVehicleSource.CUSTOM.storageValue,
+    val powertrain: String = "",
+    val ratedMpg: Float,
+    val electricMiPerKwh: Float? = null,
+    val evMileSharePct: Int = ComparisonBenchmark.DEFAULT_EV_MILE_SHARE_PCT,
+    val customWinterLossPct: Float? = null
+) {
+    fun toEntity(): ComparisonBenchmarkEntity = ComparisonBenchmarkEntity(
+        id = id.trim(),
+        carId = carId,
+        sortOrder = sortOrder,
+        name = name.trim(),
+        year = year?.takeIf { it > 0 },
+        source = ComparisonBenchmarkEntity.normalizeSource(source).storageValue,
+        powertrain = (
+            ComparisonPowertrain.fromStorageValue(powertrain)
+                ?: ComparisonPowertrain.inferFromText(name)
+            ).storageValue,
+        ratedMpg = ratedMpg,
+        electricMiPerKwh = electricMiPerKwh?.takeIf { it.isFinite() && it > 0f },
+        evMileSharePct = evMileSharePct.coerceIn(
+            ComparisonBenchmark.MIN_EV_MILE_SHARE_PCT,
+            ComparisonBenchmark.MAX_EV_MILE_SHARE_PCT
+        ),
+        customWinterLossPct = WinterMpgDegradationCalculator.sanitizeCustomWinterLossPct(customWinterLossPct)
+    )
+
+    companion object {
+        fun fromEntity(entity: ComparisonBenchmarkEntity): ComparisonBenchmarkBackup = ComparisonBenchmarkBackup(
+            id = entity.id,
+            carId = entity.carId,
+            sortOrder = entity.sortOrder,
+            name = entity.name,
+            year = entity.year,
+            source = entity.source,
+            powertrain = entity.powertrain,
+            ratedMpg = entity.ratedMpg,
+            electricMiPerKwh = entity.electricMiPerKwh,
+            evMileSharePct = entity.evMileSharePct,
+            customWinterLossPct = entity.customWinterLossPct
+        )
+    }
+}
+
 data class BackupSummary(
     val carCount: Int,
     val maintenanceRecordCount: Int,
@@ -495,7 +552,8 @@ data class BackupSummary(
     val utilityBillCount: Int,
     val chargingSessionCount: Int,
     val gasPriceSnapshotCount: Int = 0,
-    val fuelFillUpCount: Int = 0
+    val fuelFillUpCount: Int = 0,
+    val comparisonBenchmarkCount: Int = 0
 ) {
     fun formatSummary(): String {
         val parts = mutableListOf(
@@ -521,14 +579,15 @@ data class BackupSummary(
             utilityBillCount = payload.utilityBills.size,
             chargingSessionCount = payload.chargingSessions.size,
             gasPriceSnapshotCount = payload.gasPriceSnapshots.size,
-            fuelFillUpCount = payload.fuelFillUps.size
+            fuelFillUpCount = payload.fuelFillUps.size,
+            comparisonBenchmarkCount = payload.comparisonBenchmarks.size
         )
     }
 }
 
 object GarageBackupManager {
 
-    const val CURRENT_SCHEMA_VERSION = 1
+    const val CURRENT_SCHEMA_VERSION = 2
 
     private val json = Json {
         prettyPrint = true
@@ -557,8 +616,8 @@ object GarageBackupManager {
 
     /**
      * Filters child records that reference missing parent cars so Room foreign key constraints
-     * cannot fail, deduplicates charging sessions by their unique fingerprint, and filters
-     * invalid gas price snapshots.
+     * cannot fail, deduplicates charging sessions by their unique fingerprint, filters invalid
+     * gas price snapshots, and sanitizes comparison benchmarks.
      */
     fun sanitizePayload(payload: GarageBackupPayload): GarageBackupPayload {
         val sanitizedCars = payload.cars.map { car ->
@@ -589,6 +648,11 @@ object GarageBackupManager {
                 }
             }
             .distinctBy { it.dateIso }
+        val sanitizedBenchmarks = sanitizeComparisonBenchmarks(
+            rawBenchmarks = payload.comparisonBenchmarks,
+            sanitizedCars = sanitizedCars,
+            validCarIds = validCarIds
+        )
         return payload.copy(
             cars = sanitizedCars,
             maintenanceRecords = payload.maintenanceRecords.filter { it.carId in validCarIds },
@@ -596,8 +660,108 @@ object GarageBackupManager {
             gloveboxes = payload.gloveboxes.filter { it.carId in validCarIds },
             chargingSessions = payload.chargingSessions.distinctBy { it.fingerprint },
             gasPriceSnapshots = sanitizedSnapshots,
-            fuelFillUps = payload.fuelFillUps.filter { it.carId in validCarIds }
+            fuelFillUps = payload.fuelFillUps.filter { it.carId in validCarIds },
+            comparisonBenchmarks = sanitizedBenchmarks
         )
+    }
+
+    private fun sanitizeComparisonBenchmarks(
+        rawBenchmarks: List<ComparisonBenchmarkBackup>,
+        sanitizedCars: List<CarBackup>,
+        validCarIds: Set<String>
+    ): List<ComparisonBenchmarkBackup> {
+        val normalizedExplicit = rawBenchmarks
+            .mapNotNull { sanitizeSingleComparisonBenchmark(it, validCarIds) }
+            .distinctBy { it.id }
+            .groupBy { it.carId }
+
+        val carsWithBenchmarks = normalizedExplicit.keys
+        val orderedExplicit = normalizedExplicit.values.flatMap { items ->
+            items.sortedBy { it.sortOrder }
+                .mapIndexed { index, item -> item.copy(sortOrder = index) }
+        }
+        val synthesizedLegacy = sanitizedCars
+            .filter { it.id !in carsWithBenchmarks }
+            .mapNotNull(::synthesizeLegacyComparisonBenchmark)
+
+        return (orderedExplicit + synthesizedLegacy)
+            .distinctBy { it.id }
+            .sortedWith(compareBy<ComparisonBenchmarkBackup> { it.carId }.thenBy { it.sortOrder })
+    }
+
+    private fun sanitizeSingleComparisonBenchmark(
+        benchmark: ComparisonBenchmarkBackup,
+        validCarIds: Set<String>
+    ): ComparisonBenchmarkBackup? {
+        val trimmedId = benchmark.id.trim()
+        val hasValidKey = trimmedId.isNotEmpty() && benchmark.carId in validCarIds
+        val hasValidMpg = benchmark.ratedMpg.isFinite() && benchmark.ratedMpg > 0f
+        if (!hasValidKey || !hasValidMpg) return null
+
+        val resolvedName = resolveComparisonBenchmarkName(benchmark.name, benchmark.ratedMpg)
+        val resolvedPowertrain = ComparisonPowertrain.fromStorageValue(benchmark.powertrain)
+            ?: ComparisonPowertrain.inferFromText(resolvedName)
+        return benchmark.copy(
+            id = trimmedId,
+            name = resolvedName,
+            year = benchmark.year?.takeIf { it > 0 },
+            source = ComparisonBenchmarkEntity.normalizeSource(benchmark.source).storageValue,
+            powertrain = resolvedPowertrain.storageValue,
+            electricMiPerKwh = benchmark.electricMiPerKwh?.takeIf { it.isFinite() && it > 0f },
+            evMileSharePct = benchmark.evMileSharePct.coerceIn(
+                ComparisonBenchmark.MIN_EV_MILE_SHARE_PCT,
+                ComparisonBenchmark.MAX_EV_MILE_SHARE_PCT
+            ),
+            customWinterLossPct = WinterMpgDegradationCalculator
+                .sanitizeCustomWinterLossPct(benchmark.customWinterLossPct)
+        )
+    }
+
+    private fun synthesizeLegacyComparisonBenchmark(car: CarBackup): ComparisonBenchmarkBackup? {
+        val legacyMpg = car.comparisonVehicleMpg?.takeIf { it.isFinite() && it > 0f } ?: return null
+        val resolvedName = resolveComparisonBenchmarkName(car.comparisonVehicleName, legacyMpg)
+        val resolvedPowertrain = ComparisonPowertrain.fromStorageValue(car.comparisonVehiclePowertrain)
+            ?: ComparisonPowertrain.inferFromText(resolvedName)
+        return ComparisonBenchmarkBackup(
+            id = "migrated_${car.id}_0",
+            carId = car.id,
+            sortOrder = 0,
+            name = resolvedName,
+            year = car.comparisonVehicleYear?.takeIf { it > 0 },
+            source = ComparisonBenchmarkEntity.normalizeSource(car.comparisonVehicleSource).storageValue,
+            powertrain = resolvedPowertrain.storageValue,
+            ratedMpg = legacyMpg,
+            electricMiPerKwh = null,
+            evMileSharePct = ComparisonBenchmark.DEFAULT_EV_MILE_SHARE_PCT,
+            customWinterLossPct = car.comparisonVehicleWinterLossPct
+        )
+    }
+
+    private fun resolveComparisonBenchmarkName(rawName: String?, ratedMpg: Float): String = rawName
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+        ?: formatBaselineMpgLabel(ratedMpg)
+
+    private fun exportCarsWithMirroredBenchmarks(
+        rawCars: List<CarEntity>,
+        rawBenchmarks: List<ComparisonBenchmarkEntity>
+    ): List<CarBackup> {
+        val slotZeroByCarId = rawBenchmarks
+            .filter { it.ratedMpg.isFinite() && it.ratedMpg > 0f }
+            .groupBy { it.carId }
+            .mapValues { (_, list) -> list.minByOrNull { it.sortOrder } }
+        return rawCars.map { entity ->
+            val carBackup = CarBackup.fromEntity(entity)
+            val slotZero = slotZeroByCarId[entity.id]?.toModel() ?: return@map carBackup
+            carBackup.copy(
+                comparisonVehicleName = slotZero.name,
+                comparisonVehicleMpg = slotZero.ratedMpg,
+                comparisonVehicleYear = slotZero.year,
+                comparisonVehicleSource = slotZero.source.storageValue,
+                comparisonVehiclePowertrain = slotZero.powertrain.storageValue,
+                comparisonVehicleWinterLossPct = slotZero.sanitizedCustomWinterLossPct
+            )
+        }
     }
 
     internal class BackupDaos(
@@ -610,7 +774,8 @@ object GarageBackupManager {
         val chargingSessionDao: ChargingSessionDao,
         val gasPriceSnapshotDao: GasPriceSnapshotDao,
         val runInTransaction: suspend (suspend () -> Unit) -> Unit,
-        val fuelFillUpDao: FuelFillUpDao? = null
+        val fuelFillUpDao: FuelFillUpDao? = null,
+        val comparisonBenchmarkDao: ComparisonBenchmarkDao? = null
     ) {
         constructor(database: AppDatabase) : this(
             carDao = database.carDao(),
@@ -622,7 +787,8 @@ object GarageBackupManager {
             chargingSessionDao = database.chargingSessionDao(),
             gasPriceSnapshotDao = database.gasPriceSnapshotDao(),
             runInTransaction = { block -> database.withTransaction { block() } },
-            fuelFillUpDao = database.fuelFillUpDao()
+            fuelFillUpDao = database.fuelFillUpDao(),
+            comparisonBenchmarkDao = database.comparisonBenchmarkDao()
         )
     }
 
@@ -635,7 +801,14 @@ object GarageBackupManager {
         daos: BackupDaos,
         preferencesManager: PreferencesManager
     ): GarageBackupPayload {
-        val cars = daos.carDao.getAllCarsList().map { CarBackup.fromEntity(it) }
+        val rawBenchmarks = daos.comparisonBenchmarkDao?.getAllBenchmarksList().orEmpty()
+        val comparisonBenchmarks = rawBenchmarks
+            .sortedWith(compareBy<ComparisonBenchmarkEntity> { it.carId }.thenBy { it.sortOrder })
+            .map { ComparisonBenchmarkBackup.fromEntity(it) }
+        val cars = exportCarsWithMirroredBenchmarks(
+            rawCars = daos.carDao.getAllCarsList(),
+            rawBenchmarks = rawBenchmarks
+        )
         val maintenanceRecords = daos.maintenanceRecordDao.getAllRecordsList()
             .map { MaintenanceRecordBackup.fromEntity(it) }
         val tires = daos.tireDao.getAllTiresList().map { TireBackup.fromEntity(it) }
@@ -680,7 +853,8 @@ object GarageBackupManager {
             utilityBills = utilityBills,
             chargingSessions = chargingSessions,
             gasPriceSnapshots = gasPriceSnapshots,
-            fuelFillUps = fuelFillUps
+            fuelFillUps = fuelFillUps,
+            comparisonBenchmarks = comparisonBenchmarks
         )
     }
 
@@ -703,6 +877,10 @@ object GarageBackupManager {
             // Insert parent cars before foreign-key-constrained child tables.
             if (sanitized.cars.isNotEmpty()) {
                 daos.carDao.insertCars(sanitized.cars.map { it.toEntity() })
+            }
+            if (sanitized.comparisonBenchmarks.isNotEmpty()) {
+                daos.comparisonBenchmarkDao
+                    ?.insertBenchmarks(sanitized.comparisonBenchmarks.map { it.toEntity() })
             }
             if (sanitized.maintenanceRecords.isNotEmpty()) {
                 daos.maintenanceRecordDao
@@ -814,6 +992,7 @@ object GarageBackupManager {
         daos.chargingSessionDao.deleteAllSessions()
         daos.gasPriceSnapshotDao.deleteAllSnapshots()
         daos.fuelFillUpDao?.deleteAllFillUps()
+        daos.comparisonBenchmarkDao?.deleteAllBenchmarks()
         daos.carDao.deleteAllCars()
     }
 }
