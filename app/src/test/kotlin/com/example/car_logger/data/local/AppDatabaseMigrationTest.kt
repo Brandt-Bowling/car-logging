@@ -10,6 +10,7 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import com.example.car_logger.data.local.entity.CarEntity
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
+import com.example.car_logger.data.local.entity.ComparisonBenchmarkEntity
 import com.example.car_logger.data.local.entity.FuelFillUpEntity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.GloveboxEntity
@@ -41,15 +42,15 @@ class AppDatabaseMigrationTest {
         get() = ClasspathMigrationTestHelper(context)
 
     @Test
-    fun `exported baseline schema v12 matches AppDatabase entities and DAOs`() = runTest {
-        val dbName = "migration-test-v12-baseline.db"
+    fun `exported baseline schema v13 matches AppDatabase entities and DAOs`() = runTest {
+        val dbName = "migration-test-v13-baseline.db"
         context.deleteDatabase(dbName)
 
-        // Verify exported schema JSON can be loaded from test resources and matches version 12.
-        assertEquals(12, schemaHelper.loadSchemaJson(12).getJSONObject("database").getInt("version"))
+        // Verify exported schema JSON can be loaded from test resources and matches version 13.
+        assertEquals(13, schemaHelper.loadSchemaJson(13).getJSONObject("database").getInt("version"))
 
-        // Create database strictly from exported 12.json.
-        schemaHelper.createDatabase(dbName, 12).close()
+        // Create database strictly from exported 13.json.
+        schemaHelper.createDatabase(dbName, 13).close()
 
         val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
             .allowMainThreadQueries()
@@ -65,9 +66,22 @@ class AppDatabaseMigrationTest {
                 comparisonVehicleName = "Honda CR-V Hybrid",
                 comparisonVehicleMpg = 37.0f,
                 comparisonVehicleYear = 2025,
-                comparisonVehicleSource = "EPA",
+                comparisonVehicleSource = "EPA_CATALOG",
                 comparisonVehiclePowertrain = "HYBRID",
                 comparisonVehicleWinterLossPct = 20.0f
+            )
+            val benchmark = ComparisonBenchmarkEntity(
+                id = "bench-1",
+                carId = car.id,
+                sortOrder = 0,
+                name = "Honda CR-V Hybrid",
+                year = 2025,
+                source = "EPA_CATALOG",
+                powertrain = "HYBRID",
+                ratedMpg = 37.0f,
+                electricMiPerKwh = null,
+                evMileSharePct = 65,
+                customWinterLossPct = 20.0f
             )
             val serviceRecord = MaintenanceRecordEntity(
                 id = "sr-1",
@@ -125,12 +139,14 @@ class AppDatabaseMigrationTest {
             )
 
             db.carDao().insertCar(car)
+            db.comparisonBenchmarkDao().insertBenchmark(benchmark)
             db.maintenanceRecordDao().insertRecord(serviceRecord)
             db.fuelFillUpDao().insertFillUp(fuelFillUp)
             db.utilityBillDao().insertBill(utilityBill)
             db.chargingSessionDao().insertSession(chargingSession)
 
             assertEquals(car, db.carDao().getCarById(car.id))
+            assertEquals(listOf(benchmark), db.comparisonBenchmarkDao().getBenchmarksListForCar(car.id))
             assertEquals(serviceRecord, db.maintenanceRecordDao().getRecordById(serviceRecord.id))
             assertEquals(fuelFillUp, db.fuelFillUpDao().getFillUpById(fuelFillUp.id))
             assertEquals(listOf(utilityBill), db.utilityBillDao().getAllBillsList())
@@ -653,6 +669,161 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `migrating from v12 to v13 validates schema, backfills legacy comparisons, and cascades deletes`() = runTest {
+        val dbName = "migration-test-v12-to-v13.db"
+        context.deleteDatabase(dbName)
+
+        createHistoricalDatabase(dbName, version = 12) { rawDb ->
+            // 1. Legacy EPA source with explicit HYBRID powertrain & valid winter loss
+            rawDb.execSQL(
+                """
+                INSERT INTO cars (
+                    id, make, model, year, odometer, isEv, isArchived,
+                    comparisonVehicleName, comparisonVehicleMpg, comparisonVehicleYear,
+                    comparisonVehicleSource, comparisonVehiclePowertrain, comparisonVehicleWinterLossPct
+                ) VALUES (
+                    'car-epa-hybrid', 'Chevrolet', 'Blazer EV', 2025, 10000, 1, 0,
+                    'Toyota RAV4 Hybrid', 40.0, 2025, 'EPA', 'HYBRID', 18.5
+                )
+                """.trimIndent()
+            )
+            // 2. Invalid powertrain -> infer HYBRID from name; out-of-range winter loss -> clamp to 60
+            rawDb.execSQL(
+                """
+                INSERT INTO cars (
+                    id, make, model, year, odometer, isEv, isArchived,
+                    comparisonVehicleName, comparisonVehicleMpg, comparisonVehicleYear,
+                    comparisonVehicleSource, comparisonVehiclePowertrain, comparisonVehicleWinterLossPct
+                ) VALUES (
+                    'car-infer-hybrid', 'Tesla', 'Model 3', 2024, 15000, 1, 0,
+                    '2025 Ford Escape HEV FWD', 39.0, 2025, 'EPA_CATALOG', 'UNKNOWN', 85.0
+                )
+                """.trimIndent()
+            )
+            // 3. Mild hybrid with null powertrain -> infer GAS; negative winter loss -> clamp to 0
+            rawDb.execSQL(
+                """
+                INSERT INTO cars (
+                    id, make, model, year, odometer, isEv, isArchived,
+                    comparisonVehicleName, comparisonVehicleMpg, comparisonVehicleYear,
+                    comparisonVehicleSource, comparisonVehiclePowertrain, comparisonVehicleWinterLossPct
+                ) VALUES (
+                    'car-mild-hybrid', 'Rivian', 'R1S', 2025, 9000, 1, 0,
+                    '2025 Mazda CX-90 3.3L Mild Hybrid AWD', 25.0, 2025, 'CUSTOM', NULL, -5.0
+                )
+                """.trimIndent()
+            )
+            // 4. Blank name but valid positive MPG -> fallback label "32 MPG"
+            rawDb.execSQL(
+                """
+                INSERT INTO cars (
+                    id, make, model, year, odometer, isEv, isArchived,
+                    comparisonVehicleName, comparisonVehicleMpg, comparisonVehicleYear,
+                    comparisonVehicleSource, comparisonVehiclePowertrain, comparisonVehicleWinterLossPct
+                ) VALUES (
+                    'car-mpg-only', 'Lucid', 'Air', 2025, 5000, 1, 0,
+                    '   ', 32.0, NULL, NULL, NULL, NULL
+                )
+                """.trimIndent()
+            )
+            // 5. No comparison configured -> skipped
+            rawDb.execSQL(
+                """
+                INSERT INTO cars (
+                    id, make, model, year, odometer, isEv, isArchived,
+                    comparisonVehicleName, comparisonVehicleMpg, comparisonVehicleYear,
+                    comparisonVehicleSource, comparisonVehiclePowertrain, comparisonVehicleWinterLossPct
+                ) VALUES (
+                    'car-empty', 'Honda', 'Civic', 2022, 30000, 0, 0,
+                    NULL, NULL, NULL, NULL, NULL, NULL
+                )
+                """.trimIndent()
+            )
+            // 6. Name present but MPG null -> skipped (cannot invent rated MPG)
+            rawDb.execSQL(
+                """
+                INSERT INTO cars (
+                    id, make, model, year, odometer, isEv, isArchived,
+                    comparisonVehicleName, comparisonVehicleMpg, comparisonVehicleYear,
+                    comparisonVehicleSource, comparisonVehiclePowertrain, comparisonVehicleWinterLossPct
+                ) VALUES (
+                    'car-no-mpg', 'Ford', 'Mustang Mach-E', 2024, 12000, 1, 0,
+                    'BMW 330i', NULL, 2024, 'EPA', 'GAS', NULL
+                )
+                """.trimIndent()
+            )
+        }
+
+        val migratedDb = schemaHelper.runMigrationsAndValidate(
+            name = dbName,
+            version = 13,
+            validateDroppedTables = true,
+            AppDatabase.MIGRATION_12_13
+        )
+        migratedDb.close()
+
+        val db = AppDatabase.createDatabaseBuilder(context, dbName)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val allBenchmarks = db.comparisonBenchmarkDao().getAllBenchmarksList()
+            assertEquals(4, allBenchmarks.size)
+
+            val b1 = allBenchmarks.single { it.carId == "car-epa-hybrid" }
+            assertEquals("migrated_car-epa-hybrid_0", b1.id)
+            assertEquals(0, b1.sortOrder)
+            assertEquals("Toyota RAV4 Hybrid", b1.name)
+            assertEquals(2025, b1.year)
+            assertEquals("EPA_CATALOG", b1.source)
+            assertEquals("HYBRID", b1.powertrain)
+            assertEquals(40.0f, b1.ratedMpg, 0.001f)
+            assertNull(b1.electricMiPerKwh)
+            assertEquals(65, b1.evMileSharePct)
+            assertEquals(18.5f, b1.customWinterLossPct)
+
+            val b2 = allBenchmarks.single { it.carId == "car-infer-hybrid" }
+            assertEquals("migrated_car-infer-hybrid_0", b2.id)
+            assertEquals("EPA_CATALOG", b2.source)
+            assertEquals("HYBRID", b2.powertrain)
+            assertEquals(60.0f, b2.customWinterLossPct)
+
+            val b3 = allBenchmarks.single { it.carId == "car-mild-hybrid" }
+            assertEquals("migrated_car-mild-hybrid_0", b3.id)
+            assertEquals("CUSTOM", b3.source)
+            assertEquals("GAS", b3.powertrain)
+            assertEquals(0.0f, b3.customWinterLossPct)
+
+            val b4 = allBenchmarks.single { it.carId == "car-mpg-only" }
+            assertEquals("migrated_car-mpg-only_0", b4.id)
+            assertEquals("32 MPG", b4.name)
+            assertEquals("CUSTOM", b4.source)
+            assertEquals("GAS", b4.powertrain)
+            assertEquals(32.0f, b4.ratedMpg, 0.001f)
+            assertNull(b4.customWinterLossPct)
+
+            // Transactional replace affects only target car
+            val replacement = listOf(
+                b1.copy(id = "r1", sortOrder = 0, name = "Chevy Tahoe", ratedMpg = 16f, powertrain = "GAS"),
+                b1.copy(id = "r2", sortOrder = 1, name = "Ford Escape HEV", ratedMpg = 39f, powertrain = "HYBRID")
+            )
+            db.comparisonBenchmarkDao().replaceBenchmarksForCar("car-epa-hybrid", replacement)
+            assertEquals(
+                listOf("r1", "r2"),
+                db.comparisonBenchmarkDao().getBenchmarksListForCar("car-epa-hybrid").map { it.id }
+            )
+            assertEquals(1, db.comparisonBenchmarkDao().getBenchmarksListForCar("car-infer-hybrid").size)
+
+            // Foreign-key cascade delete removes benchmarks when parent car is deleted
+            db.carDao().deleteCarById("car-epa-hybrid")
+            assertTrue(db.comparisonBenchmarkDao().getBenchmarksListForCar("car-epa-hybrid").isEmpty())
+            assertEquals(3, db.comparisonBenchmarkDao().getAllBenchmarksList().size)
+        } finally {
+            db.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
     fun `schema helper preserves balanced sibling groups and rejects empty-string default mismatch`() {
         assertEquals("(1) + (2)", schemaHelper.normalizeDefaultValue("(1) + (2)"))
         assertEquals("0", schemaHelper.normalizeDefaultValue("((0))"))
@@ -723,7 +894,7 @@ class AppDatabaseMigrationTest {
     private fun migrateAndValidateToLatest(dbName: String) {
         schemaHelper.runMigrationsAndValidate(
             name = dbName,
-            version = 12,
+            version = 13,
             validateDroppedTables = true,
             *AppDatabase.ALL_MIGRATIONS.toTypedArray()
         ).close()

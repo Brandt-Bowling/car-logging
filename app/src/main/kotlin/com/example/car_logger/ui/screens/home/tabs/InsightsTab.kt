@@ -249,7 +249,8 @@ private fun InsightsTabLazyContent(
                 InsightsListKeys.GAS -> GasComparisonSection(
                     state = state,
                     onOpenEditSheet = callbacks.onOpenEditGasSheet,
-                    onOpenComparisonVehiclePicker = callbacks.onOpenComparisonVehiclePicker
+                    onOpenComparisonVehiclePicker = callbacks.onOpenComparisonVehiclePicker,
+                    onToggleWinterMpgAdjustment = actions.onSetWinterMpgAdjustmentEnabled
                 )
                 InsightsListKeys.FUEL_ECONOMY -> FuelEconomyInsightsCard(
                     data = state.fuelInsights,
@@ -339,7 +340,8 @@ private fun ElectricityCostSection(
 private fun GasComparisonSection(
     state: InsightsUiState,
     onOpenEditSheet: () -> Unit,
-    onOpenComparisonVehiclePicker: (String) -> Unit
+    onOpenComparisonVehiclePicker: (String) -> Unit,
+    onToggleWinterMpgAdjustment: (Boolean) -> Unit
 ) {
     val gasPriceSubtitle = remember(
         state.gasPriceAreaLabel,
@@ -354,11 +356,13 @@ private fun GasComparisonSection(
     }
     val callbacks = remember(
         onOpenEditSheet,
-        onOpenComparisonVehiclePicker
+        onOpenComparisonVehiclePicker,
+        onToggleWinterMpgAdjustment
     ) {
         GasComparisonCardCallbacks(
             onOpenEditSheet = onOpenEditSheet,
-            onOpenComparisonVehiclePicker = onOpenComparisonVehiclePicker
+            onOpenComparisonVehiclePicker = onOpenComparisonVehiclePicker,
+            onToggleWinterMpgAdjustment = onToggleWinterMpgAdjustment
         )
     }
     GasComparisonCard(
@@ -367,8 +371,8 @@ private fun GasComparisonSection(
         selectedCarId = state.selectedCarId,
         callbacks = callbacks,
         car1Id = state.car1Id,
-        car2Id = state.car2Id,
-        gasPriceSubtitle = gasPriceSubtitle
+        gasPriceSubtitle = gasPriceSubtitle,
+        gasPriceStateCode = state.gasPriceStateCode
     )
 }
 

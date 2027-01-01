@@ -12,6 +12,7 @@ import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.UriContentReader
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.ChargingSessionDao
+import com.example.car_logger.data.local.dao.ComparisonBenchmarkDao
 import com.example.car_logger.data.local.dao.FuelFillUpDao
 import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.dao.GloveboxDao
@@ -19,6 +20,7 @@ import com.example.car_logger.data.local.dao.MaintenanceRecordDao
 import com.example.car_logger.data.local.dao.OdometerLogDao
 import com.example.car_logger.data.local.dao.TireDao
 import com.example.car_logger.data.local.dao.UtilityBillDao
+import com.example.car_logger.data.local.entity.ComparisonBenchmarkEntity
 import com.example.car_logger.data.local.entity.FuelFillUpEntity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.vehicle.ComparisonVehicleCatalog
@@ -55,6 +57,7 @@ class AppContainer private constructor(
     chargingSessionDaoOverride: ChargingSessionDao? = null,
     gasPriceSnapshotDaoOverride: GasPriceSnapshotDao? = null,
     fuelFillUpDaoOverride: FuelFillUpDao? = null,
+    comparisonBenchmarkDaoOverride: ComparisonBenchmarkDao? = null,
     vehicleImageRepositoryOverride: VehicleImageRepository? = null,
     localReceiptAttachmentRepositoryOverride: LocalReceiptAttachmentRepository? = null,
     driveReceiptSyncUseCaseOverride: DriveReceiptSyncUseCase? = null,
@@ -101,6 +104,10 @@ class AppContainer private constructor(
 
     val fuelFillUpDao: FuelFillUpDao by lazy {
         fuelFillUpDaoOverride ?: database.fuelFillUpDao()
+    }
+
+    val comparisonBenchmarkDao: ComparisonBenchmarkDao by lazy {
+        comparisonBenchmarkDaoOverride ?: database.comparisonBenchmarkDao()
     }
 
     val preferencesManager: PreferencesManager by lazy {
@@ -283,6 +290,7 @@ class AppContainer private constructor(
             comparisonVehicleCatalog: ComparisonVehicleCatalog? = null,
             gasPriceSnapshotDao: GasPriceSnapshotDao? = null,
             fuelFillUpDao: FuelFillUpDao? = null,
+            comparisonBenchmarkDao: ComparisonBenchmarkDao? = null,
             gasPriceSyncService: GasPriceSyncService? = null,
             workLocationGeocoder: WorkLocationGeocoder? = null
         ): AppContainer = AppContainer(
@@ -300,6 +308,7 @@ class AppContainer private constructor(
             chargingSessionDaoOverride = chargingSessionDao,
             gasPriceSnapshotDaoOverride = gasPriceSnapshotDao ?: NoOpGasPriceSnapshotDao,
             fuelFillUpDaoOverride = fuelFillUpDao ?: NoOpFuelFillUpDao,
+            comparisonBenchmarkDaoOverride = comparisonBenchmarkDao ?: NoOpComparisonBenchmarkDao,
             vehicleImageRepositoryOverride = vehicleImageRepository,
             localReceiptAttachmentRepositoryOverride = localReceiptAttachmentRepository
                 ?: LocalReceiptAttachmentRepository(
@@ -340,6 +349,18 @@ class AppContainer private constructor(
             override suspend fun insertFillUps(fillUps: List<FuelFillUpEntity>) = Unit
             override suspend fun deleteFillUpById(id: String) = Unit
             override suspend fun deleteAllFillUps() = Unit
+        }
+
+        private object NoOpComparisonBenchmarkDao : ComparisonBenchmarkDao {
+            override fun getAllBenchmarks(): Flow<List<ComparisonBenchmarkEntity>> = flowOf(emptyList())
+            override suspend fun getAllBenchmarksList(): List<ComparisonBenchmarkEntity> = emptyList()
+            override fun getBenchmarksForCar(carId: String): Flow<List<ComparisonBenchmarkEntity>> = flowOf(emptyList())
+            override suspend fun getBenchmarksListForCar(carId: String): List<ComparisonBenchmarkEntity> = emptyList()
+            override suspend fun insertBenchmark(benchmark: ComparisonBenchmarkEntity) = Unit
+            override suspend fun insertBenchmarks(benchmarks: List<ComparisonBenchmarkEntity>) = Unit
+            override suspend fun deleteBenchmarkById(id: String) = Unit
+            override suspend fun deleteBenchmarksForCar(carId: String) = Unit
+            override suspend fun deleteAllBenchmarks() = Unit
         }
     }
 }

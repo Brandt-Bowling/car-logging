@@ -1496,7 +1496,8 @@ class ViewModelUdfStateTest {
         localReceiptAttachmentRepository: LocalReceiptAttachmentRepository = LocalReceiptAttachmentRepository(
             receiptsDir = tempFolder.newFolder("${imagesFolderName}_receipts"),
             uriContentReader = uriContentReader
-        )
+        ),
+        comparisonBenchmarkDao: com.example.car_logger.data.local.dao.ComparisonBenchmarkDao = StubComparisonBenchmarkDao()
     ): HomeViewModel = HomeViewModel(
         carDao = carDao,
         recordDao = recordDao,
@@ -1506,6 +1507,7 @@ class ViewModelUdfStateTest {
         chargingSessionDao = chargingSessionDao,
         gasPriceSnapshotDao = gasPriceSnapshotDao,
         fuelFillUpDao = NoOpFuelFillUpDao(),
+        comparisonBenchmarkDao = comparisonBenchmarkDao,
         preferencesManager = prefs,
         odometerSyncService = OdometerSyncService(prefs, carDao, odometerLogDao, chargingSessionDao),
         vehicleImageRepository = VehicleImageRepository(

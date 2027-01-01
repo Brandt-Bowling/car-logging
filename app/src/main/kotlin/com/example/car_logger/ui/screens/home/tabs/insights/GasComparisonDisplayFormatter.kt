@@ -1,5 +1,6 @@
 package com.example.car_logger.ui.screens.home.tabs.insights
 
+import com.example.car_logger.data.insights.ComparisonPowertrain
 import com.example.car_logger.data.insights.GasPriceResolver
 import com.example.car_logger.data.insights.VehicleGasComparisonItem
 import com.example.car_logger.data.insights.formatBaselineMpgLabel
@@ -8,14 +9,29 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+internal enum class GasComparisonDisplayMode {
+    TOTAL_COST,
+    COST_PER_MILE
+}
+
 /**
  * Stateless display and shape-math helpers for the Insights Gas Comparison card.
  */
 internal object GasComparisonDisplayFormatter {
 
     private const val RATE_EPSILON = 0.001f
+    private const val COMPACT_WHOLE_DOLLAR_THRESHOLD = 10.0
+    private val LEADING_YEAR_REGEX = Regex("^\\d{4}\\s+")
+    private val STATE_CODE_REGEX = Regex("^[A-Z]{2}$")
 
     fun formatGasPriceChipValue(gasPrice: Float): String = "$${String.format(Locale.US, "%.2f", gasPrice)}/gal"
+
+    fun formatCompactGasPriceChip(gasPrice: Float): String = "$${String.format(Locale.US, "%.2f", gasPrice)}"
+
+    fun formatWinterChipLabel(gasPriceStateCode: String?): String {
+        val code = gasPriceStateCode?.trim()?.uppercase(Locale.US)
+        return if (code != null && STATE_CODE_REGEX.matches(code)) code else "STD"
+    }
 
     fun formatGasPriceSubtitle(gasPrice: Float, overrideSubtitle: String? = null): String {
         val trimmed = overrideSubtitle?.trim()
@@ -41,6 +57,60 @@ internal object GasComparisonDisplayFormatter {
     }
 
     fun formatCurrency(amount: Double): String = "$${String.format(Locale.US, "%.2f", amount)}"
+
+    fun formatCentsPerMile(costPerMileDollars: Double?): String {
+        if (costPerMileDollars == null || !costPerMileDollars.isFinite() || costPerMileDollars < 0.0) {
+            return "—"
+        }
+        val cents = costPerMileDollars * 100.0
+        return if (cents < 10.0) {
+            "${String.format(Locale.US, "%.1f", cents)}¢/mi"
+        } else {
+            "${cents.roundToInt()}¢/mi"
+        }
+    }
+
+    fun formatPowertrainBadge(powertrain: ComparisonPowertrain): String = when (powertrain) {
+        ComparisonPowertrain.GAS -> "ICE"
+        ComparisonPowertrain.HYBRID -> "HEV"
+    }
+
+    fun formatShortBenchmarkName(displayLabel: String): String = displayLabel.trim().replace(LEADING_YEAR_REGEX, "").ifBlank { displayLabel.trim() }
+
+    fun formatSoftBurstSavings(netSavings: Double?): Pair<String, String> {
+        if (netSavings == null || !netSavings.isFinite()) {
+            return "—" to "No charge"
+        }
+        val magnitude = abs(netSavings)
+        val formatted = if (magnitude >= COMPACT_WHOLE_DOLLAR_THRESHOLD) {
+            "$${magnitude.roundToInt()}"
+        } else {
+            formatCurrency(magnitude)
+        }
+        return if (netSavings >= 0.0) {
+            "+$formatted" to "max"
+        } else {
+            "-$formatted" to "over"
+        }
+    }
+
+    fun computeProportionalTrackFractions(
+        evCost: Double?,
+        opponentCosts: List<Double>,
+        opponentCost: Double
+    ): Pair<Float?, Float> {
+        val safeEv = evCost?.takeIf { it.isFinite() && it >= 0.0 }
+        val safeOpponent = opponentCost.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+        val maxOpponent = opponentCosts
+            .asSequence()
+            .filter { it.isFinite() && it >= 0.0 }
+            .maxOrNull() ?: 0.0
+        val maxCost = maxOf(safeEv ?: 0.0, maxOpponent, safeOpponent)
+        if (maxCost <= 0.0) return null to 0f
+        val evMarker = safeEv?.let { (it / maxCost).toFloat().coerceIn(0f, 1f) }
+        val oppFraction = (safeOpponent / maxCost).toFloat().coerceIn(0f, 1f)
+        return evMarker to oppFraction
+    }
 
     fun formatActualChargingCost(item: VehicleGasComparisonItem): String {
         val cost = item.chargingCost
@@ -82,9 +152,9 @@ internal object GasComparisonDisplayFormatter {
     }
 
     fun segmentedCornerRadiiDp(index: Int, totalCount: Int, isPressed: Boolean): Pair<Float, Float> {
-        if (totalCount <= 1) return 20f to 20f
-        val top = if (index == 0 || isPressed) 20f else 6f
-        val bottom = if (index == totalCount - 1 || isPressed) 20f else 6f
+        if (totalCount <= 1) return 18f to 18f
+        val top = if (index == 0 || isPressed) 18f else 4f
+        val bottom = if (index == totalCount - 1 || isPressed) 18f else 4f
         return top to bottom
     }
 

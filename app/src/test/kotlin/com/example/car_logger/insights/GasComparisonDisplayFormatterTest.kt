@@ -181,16 +181,16 @@ class GasComparisonDisplayFormatterTest {
 
     @Test
     fun segmentedCornersAndSplitPillMorph_matchExpressiveSpec() {
-        // Single item in All Vehicles mode: 20dp all around
-        assertEquals(20f to 20f, GasComparisonDisplayFormatter.segmentedCornerRadiiDp(index = 0, totalCount = 1, isPressed = false))
+        // Single opponent row: 18dp all around
+        assertEquals(18f to 18f, GasComparisonDisplayFormatter.segmentedCornerRadiiDp(index = 0, totalCount = 1, isPressed = false))
 
-        // Three items: 20/6, 6/6, 6/20 unpressed; morphs toward 20/20 when pressed
-        assertEquals(20f to 6f, GasComparisonDisplayFormatter.segmentedCornerRadiiDp(index = 0, totalCount = 3, isPressed = false))
-        assertEquals(6f to 6f, GasComparisonDisplayFormatter.segmentedCornerRadiiDp(index = 1, totalCount = 3, isPressed = false))
-        assertEquals(6f to 20f, GasComparisonDisplayFormatter.segmentedCornerRadiiDp(index = 2, totalCount = 3, isPressed = false))
-        assertEquals(20f to 20f, GasComparisonDisplayFormatter.segmentedCornerRadiiDp(index = 1, totalCount = 3, isPressed = true))
+        // Three rows: 18/4, 4/4, 4/18 unpressed; morphs toward 18/18 when pressed
+        assertEquals(18f to 4f, GasComparisonDisplayFormatter.segmentedCornerRadiiDp(index = 0, totalCount = 3, isPressed = false))
+        assertEquals(4f to 4f, GasComparisonDisplayFormatter.segmentedCornerRadiiDp(index = 1, totalCount = 3, isPressed = false))
+        assertEquals(4f to 18f, GasComparisonDisplayFormatter.segmentedCornerRadiiDp(index = 2, totalCount = 3, isPressed = false))
+        assertEquals(18f to 18f, GasComparisonDisplayFormatter.segmentedCornerRadiiDp(index = 1, totalCount = 3, isPressed = true))
 
-        // B3 split pill inner seam: 4dp unpressed -> 16dp pressed
+        // Split pill inner seam: 4dp unpressed -> 16dp pressed
         assertEquals(4f, GasComparisonDisplayFormatter.splitPillInnerRadiusDp(isPressed = false))
         assertEquals(16f, GasComparisonDisplayFormatter.splitPillInnerRadiusDp(isPressed = true))
 
@@ -198,5 +198,75 @@ class GasComparisonDisplayFormatterTest {
         assertEquals(0, GasComparisonDisplayFormatter.resolveVehicleAccentSlot("c1", index = 0, car1Id = "c1", car2Id = "c2"))
         assertEquals(1, GasComparisonDisplayFormatter.resolveVehicleAccentSlot("c2", index = 0, car1Id = "c1", car2Id = "c2"))
         assertEquals(2, GasComparisonDisplayFormatter.resolveVehicleAccentSlot("c3", index = 2, car1Id = "c1", car2Id = "c2"))
+    }
+
+    @Test
+    fun multiOpponentCardFormatters_coverHeaderChipsCentsSoftBurstAndTracks() {
+        assertEquals("$3.65", GasComparisonDisplayFormatter.formatCompactGasPriceChip(3.65f))
+        assertEquals("MI", GasComparisonDisplayFormatter.formatWinterChipLabel("mi"))
+        assertEquals("OH", GasComparisonDisplayFormatter.formatWinterChipLabel(" OH "))
+        assertEquals("STD", GasComparisonDisplayFormatter.formatWinterChipLabel(null))
+        assertEquals("STD", GasComparisonDisplayFormatter.formatWinterChipLabel("invalid"))
+
+        assertEquals("—", GasComparisonDisplayFormatter.formatCentsPerMile(null))
+        assertEquals("4.1¢/mi", GasComparisonDisplayFormatter.formatCentsPerMile(0.041))
+        assertEquals("14¢/mi", GasComparisonDisplayFormatter.formatCentsPerMile(0.142))
+
+        assertEquals("ICE", GasComparisonDisplayFormatter.formatPowertrainBadge(ComparisonPowertrain.GAS))
+        assertEquals("HEV", GasComparisonDisplayFormatter.formatPowertrainBadge(ComparisonPowertrain.HYBRID))
+
+        assertEquals(
+            "Ford Explorer 2.3L EcoBoost AWD",
+            GasComparisonDisplayFormatter.formatShortBenchmarkName("2025 Ford Explorer 2.3L EcoBoost AWD")
+        )
+        assertEquals(
+            "My Commuter",
+            GasComparisonDisplayFormatter.formatShortBenchmarkName("My Commuter")
+        )
+
+        assertEquals(
+            "—" to "No charge",
+            GasComparisonDisplayFormatter.formatSoftBurstSavings(null)
+        )
+        assertEquals(
+            "+$244" to "max",
+            GasComparisonDisplayFormatter.formatSoftBurstSavings(244.4)
+        )
+        assertEquals(
+            "+$6.40" to "max",
+            GasComparisonDisplayFormatter.formatSoftBurstSavings(6.4)
+        )
+        assertEquals(
+            "-$18" to "over",
+            GasComparisonDisplayFormatter.formatSoftBurstSavings(-18.2)
+        )
+        assertEquals(
+            "-$4.50" to "over",
+            GasComparisonDisplayFormatter.formatSoftBurstSavings(-4.5)
+        )
+
+        val (evMarker, oppFrac) = GasComparisonDisplayFormatter.computeProportionalTrackFractions(
+            evCost = 20.0,
+            opponentCosts = listOf(80.0, 40.0),
+            opponentCost = 40.0
+        )
+        assertEquals(0.25f, evMarker!!, 0.001f)
+        assertEquals(0.50f, oppFrac, 0.001f)
+
+        val (noChargeMarker, noChargeOpp) = GasComparisonDisplayFormatter.computeProportionalTrackFractions(
+            evCost = null,
+            opponentCosts = listOf(40.0, 20.0),
+            opponentCost = 40.0
+        )
+        assertEquals(null, noChargeMarker)
+        assertEquals(1.0f, noChargeOpp, 0.001f)
+
+        val (zeroMarker, zeroOpp) = GasComparisonDisplayFormatter.computeProportionalTrackFractions(
+            evCost = 0.0,
+            opponentCosts = listOf(0.0),
+            opponentCost = 0.0
+        )
+        assertEquals(null, zeroMarker)
+        assertEquals(0f, zeroOpp, 0.001f)
     }
 }

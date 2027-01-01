@@ -1,13 +1,19 @@
 package com.example.car_logger.data.local
 
+import android.content.ContentValues
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.car_logger.data.insights.ComparisonPowertrain
+import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
+import com.example.car_logger.data.insights.formatBaselineMpgLabel
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.ChargingSessionDao
+import com.example.car_logger.data.local.dao.ComparisonBenchmarkDao
 import com.example.car_logger.data.local.dao.FuelFillUpDao
 import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.dao.GloveboxDao
@@ -17,6 +23,7 @@ import com.example.car_logger.data.local.dao.TireDao
 import com.example.car_logger.data.local.dao.UtilityBillDao
 import com.example.car_logger.data.local.entity.CarEntity
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
+import com.example.car_logger.data.local.entity.ComparisonBenchmarkEntity
 import com.example.car_logger.data.local.entity.FuelFillUpEntity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.GloveboxEntity
@@ -24,6 +31,7 @@ import com.example.car_logger.data.local.entity.MaintenanceRecordEntity
 import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.local.entity.TireEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
+import com.example.car_logger.data.model.ComparisonBenchmark
 
 @Database(
     entities = [
@@ -35,9 +43,10 @@ import com.example.car_logger.data.local.entity.UtilityBillEntity
         UtilityBillEntity::class,
         ChargingSessionEntity::class,
         GasPriceSnapshotEntity::class,
-        FuelFillUpEntity::class
+        FuelFillUpEntity::class,
+        ComparisonBenchmarkEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -50,6 +59,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun chargingSessionDao(): ChargingSessionDao
     abstract fun gasPriceSnapshotDao(): GasPriceSnapshotDao
     abstract fun fuelFillUpDao(): FuelFillUpDao
+    abstract fun comparisonBenchmarkDao(): ComparisonBenchmarkDao
 
     companion object {
         private fun ensureAllCarColumns(db: SupportSQLiteDatabase) {
@@ -271,6 +281,101 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS comparison_benchmarks (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        carId TEXT NOT NULL,
+                        sortOrder INTEGER NOT NULL,
+                        name TEXT NOT NULL,
+                        year INTEGER,
+                        source TEXT NOT NULL,
+                        powertrain TEXT NOT NULL,
+                        ratedMpg REAL NOT NULL,
+                        electricMiPerKwh REAL,
+                        evMileSharePct INTEGER NOT NULL DEFAULT 65,
+                        customWinterLossPct REAL,
+                        FOREIGN KEY(carId) REFERENCES cars(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_comparison_benchmarks_carId_sortOrder ON comparison_benchmarks (carId, sortOrder)"
+                )
+                backfillLegacyComparisonBenchmarks(db)
+            }
+        }
+
+        private fun backfillLegacyComparisonBenchmarks(db: SupportSQLiteDatabase) {
+            val backfillRows = mutableListOf<ContentValues>()
+            db.query(
+                """
+                SELECT id, comparisonVehicleName, comparisonVehicleMpg, comparisonVehicleYear,
+                       comparisonVehicleSource, comparisonVehiclePowertrain, comparisonVehicleWinterLossPct
+                FROM cars
+                """.trimIndent()
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    readLegacyComparisonRow(cursor)?.let(backfillRows::add)
+                }
+            }
+            for (values in backfillRows) {
+                db.insert("comparison_benchmarks", SQLiteDatabase.CONFLICT_REPLACE, values)
+            }
+        }
+
+        private fun android.database.Cursor.nullableString(column: String): String? {
+            val idx = getColumnIndexOrThrow(column)
+            return if (isNull(idx)) null else getString(idx)
+        }
+
+        private fun android.database.Cursor.nullablePositiveInt(column: String): Int? {
+            val idx = getColumnIndexOrThrow(column)
+            return if (isNull(idx)) null else getInt(idx).takeIf { it > 0 }
+        }
+
+        private fun android.database.Cursor.nullableFloat(column: String): Float? {
+            val idx = getColumnIndexOrThrow(column)
+            return if (isNull(idx)) null else getDouble(idx).toFloat()
+        }
+
+        private fun readLegacyComparisonRow(cursor: android.database.Cursor): ContentValues? {
+            val carId = cursor.nullableString("id")?.takeIf { it.isNotBlank() }
+            val mpg = cursor.nullableFloat("comparisonVehicleMpg")?.takeIf { it.isFinite() && it > 0f }
+            if (carId == null || mpg == null) return null
+
+            val resolvedName = cursor.nullableString("comparisonVehicleName")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+                ?: formatBaselineMpgLabel(mpg)
+            val year = cursor.nullablePositiveInt("comparisonVehicleYear")
+            val rawSource = cursor.nullableString("comparisonVehicleSource")
+            val rawPowertrain = cursor.nullableString("comparisonVehiclePowertrain")
+            val normalizedPowertrain = (
+                ComparisonPowertrain.fromStorageValue(rawPowertrain)
+                    ?: ComparisonPowertrain.inferFromText(resolvedName)
+                ).storageValue
+            val winterLoss = WinterMpgDegradationCalculator.sanitizeCustomWinterLossPct(
+                cursor.nullableFloat("comparisonVehicleWinterLossPct")
+            )
+
+            return ContentValues().apply {
+                put("id", "migrated_${carId}_0")
+                put("carId", carId)
+                put("sortOrder", 0)
+                put("name", resolvedName)
+                if (year != null) put("year", year) else putNull("year")
+                put("source", ComparisonBenchmarkEntity.normalizeSource(rawSource).storageValue)
+                put("powertrain", normalizedPowertrain)
+                put("ratedMpg", mpg)
+                putNull("electricMiPerKwh")
+                put("evMileSharePct", ComparisonBenchmark.DEFAULT_EV_MILE_SHARE_PCT)
+                if (winterLoss != null) put("customWinterLossPct", winterLoss) else putNull("customWinterLossPct")
+            }
+        }
+
         const val DATABASE_NAME = "car_logger_database"
 
         internal val ALL_MIGRATIONS: List<Migration> = listOf(
@@ -284,7 +389,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_8_9,
             MIGRATION_9_10,
             MIGRATION_10_11,
-            MIGRATION_11_12
+            MIGRATION_11_12,
+            MIGRATION_12_13
         )
 
         @Volatile

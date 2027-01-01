@@ -23,6 +23,7 @@ object AppViewModelFactories {
                     chargingSessionDao = container.chargingSessionDao,
                     gasPriceSnapshotDao = container.gasPriceSnapshotDao,
                     fuelFillUpDao = container.fuelFillUpDao,
+                    comparisonBenchmarkDao = container.comparisonBenchmarkDao,
                     preferencesManager = container.preferencesManager,
                     odometerSyncService = container.odometerSyncService,
                     vehicleImageRepository = container.vehicleImageRepository,
