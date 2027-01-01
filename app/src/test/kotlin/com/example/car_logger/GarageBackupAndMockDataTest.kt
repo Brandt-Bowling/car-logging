@@ -1104,6 +1104,81 @@ class GarageBackupAndMockDataTest {
     }
 
     @Test
+    fun `restorePayload mirrors explicit slot zero benchmark onto restored CarEntity`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val payload = GarageBackupPayload(
+                exportedAtMs = 2000L,
+                cars = listOf(
+                    CarBackup(
+                        id = "ev_mirror",
+                        make = "Tesla",
+                        model = "Model 3",
+                        year = 2024,
+                        isEv = true,
+                        comparisonVehicleName = "Stale Car Name",
+                        comparisonVehicleMpg = 19.0f,
+                        comparisonVehicleYear = 2018,
+                        comparisonVehicleSource = "CUSTOM",
+                        comparisonVehiclePowertrain = "GAS",
+                        comparisonVehicleWinterLossPct = 5.0f
+                    )
+                ),
+                comparisonBenchmarks = listOf(
+                    ComparisonBenchmarkBackup(
+                        id = "b_slot0",
+                        carId = "ev_mirror",
+                        sortOrder = 0,
+                        name = "Toyota RAV4 Plug-in Hybrid PHEV AWD",
+                        year = 2025,
+                        source = "EPA_CATALOG",
+                        powertrain = "PHEV",
+                        ratedMpg = 38.0f,
+                        electricMiPerKwh = 2.7f,
+                        evMileSharePct = 65,
+                        customWinterLossPct = 18.0f
+                    )
+                )
+            )
+            val targetDb = createFakeBackupDb()
+            val targetPrefs = createPrefs(scope, "dst_mirror_${System.nanoTime()}")
+            GarageBackupManager.restorePayload(targetDb.daos, targetPrefs, payload)
+
+            val restoredCar = targetDb.carDao.getCarById("ev_mirror")!!
+            assertEquals("Toyota RAV4 Plug-in Hybrid PHEV AWD", restoredCar.comparisonVehicleName)
+            assertEquals(38.0f, restoredCar.comparisonVehicleMpg!!, 0.001f)
+            assertEquals(2025, restoredCar.comparisonVehicleYear)
+            assertEquals("EPA_CATALOG", restoredCar.comparisonVehicleSource)
+            assertEquals("PHEV", restoredCar.comparisonVehiclePowertrain)
+            assertEquals(18.0f, restoredCar.comparisonVehicleWinterLossPct!!, 0.001f)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `ComparisonBenchmarkBackup toEntity nulls electricMiPerKwh for non-PHEV powertrains`() {
+        val gasBackup = ComparisonBenchmarkBackup(
+            id = "b_gas",
+            carId = "car_1",
+            sortOrder = 0,
+            name = "Honda Civic",
+            year = 2025,
+            source = "EPA_CATALOG",
+            powertrain = "GAS",
+            ratedMpg = 36.0f,
+            electricMiPerKwh = 3.2f
+        )
+        assertNull(gasBackup.toEntity().electricMiPerKwh)
+
+        val hybridBackup = gasBackup.copy(id = "b_hev", powertrain = "HYBRID")
+        assertNull(hybridBackup.toEntity().electricMiPerKwh)
+
+        val phevBackup = gasBackup.copy(id = "b_phev", powertrain = "PHEV")
+        assertEquals(3.2f, phevBackup.toEntity().electricMiPerKwh!!, 0.001f)
+    }
+
+    @Test
     fun `sanitizePayload infers missing powertrain and defaults missing evMileSharePct from JSON`() {
         val rawJson = """
             {

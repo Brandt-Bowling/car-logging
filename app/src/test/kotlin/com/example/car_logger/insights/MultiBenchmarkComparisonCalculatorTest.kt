@@ -1,5 +1,6 @@
 package com.example.car_logger.insights
 
+import com.example.car_logger.data.insights.BreakEvenResult
 import com.example.car_logger.data.insights.ComparisonPowertrain
 import com.example.car_logger.data.insights.InsightsCalculationEngine
 import com.example.car_logger.data.insights.InsightsTimeGranularity
@@ -48,7 +49,7 @@ class MultiBenchmarkComparisonCalculatorTest {
     )
 
     @Test
-    fun singleEv_evaluatesCustomMultiOpponentLineupWithDailyGasPrices() {
+    fun singleEv_evaluatesCustomMultiBenchmarkLineupWithDailyGasPrices() {
         val ev = evCar()
         val benchmarks = listOf(
             ComparisonBenchmark(
@@ -321,7 +322,7 @@ class MultiBenchmarkComparisonCalculatorTest {
     }
 
     @Test
-    fun unconfiguredEv_synthesizesTwoTierDefaultLineup_andHandlesNoChargingAndNegativeSavings() {
+    fun unconfiguredEv_synthesizesThreeTierDefaultLineup_andHandlesNoChargingAndNegativeSavings() {
         val ev = evCar()
         val logs = listOf(
             OdometerLogEntity("l1", "ev1", 10_000, tsAtHour("2026-07-06", 8), "TELEMETRY"),
@@ -488,10 +489,10 @@ class MultiBenchmarkComparisonCalculatorTest {
             evChargingCost = 22.94,
             gasGallons = 24.30
         )
-        assertTrue(priceResult is com.example.car_logger.data.insights.BreakEvenResult.Price)
+        assertTrue(priceResult is BreakEvenResult.Price)
         assertEquals(
             0.944,
-            (priceResult as com.example.car_logger.data.insights.BreakEvenResult.Price).dollarsPerGallon,
+            (priceResult as BreakEvenResult.Price).dollarsPerGallon,
             0.001
         )
 
@@ -499,41 +500,38 @@ class MultiBenchmarkComparisonCalculatorTest {
             evChargingCost = 0.0,
             gasGallons = 10.0
         )
-        assertEquals(
-            com.example.car_logger.data.insights.BreakEvenResult.Price(0.0),
-            freeChargeResult
-        )
+        assertEquals(BreakEvenResult.Price(0.0), freeChargeResult)
 
         assertEquals(
-            com.example.car_logger.data.insights.BreakEvenResult.NoCharging,
+            BreakEvenResult.NoCharging,
             MultiBenchmarkComparisonCalculator.computeBreakEven(
                 evChargingCost = null,
                 gasGallons = 10.0
             )
         )
         assertEquals(
-            com.example.car_logger.data.insights.BreakEvenResult.NoCharging,
+            BreakEvenResult.NoCharging,
             MultiBenchmarkComparisonCalculator.computeBreakEven(
                 evChargingCost = Double.NaN,
                 gasGallons = 10.0
             )
         )
         assertEquals(
-            com.example.car_logger.data.insights.BreakEvenResult.NoCharging,
+            BreakEvenResult.NoCharging,
             MultiBenchmarkComparisonCalculator.computeBreakEven(
                 evChargingCost = 12.0,
                 gasGallons = 0.0
             )
         )
         assertEquals(
-            com.example.car_logger.data.insights.BreakEvenResult.NoCharging,
+            BreakEvenResult.NoCharging,
             MultiBenchmarkComparisonCalculator.computeBreakEven(
                 evChargingCost = 12.0,
                 gasGallons = 0.01
             )
         )
         assertEquals(
-            com.example.car_logger.data.insights.BreakEvenResult.EvOnly,
+            BreakEvenResult.EvOnly,
             MultiBenchmarkComparisonCalculator.computeBreakEven(
                 evChargingCost = 12.0,
                 gasGallons = 0.01,
@@ -541,7 +539,7 @@ class MultiBenchmarkComparisonCalculatorTest {
             )
         )
         assertEquals(
-            com.example.car_logger.data.insights.BreakEvenResult.AlwaysEv,
+            BreakEvenResult.AlwaysEv,
             MultiBenchmarkComparisonCalculator.computeBreakEven(
                 evChargingCost = 12.0,
                 gasGallons = 5.0,
@@ -557,7 +555,7 @@ class MultiBenchmarkComparisonCalculatorTest {
         )
         assertEquals(
             2.0,
-            (phevResidual as com.example.car_logger.data.insights.BreakEvenResult.Price).dollarsPerGallon,
+            (phevResidual as BreakEvenResult.Price).dollarsPerGallon,
             0.001
         )
     }
@@ -569,7 +567,7 @@ class MultiBenchmarkComparisonCalculatorTest {
             id = "b_phev",
             carId = "ev1",
             sortOrder = 0,
-            name = "RAV4 Plug-in Hybrid",
+            name = "Toyota RAV4 Plug-in Hybrid PHEV AWD",
             year = 2025,
             source = ComparisonVehicleSource.EPA_CATALOG,
             powertrain = ComparisonPowertrain.PHEV,
@@ -632,16 +630,17 @@ class MultiBenchmarkComparisonCalculatorTest {
         )
 
         val eval = state.gasComparison.benchmarkEvaluations.single()
+        val phevBreakdown = eval.phevBreakdown!!
         // 200 mi * 60% = 120 EV mi / 2.5 mi/kWh = 48 kWh * $0.20/kWh = $9.60 elec
         // 200 mi * 40% = 80 gas mi (40 mi/day) / 40 MPG = 1 gal/day -> 1*$3 + 1*$5 = $8.00 gas, 2.0 gal
         // Total = $17.60; EV charging = 50 * $0.20 = $10.00 -> savings = $7.60
-        assertEquals(9.60, eval.phevElectricCost, 0.01)
-        assertEquals(8.00, eval.phevGasCost, 0.01)
+        assertEquals(9.60, phevBreakdown.electricCost, 0.01)
+        assertEquals(8.00, phevBreakdown.gasCost, 0.01)
         assertEquals(17.60, eval.gasEquivalentCost, 0.01)
         assertEquals(2.0, eval.gasGallons, 0.01)
-        assertEquals(2.5f, eval.effectiveElectricMiPerKwh!!, 0.01f)
+        assertEquals(2.5f, phevBreakdown.effectiveElectricMiPerKwh, 0.01f)
         assertEquals(40.0f, eval.effectiveMpg, 0.01f)
-        assertEquals(60, eval.evMileSharePct)
+        assertEquals(60, phevBreakdown.evMileSharePct)
         assertEquals(7.60, eval.netFuelSavings!!, 0.01)
         assertEquals(17.60 / 200.0, eval.costPerMileDollars!!, 0.001)
     }
@@ -653,7 +652,7 @@ class MultiBenchmarkComparisonCalculatorTest {
             id = "b_phev",
             carId = "ev1",
             sortOrder = 0,
-            name = "RAV4 Plug-in Hybrid",
+            name = "Toyota RAV4 Plug-in Hybrid PHEV AWD",
             year = 2025,
             source = ComparisonVehicleSource.EPA_CATALOG,
             powertrain = ComparisonPowertrain.PHEV,
@@ -679,9 +678,10 @@ class MultiBenchmarkComparisonCalculatorTest {
         )
 
         val eval = state.gasComparison.benchmarkEvaluations.single()
+        val phevBreakdown = eval.phevBreakdown!!
         // 100 EV mi / 2.5 = 40 kWh * $0.15 = $6.00; 100 gas mi / 40 = 2.5 gal * $4.00 = $10.00 -> $16.00
-        assertEquals(6.00, eval.phevElectricCost, 0.01)
-        assertEquals(10.00, eval.phevGasCost, 0.01)
+        assertEquals(6.00, phevBreakdown.electricCost, 0.01)
+        assertEquals(10.00, phevBreakdown.gasCost, 0.01)
         assertEquals(16.00, eval.gasEquivalentCost, 0.01)
         assertEquals(2.5, eval.gasGallons, 0.01)
         assertNull(eval.netFuelSavings)
@@ -694,7 +694,7 @@ class MultiBenchmarkComparisonCalculatorTest {
             id = "b_phev",
             carId = "ev1",
             sortOrder = 0,
-            name = "RAV4 Plug-in Hybrid",
+            name = "Toyota RAV4 Plug-in Hybrid PHEV AWD",
             year = 2025,
             source = ComparisonVehicleSource.EPA_CATALOG,
             powertrain = ComparisonPowertrain.PHEV,
@@ -723,16 +723,77 @@ class MultiBenchmarkComparisonCalculatorTest {
         )
 
         val eval = state.gasComparison.benchmarkEvaluations.single()
+        val phevBreakdown = eval.phevBreakdown!!
         // 100 EV mi / 1.7 mi/kWh * $0.17 = $10.00
         // 100 gas mi / 32.0 MPG = 3.125 gal * $4.00 = $12.50
         assertEquals(32.0f, eval.effectiveMpg, 0.05f)
         assertEquals(20.0f, eval.winterMpgLossPct, 0.1f)
         assertTrue(eval.isWinterAdjusted)
-        assertEquals(1.70f, eval.effectiveElectricMiPerKwh!!, 0.01f)
-        assertEquals(10.00, eval.phevElectricCost, 0.01)
-        assertEquals(12.50, eval.phevGasCost, 0.01)
+        assertEquals(1.70f, phevBreakdown.effectiveElectricMiPerKwh, 0.01f)
+        assertEquals(10.00, phevBreakdown.electricCost, 0.01)
+        assertEquals(12.50, phevBreakdown.gasCost, 0.01)
         assertEquals(22.50, eval.gasEquivalentCost, 0.01)
         assertEquals(3.125, eval.gasGallons, 0.01)
+    }
+
+    @Test
+    fun phevZeroEquivalentCost_computesNegativeNetFuelSavings() {
+        val ev = evCar()
+        val phev = ComparisonBenchmark(
+            id = "b_phev_zero",
+            carId = "ev1",
+            sortOrder = 0,
+            name = "Toyota RAV4 Plug-in Hybrid PHEV AWD",
+            year = 2025,
+            source = ComparisonVehicleSource.EPA_CATALOG,
+            powertrain = ComparisonPowertrain.PHEV,
+            ratedMpg = 38f,
+            electricMiPerKwh = 2.5f,
+            evMileSharePct = 100
+        )
+        val logs = listOf(
+            OdometerLogEntity("l1", "ev1", 10_000, tsAtHour("2026-07-06", 8), "TELEMETRY"),
+            OdometerLogEntity("l2", "ev1", 10_100, tsAtHour("2026-07-06", 18), "TELEMETRY")
+        )
+        val sessions = listOf(
+            ChargingSessionEntity(
+                id = "c_pub",
+                carId = "ev1",
+                startDateMs = tsAtHour("2026-07-06", 12),
+                endDateMs = tsAtHour("2026-07-06", 13),
+                kwh = 40.0,
+                venue = "PUBLIC",
+                directCost = 10.0,
+                isSummary = false,
+                fingerprint = "fp_pub"
+            )
+        )
+        val state = InsightsCalculationEngine.computeUiState(
+            cars = listOf(ev),
+            allLogs = logs,
+            granularity = InsightsTimeGranularity.WEEKLY,
+            selectedCarId = "ev1",
+            gasPrice = 4.00f,
+            baselineMpg = 28f,
+            nowMs = tsAtHour("2026-07-08", 12),
+            chargingSessions = sessions,
+            defaultElectricityRate = 0.0f,
+            winterMpgAdjustmentEnabled = false,
+            comparisonBenchmarks = listOf(phev)
+        )
+
+        val eval = state.gasComparison.benchmarkEvaluations.single()
+        assertEquals(0.0, eval.gasEquivalentCost, 0.001)
+        assertEquals(-10.0, eval.netFuelSavings!!, 0.001)
+
+        val recomputed = MultiBenchmarkComparisonCalculator.recomputePhevForEvShare(
+            evaluation = eval,
+            evMileSharePct = 100,
+            evChargingCost = 10.0,
+            anchorMiles = 100
+        )
+        assertEquals(0.0, recomputed.gasEquivalentCost, 0.001)
+        assertEquals(-10.0, recomputed.netFuelSavings!!, 0.001)
     }
 
     @Test
@@ -753,7 +814,7 @@ class MultiBenchmarkComparisonCalculatorTest {
             id = "b_phev_100",
             carId = "ev1",
             sortOrder = 0,
-            name = "RAV4 Plug-in Hybrid",
+            name = "Toyota RAV4 Plug-in Hybrid PHEV AWD",
             year = 2025,
             source = ComparisonVehicleSource.EPA_CATALOG,
             powertrain = ComparisonPowertrain.PHEV,
@@ -779,28 +840,30 @@ class MultiBenchmarkComparisonCalculatorTest {
             comparisonBenchmarks = listOf(phev100Ev, phev60Ev)
         )
         val evOnlyEval = allState.gasComparison.benchmarkEvaluations[0]
+        val evOnlyBreakdown = evOnlyEval.phevBreakdown!!
         assertEquals(0.0, evOnlyEval.gasGallons, 0.001)
-        assertEquals(24.0, evOnlyEval.phevElectricCost, 0.01) // 300 / 2.5 * 0.20
-        assertEquals(0.0, evOnlyEval.phevGasCost, 0.01)
+        assertEquals(24.0, evOnlyBreakdown.electricCost, 0.01) // 300 / 2.5 * 0.20
+        assertEquals(0.0, evOnlyBreakdown.gasCost, 0.01)
         assertEquals(
-            com.example.car_logger.data.insights.BreakEvenResult.EvOnly,
+            BreakEvenResult.EvOnly,
             MultiBenchmarkComparisonCalculator.computeBreakEven(
                 evChargingCost = allState.gasComparison.heroAnchor!!.chargingCost,
                 gasGallons = evOnlyEval.gasGallons,
-                phevElecCost = evOnlyEval.phevElectricCost,
+                phevElecCost = evOnlyBreakdown.electricCost,
                 isPhev = true
             )
         )
 
         val alwaysEvEval = allState.gasComparison.benchmarkEvaluations[1]
+        val alwaysEvBreakdown = alwaysEvEval.phevBreakdown!!
         // 180 EV mi / 2.5 * 0.20 = $14.40 > $12.00 EV charging -> Always EV
-        assertEquals(14.40, alwaysEvEval.phevElectricCost, 0.01)
+        assertEquals(14.40, alwaysEvBreakdown.electricCost, 0.01)
         assertEquals(
-            com.example.car_logger.data.insights.BreakEvenResult.AlwaysEv,
+            BreakEvenResult.AlwaysEv,
             MultiBenchmarkComparisonCalculator.computeBreakEven(
                 evChargingCost = allState.gasComparison.heroAnchor!!.chargingCost,
                 gasGallons = alwaysEvEval.gasGallons,
-                phevElecCost = alwaysEvEval.phevElectricCost,
+                phevElecCost = alwaysEvBreakdown.electricCost,
                 isPhev = true
             )
         )
@@ -858,12 +921,13 @@ class MultiBenchmarkComparisonCalculatorTest {
             evChargingCost = 12.0,
             anchorMiles = 300
         )
-        assertEquals(alwaysEvEval.phevElectricCost, draggedTo60.phevElectricCost, 0.01)
-        assertEquals(alwaysEvEval.phevGasCost, draggedTo60.phevGasCost, 0.01)
+        val dragged60Breakdown = draggedTo60.phevBreakdown!!
+        assertEquals(alwaysEvBreakdown.electricCost, dragged60Breakdown.electricCost, 0.01)
+        assertEquals(alwaysEvBreakdown.gasCost, dragged60Breakdown.gasCost, 0.01)
         assertEquals(alwaysEvEval.gasEquivalentCost, draggedTo60.gasEquivalentCost, 0.01)
         assertEquals(alwaysEvEval.gasGallons, draggedTo60.gasGallons, 0.01)
         assertEquals(alwaysEvEval.netFuelSavings!!, draggedTo60.netFuelSavings!!, 0.01)
-        assertEquals(60, draggedTo60.evMileSharePct)
+        assertEquals(60, dragged60Breakdown.evMileSharePct)
 
         val draggedTo0 = MultiBenchmarkComparisonCalculator.recomputePhevForEvShare(
             evaluation = draggedTo60,
@@ -871,8 +935,9 @@ class MultiBenchmarkComparisonCalculatorTest {
             evChargingCost = 12.0,
             anchorMiles = 300
         )
-        assertEquals(0.0, draggedTo0.phevElectricCost, 0.01)
+        val dragged0Breakdown = draggedTo0.phevBreakdown!!
+        assertEquals(0.0, dragged0Breakdown.electricCost, 0.01)
         assertEquals(300.0 / 38.0, draggedTo0.gasGallons, 0.01)
-        assertEquals(draggedTo0.phevGasCost, draggedTo0.gasEquivalentCost, 0.01)
+        assertEquals(dragged0Breakdown.gasCost, draggedTo0.gasEquivalentCost, 0.01)
     }
 }

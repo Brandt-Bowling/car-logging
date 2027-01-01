@@ -10,7 +10,6 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.car_logger.data.insights.ComparisonPowertrain
 import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
-import com.example.car_logger.data.insights.formatBaselineMpgLabel
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.ChargingSessionDao
 import com.example.car_logger.data.local.dao.ComparisonBenchmarkDao
@@ -346,10 +345,10 @@ abstract class AppDatabase : RoomDatabase() {
             val mpg = cursor.nullableFloat("comparisonVehicleMpg")?.takeIf { it.isFinite() && it > 0f }
             if (carId == null || mpg == null) return null
 
-            val resolvedName = cursor.nullableString("comparisonVehicleName")
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
-                ?: formatBaselineMpgLabel(mpg)
+            val resolvedName = ComparisonBenchmark.resolveNameOrFallback(
+                cursor.nullableString("comparisonVehicleName"),
+                mpg
+            )
             val year = cursor.nullablePositiveInt("comparisonVehicleYear")
             val rawSource = cursor.nullableString("comparisonVehicleSource")
             val rawPowertrain = cursor.nullableString("comparisonVehiclePowertrain")

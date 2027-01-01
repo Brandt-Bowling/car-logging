@@ -11,6 +11,7 @@ import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.data.model.ComparisonBenchmark
 import com.example.car_logger.data.model.MaintenanceRecord
 import com.example.car_logger.services.ElectricityImportParser
 import java.time.Instant
@@ -118,7 +119,7 @@ object VehicleInsightsBentoCalculator {
         val useCustomGasPrice: Boolean,
         val gasPriceStateCode: String?,
         val winterMpgAdjustmentEnabled: Boolean,
-        val comparisonBenchmarks: List<com.example.car_logger.data.model.ComparisonBenchmark> = emptyList()
+        val comparisonBenchmarks: List<ComparisonBenchmark> = emptyList()
     )
 
     fun compute(
@@ -138,7 +139,7 @@ object VehicleInsightsBentoCalculator {
         useCustomGasPrice: Boolean = false,
         gasPriceStateCode: String? = null,
         winterMpgAdjustmentEnabled: Boolean = false,
-        comparisonBenchmarks: List<com.example.car_logger.data.model.ComparisonBenchmark> = emptyList()
+        comparisonBenchmarks: List<ComparisonBenchmark> = emptyList()
     ): VehicleInsightsBentoState {
         if (targetCar == null) return VehicleInsightsBentoState()
 
@@ -369,11 +370,15 @@ object VehicleInsightsBentoCalculator {
             gasPriceIsStale = carState.gasPriceIsStale,
             gasPriceAsOfDateIso = carState.gasPriceAsOfDateIso,
             baselineMpg = carComparisonItem?.effectiveBaselineMpg ?: ratedBaselineMpg,
-            comparisonVehicleLabel = targetCar.effectiveComparisonVehicleDisplay,
+            comparisonVehicleLabel = if (carComparisonItem?.hasAssignedComparisonVehicle == true) {
+                carComparisonItem.comparisonVehicleLabel
+            } else {
+                targetCar.effectiveComparisonVehicleDisplay
+            },
             ratedBaselineMpg = ratedBaselineMpg,
             winterMpgLossPct = carComparisonItem?.winterMpgLossPct ?: 0f,
             winterAdjustmentEnabled = input.winterMpgAdjustmentEnabled,
-            comparisonPowertrain = targetCar.effectiveComparisonPowertrain
+            comparisonPowertrain = carComparisonItem?.comparisonPowertrain ?: targetCar.effectiveComparisonPowertrain
         )
     }
 

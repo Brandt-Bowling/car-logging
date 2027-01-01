@@ -1,16 +1,21 @@
 package com.example.car_logger.insights
 
 import com.example.car_logger.data.insights.ComparisonPowertrain
+import com.example.car_logger.data.insights.ElectricEfficiencyParseResult
+import com.example.car_logger.data.insights.EvMileShareParseResult
 import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.data.model.ComparisonBenchmark
 import com.example.car_logger.data.vehicle.ComparisonVehicleSource
 import com.example.car_logger.data.vehicle.EpaCatalogVehicle
+import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonPickerTarget
 import com.example.car_logger.ui.screens.home.tabs.insights.comparisonSourceBadgeLabel
 import com.example.car_logger.ui.screens.home.tabs.insights.formatEditableMpg
 import com.example.car_logger.ui.screens.home.tabs.insights.formatEpaCatalogSubtitle
 import com.example.car_logger.ui.screens.home.tabs.insights.formatJanPreviewMpg
 import com.example.car_logger.ui.screens.home.tabs.insights.formatWinterSettingsSummary
 import com.example.car_logger.ui.screens.home.tabs.insights.isCatalogVehicleSelected
+import com.example.car_logger.ui.screens.home.tabs.insights.isCatalogVehicleSelectedForTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -284,36 +289,76 @@ class ComparisonVehiclePickerHelpersTest {
     @Test
     fun parseElectricMiPerKwhInput_validatesPositiveFiniteFloatAndBlankDefault() {
         assertEquals(
-            com.example.car_logger.ui.screens.home.tabs.insights.ElectricEfficiencyParseResult.Empty,
-            com.example.car_logger.ui.screens.home.tabs.insights.parseElectricMiPerKwhInput("   ")
+            ElectricEfficiencyParseResult.Empty,
+            WinterMpgDegradationCalculator.parseElectricMiPerKwhInput("   ")
         )
         assertEquals(
-            com.example.car_logger.ui.screens.home.tabs.insights.ElectricEfficiencyParseResult.Valid(3.2f),
-            com.example.car_logger.ui.screens.home.tabs.insights.parseElectricMiPerKwhInput("3.2")
+            ElectricEfficiencyParseResult.Valid(3.2f),
+            WinterMpgDegradationCalculator.parseElectricMiPerKwhInput("3.2")
         )
         assertEquals(
-            com.example.car_logger.ui.screens.home.tabs.insights.ElectricEfficiencyParseResult.Valid(4f),
-            com.example.car_logger.ui.screens.home.tabs.insights.parseElectricMiPerKwhInput(" 4 ")
+            ElectricEfficiencyParseResult.Valid(4f),
+            WinterMpgDegradationCalculator.parseElectricMiPerKwhInput(" 4 ")
         )
         assertTrue(
-            com.example.car_logger.ui.screens.home.tabs.insights.parseElectricMiPerKwhInput("0")
-                is com.example.car_logger.ui.screens.home.tabs.insights.ElectricEfficiencyParseResult.Invalid
+            WinterMpgDegradationCalculator.parseElectricMiPerKwhInput("0")
+                is ElectricEfficiencyParseResult.Invalid
         )
         assertTrue(
-            com.example.car_logger.ui.screens.home.tabs.insights.parseElectricMiPerKwhInput("-2.5")
-                is com.example.car_logger.ui.screens.home.tabs.insights.ElectricEfficiencyParseResult.Invalid
+            WinterMpgDegradationCalculator.parseElectricMiPerKwhInput("-2.5")
+                is ElectricEfficiencyParseResult.Invalid
         )
         assertTrue(
-            com.example.car_logger.ui.screens.home.tabs.insights.parseElectricMiPerKwhInput("abc")
-                is com.example.car_logger.ui.screens.home.tabs.insights.ElectricEfficiencyParseResult.Invalid
+            WinterMpgDegradationCalculator.parseElectricMiPerKwhInput("abc")
+                is ElectricEfficiencyParseResult.Invalid
         )
         assertTrue(
-            com.example.car_logger.ui.screens.home.tabs.insights.parseElectricMiPerKwhInput("NaN")
-                is com.example.car_logger.ui.screens.home.tabs.insights.ElectricEfficiencyParseResult.Invalid
+            WinterMpgDegradationCalculator.parseElectricMiPerKwhInput("NaN")
+                is ElectricEfficiencyParseResult.Invalid
         )
         assertTrue(
-            com.example.car_logger.ui.screens.home.tabs.insights.parseElectricMiPerKwhInput("Infinity")
-                is com.example.car_logger.ui.screens.home.tabs.insights.ElectricEfficiencyParseResult.Invalid
+            WinterMpgDegradationCalculator.parseElectricMiPerKwhInput("Infinity")
+                is ElectricEfficiencyParseResult.Invalid
+        )
+    }
+
+    @Test
+    fun parseEvMileSharePctInput_validatesIntegerBoundsAndBlankDefault() {
+        assertEquals(
+            EvMileShareParseResult.Empty,
+            WinterMpgDegradationCalculator.parseEvMileSharePctInput("")
+        )
+        assertEquals(
+            EvMileShareParseResult.Empty,
+            WinterMpgDegradationCalculator.parseEvMileSharePctInput("   ")
+        )
+        assertEquals(
+            EvMileShareParseResult.Valid(0),
+            WinterMpgDegradationCalculator.parseEvMileSharePctInput("0")
+        )
+        assertEquals(
+            EvMileShareParseResult.Valid(65),
+            WinterMpgDegradationCalculator.parseEvMileSharePctInput(" 65 ")
+        )
+        assertEquals(
+            EvMileShareParseResult.Valid(100),
+            WinterMpgDegradationCalculator.parseEvMileSharePctInput("100")
+        )
+        assertTrue(
+            WinterMpgDegradationCalculator.parseEvMileSharePctInput("-1")
+                is EvMileShareParseResult.Invalid
+        )
+        assertTrue(
+            WinterMpgDegradationCalculator.parseEvMileSharePctInput("101")
+                is EvMileShareParseResult.Invalid
+        )
+        assertTrue(
+            WinterMpgDegradationCalculator.parseEvMileSharePctInput("50.5")
+                is EvMileShareParseResult.Invalid
+        )
+        assertTrue(
+            WinterMpgDegradationCalculator.parseEvMileSharePctInput("abc")
+                is EvMileShareParseResult.Invalid
         )
     }
 
@@ -325,9 +370,9 @@ class ComparisonVehiclePickerHelpersTest {
             mpg = 39f,
             source = ComparisonVehicleSource.EPA_CATALOG.storageValue
         )
-        val addTarget = com.example.car_logger.ui.screens.home.tabs.insights.ComparisonPickerTarget.Add(carWithEscape.id)
+        val addTarget = ComparisonPickerTarget.Add(carWithEscape.id)
         assertFalse(
-            com.example.car_logger.ui.screens.home.tabs.insights.isCatalogVehicleSelectedForTarget(
+            isCatalogVehicleSelectedForTarget(
                 car = carWithEscape,
                 pickerTarget = addTarget,
                 vehicle = escapeHybrid
@@ -341,10 +386,10 @@ class ComparisonVehiclePickerHelpersTest {
             trim = "AWD",
             combinedMpg = 40f
         )
-        val replaceTarget = com.example.car_logger.ui.screens.home.tabs.insights.ComparisonPickerTarget.Replace(
+        val replaceTarget = ComparisonPickerTarget.Replace(
             carId = carWithEscape.id,
             targetBenchmarkId = "slot_1",
-            currentBenchmark = com.example.car_logger.data.model.ComparisonBenchmark(
+            currentBenchmark = ComparisonBenchmark(
                 id = "slot_1",
                 carId = carWithEscape.id,
                 sortOrder = 1,
@@ -356,14 +401,14 @@ class ComparisonVehiclePickerHelpersTest {
             )
         )
         assertTrue(
-            com.example.car_logger.ui.screens.home.tabs.insights.isCatalogVehicleSelectedForTarget(
+            isCatalogVehicleSelectedForTarget(
                 car = carWithEscape,
                 pickerTarget = replaceTarget,
                 vehicle = rav4
             )
         )
         assertFalse(
-            com.example.car_logger.ui.screens.home.tabs.insights.isCatalogVehicleSelectedForTarget(
+            isCatalogVehicleSelectedForTarget(
                 car = carWithEscape,
                 pickerTarget = replaceTarget,
                 vehicle = escapeHybrid

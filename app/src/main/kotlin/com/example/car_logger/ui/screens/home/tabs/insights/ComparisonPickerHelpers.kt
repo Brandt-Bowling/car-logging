@@ -5,23 +5,6 @@ import com.example.car_logger.data.vehicle.ComparisonVehicleSource
 import com.example.car_logger.data.vehicle.EpaCatalogVehicle
 import kotlin.math.abs
 
-sealed interface ElectricEfficiencyParseResult {
-    data object Empty : ElectricEfficiencyParseResult
-    data class Valid(val value: Float) : ElectricEfficiencyParseResult
-    data class Invalid(val message: String) : ElectricEfficiencyParseResult
-}
-
-internal fun parseElectricMiPerKwhInput(raw: String): ElectricEfficiencyParseResult {
-    val trimmed = raw.trim()
-    val parsed = trimmed.toFloatOrNull()
-    return when {
-        trimmed.isEmpty() -> ElectricEfficiencyParseResult.Empty
-        parsed == null || !parsed.isFinite() || parsed <= 0f ->
-            ElectricEfficiencyParseResult.Invalid("Enter mi/kWh above 0")
-        else -> ElectricEfficiencyParseResult.Valid(parsed)
-    }
-}
-
 internal fun isCatalogVehicleSelectedForTarget(
     car: Car,
     pickerTarget: ComparisonPickerTarget?,

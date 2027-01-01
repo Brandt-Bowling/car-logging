@@ -20,6 +20,7 @@ import com.example.car_logger.data.local.LocalReceiptAttachmentRepository
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.ChargingSessionDao
+import com.example.car_logger.data.local.dao.ComparisonBenchmarkDao
 import com.example.car_logger.data.local.dao.FuelFillUpDao
 import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.dao.GloveboxDao
@@ -88,7 +89,7 @@ class VehicleDetailsViewModel(
     internal val localReceiptAttachmentRepository: LocalReceiptAttachmentRepository,
     internal val geminiAiService: GeminiAiService,
     internal val driveReceiptSyncUseCase: DriveReceiptSyncUseCase,
-    private val comparisonBenchmarkDao: com.example.car_logger.data.local.dao.ComparisonBenchmarkDao? = null
+    private val comparisonBenchmarkDao: ComparisonBenchmarkDao? = null
 ) : ViewModel() {
 
     private val chargingActionService = ChargingSessionActionService(chargingSessionDao)

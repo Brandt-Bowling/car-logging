@@ -28,6 +28,7 @@ import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,15 +46,20 @@ import com.example.car_logger.services.ComparisonPresetPack
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
 import com.example.car_logger.ui.theme.ExpressiveThemeTokens
 
+@Immutable
+internal data class ComparisonFooterCallbacks(
+    val onAddComparison: () -> Unit,
+    val onApplyPresetPack: (ComparisonPresetPack) -> Unit,
+    val onAddArchetype: (ComparisonPowertrain) -> Unit,
+    val onToggleWinter: () -> Unit,
+    val onResetToDefault: () -> Unit
+)
+
 @Composable
 internal fun ComparisonSplitButtonFooter(
     currentBenchmarks: List<ComparisonBenchmark>,
     winterEnabled: Boolean,
-    onAddComparison: () -> Unit,
-    onApplyPresetPack: (ComparisonPresetPack) -> Unit,
-    onAddArchetype: (ComparisonPowertrain) -> Unit,
-    onToggleWinter: () -> Unit,
-    onResetToDefault: () -> Unit,
+    callbacks: ComparisonFooterCallbacks,
     modifier: Modifier = Modifier
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -63,14 +69,11 @@ internal fun ComparisonSplitButtonFooter(
         label = "comparison_split_chevron"
     )
     val buttonHeight = SplitButtonDefaults.SmallContainerHeight
-    val nextGas = remember(currentBenchmarks) {
-        ComparisonBenchmarkPresets.nextArchetypeSelection(ComparisonPowertrain.GAS, currentBenchmarks)
-    }
-    val nextHev = remember(currentBenchmarks) {
-        ComparisonBenchmarkPresets.nextArchetypeSelection(ComparisonPowertrain.HYBRID, currentBenchmarks)
-    }
-    val nextPhev = remember(currentBenchmarks) {
-        ComparisonBenchmarkPresets.nextArchetypeSelection(ComparisonPowertrain.PHEV, currentBenchmarks)
+    val nextArchetypeNames = remember(currentBenchmarks) {
+        ComparisonPowertrain.entries.associateWith { powertrain ->
+            ComparisonBenchmarkPresets.nextArchetypeSelection(powertrain, currentBenchmarks)
+                ?.let { GasComparisonDisplayFormatter.formatShortBenchmarkName(it.name) }
+        }
     }
 
     Box(
@@ -83,7 +86,7 @@ internal fun ComparisonSplitButtonFooter(
             spacing = SplitButtonDefaults.Spacing,
             leadingButton = {
                 SplitButtonDefaults.TonalLeadingButton(
-                    onClick = onAddComparison,
+                    onClick = callbacks.onAddComparison,
                     shapes = SplitButtonDefaults.leadingButtonShapesFor(buttonHeight),
                     contentPadding = SplitButtonDefaults.leadingButtonContentPaddingFor(buttonHeight),
                     modifier = Modifier.height(buttonHeight)
@@ -122,14 +125,9 @@ internal fun ComparisonSplitButtonFooter(
                     QuickPresetsDropdownMenu(
                         expanded = menuExpanded,
                         winterEnabled = winterEnabled,
-                        nextGasName = nextGas?.let { GasComparisonDisplayFormatter.formatShortBenchmarkName(it.name) },
-                        nextHevName = nextHev?.let { GasComparisonDisplayFormatter.formatShortBenchmarkName(it.name) },
-                        nextPhevName = nextPhev?.let { GasComparisonDisplayFormatter.formatShortBenchmarkName(it.name) },
+                        nextArchetypeNames = nextArchetypeNames,
                         onDismiss = { menuExpanded = false },
-                        onApplyPresetPack = onApplyPresetPack,
-                        onAddArchetype = onAddArchetype,
-                        onToggleWinter = onToggleWinter,
-                        onResetToDefault = onResetToDefault
+                        callbacks = callbacks
                     )
                 }
             }
@@ -141,14 +139,9 @@ internal fun ComparisonSplitButtonFooter(
 private fun QuickPresetsDropdownMenu(
     expanded: Boolean,
     winterEnabled: Boolean,
-    nextGasName: String?,
-    nextHevName: String?,
-    nextPhevName: String?,
+    nextArchetypeNames: Map<ComparisonPowertrain, String?>,
     onDismiss: () -> Unit,
-    onApplyPresetPack: (ComparisonPresetPack) -> Unit,
-    onAddArchetype: (ComparisonPowertrain) -> Unit,
-    onToggleWinter: () -> Unit,
-    onResetToDefault: () -> Unit
+    callbacks: ComparisonFooterCallbacks
 ) {
     DropdownMenu(
         expanded = expanded,
@@ -190,7 +183,7 @@ private fun QuickPresetsDropdownMenu(
                 leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 onClick = {
                     onDismiss()
-                    onApplyPresetPack(pack)
+                    callbacks.onApplyPresetPack(pack)
                 }
             )
         }
@@ -202,12 +195,9 @@ private fun QuickPresetsDropdownMenu(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
         )
-        val archetypeItems = listOf(
-            Triple(ComparisonPowertrain.GAS, "+ ICE", nextGasName),
-            Triple(ComparisonPowertrain.HYBRID, "+ HEV", nextHevName),
-            Triple(ComparisonPowertrain.PHEV, "+ PHEV", nextPhevName)
-        )
-        archetypeItems.forEach { (powertrain, label, candidateName) ->
+        ComparisonPowertrain.entries.forEach { powertrain ->
+            val candidateName = nextArchetypeNames[powertrain]
+            val label = "+ ${GasComparisonDisplayFormatter.formatPowertrainBadge(powertrain)}"
             DropdownMenuItem(
                 text = {
                     Text(
@@ -221,7 +211,7 @@ private fun QuickPresetsDropdownMenu(
                 enabled = candidateName != null,
                 onClick = {
                     onDismiss()
-                    onAddArchetype(powertrain)
+                    callbacks.onAddArchetype(powertrain)
                 }
             )
         }
@@ -251,7 +241,7 @@ private fun QuickPresetsDropdownMenu(
             },
             onClick = {
                 onDismiss()
-                onToggleWinter()
+                callbacks.onToggleWinter()
             }
         )
         DropdownMenuItem(
@@ -266,7 +256,7 @@ private fun QuickPresetsDropdownMenu(
             leadingIcon = { Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp)) },
             onClick = {
                 onDismiss()
-                onResetToDefault()
+                callbacks.onResetToDefault()
             }
         )
     }

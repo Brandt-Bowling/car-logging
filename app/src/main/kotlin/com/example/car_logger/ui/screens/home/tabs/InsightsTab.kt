@@ -376,7 +376,6 @@ private fun GasComparisonSection(
     ) {
         GasComparisonCardCallbacks(
             onOpenEditSheet = onOpenEditSheet,
-            onOpenComparisonVehiclePicker = onOpenAddComparisonPicker,
             onToggleWinterMpgAdjustment = actions.onSetWinterMpgAdjustmentEnabled,
             onUpdatePhevEvSharePct = actions.onUpdatePhevEvSharePct,
             onOpenAddComparisonPicker = onOpenAddComparisonPicker,
@@ -442,10 +441,21 @@ private fun InsightsTabSheetsHost(
         )
     }
 
-    sheetsState.comparisonPickerTarget?.let { pickerTarget ->
-        val targetCar = activeCars.find { it.id == pickerTarget.carId }
+    sheetsState.comparisonPickerTarget?.let { rawPickerTarget ->
+        val targetCar = activeCars.find { it.id == rawPickerTarget.carId }
         if (targetCar != null) {
-            val pickerCallbacks = remember(pickerTarget, actions, sheetsCallbacks) {
+            val effectivePickerTarget = remember(rawPickerTarget, state.gasComparison.benchmarkEvaluations) {
+                if (rawPickerTarget is ComparisonPickerTarget.Replace) {
+                    val liveBenchmark = state.gasComparison.benchmarkEvaluations
+                        .firstOrNull { it.benchmark.id == rawPickerTarget.targetBenchmarkId }
+                        ?.benchmark
+                        ?: rawPickerTarget.currentBenchmark
+                    rawPickerTarget.copy(currentBenchmark = liveBenchmark)
+                } else {
+                    rawPickerTarget
+                }
+            }
+            val pickerCallbacks = remember(effectivePickerTarget, actions, sheetsCallbacks) {
                 ComparisonPickerCallbacks(
                     onSearchQueryChange = actions.onSearchComparisonCatalog,
                     onOpenLiveLookup = actions.onOpenLiveComparisonLookup,
@@ -456,26 +466,30 @@ private fun InsightsTabSheetsHost(
                     onRetryLiveLookup = actions.onRetryLiveComparisonLookup,
                     onDismiss = sheetsCallbacks.onDismissComparisonVehiclePicker,
                     onSaveSelection = { selection ->
-                        when (pickerTarget) {
+                        when (effectivePickerTarget) {
                             is ComparisonPickerTarget.Add ->
-                                actions.onAddComparisonBenchmark(pickerTarget.carId, selection)
+                                actions.onAddComparisonBenchmark(effectivePickerTarget.carId, selection)
                             is ComparisonPickerTarget.Replace ->
                                 actions.onSwapComparisonBenchmark(
-                                    pickerTarget.carId,
-                                    pickerTarget.targetBenchmarkId,
+                                    effectivePickerTarget.carId,
+                                    effectivePickerTarget.targetBenchmarkId,
                                     selection
                                 )
                         }
                         sheetsCallbacks.onDismissComparisonVehiclePicker()
                     },
                     onResetToFallback = {
-                        actions.onClearVehicleComparisonVehicle(pickerTarget.carId)
+                        actions.onClearVehicleComparisonVehicle(effectivePickerTarget.carId)
                         sheetsCallbacks.onDismissComparisonVehiclePicker()
                     },
                     onUpdateFallbackBaselineMpg = actions.onUpdateBaselineMpg,
                     onToggleWinterMpgAdjustment = actions.onSetWinterMpgAdjustmentEnabled,
                     onUpdateVehicleWinterSettings = { powertrain, winterLossPct ->
-                        actions.onUpdateVehicleComparisonWinterSettings(pickerTarget.carId, powertrain, winterLossPct)
+                        actions.onUpdateVehicleComparisonWinterSettings(
+                            effectivePickerTarget.carId,
+                            powertrain,
+                            winterLossPct
+                        )
                     }
                 )
             }
@@ -486,7 +500,7 @@ private fun InsightsTabSheetsHost(
                 callbacks = pickerCallbacks,
                 gasPriceStateCode = state.gasPriceStateCode,
                 winterAdjustmentEnabled = state.winterMpgAdjustmentEnabled,
-                pickerTarget = pickerTarget
+                pickerTarget = effectivePickerTarget
             )
         }
     }

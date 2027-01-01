@@ -7,7 +7,6 @@ import com.example.car_logger.BuildConfig
 import com.example.car_logger.data.gas.UsStateCatalog
 import com.example.car_logger.data.insights.ComparisonPowertrain
 import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
-import com.example.car_logger.data.insights.formatBaselineMpgLabel
 import com.example.car_logger.data.local.AppDatabase
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.dao.CarDao
@@ -506,25 +505,30 @@ data class ComparisonBenchmarkBackup(
     val evMileSharePct: Int = ComparisonBenchmark.DEFAULT_EV_MILE_SHARE_PCT,
     val customWinterLossPct: Float? = null
 ) {
-    fun toEntity(): ComparisonBenchmarkEntity = ComparisonBenchmarkEntity(
-        id = id.trim(),
-        carId = carId,
-        sortOrder = sortOrder,
-        name = name.trim(),
-        year = year?.takeIf { it > 0 },
-        source = ComparisonBenchmarkEntity.normalizeSource(source).storageValue,
-        powertrain = (
-            ComparisonPowertrain.fromStorageValue(powertrain)
-                ?: ComparisonPowertrain.inferFromText(name)
-            ).storageValue,
-        ratedMpg = ratedMpg,
-        electricMiPerKwh = electricMiPerKwh?.takeIf { it.isFinite() && it > 0f },
-        evMileSharePct = evMileSharePct.coerceIn(
-            ComparisonBenchmark.MIN_EV_MILE_SHARE_PCT,
-            ComparisonBenchmark.MAX_EV_MILE_SHARE_PCT
-        ),
-        customWinterLossPct = WinterMpgDegradationCalculator.sanitizeCustomWinterLossPct(customWinterLossPct)
-    )
+    fun toEntity(): ComparisonBenchmarkEntity {
+        val resolvedPowertrain = ComparisonPowertrain.fromStorageValue(powertrain)
+            ?: ComparisonPowertrain.inferFromText(name)
+        return ComparisonBenchmarkEntity(
+            id = id.trim(),
+            carId = carId,
+            sortOrder = sortOrder,
+            name = name.trim(),
+            year = year?.takeIf { it > 0 },
+            source = ComparisonBenchmarkEntity.normalizeSource(source).storageValue,
+            powertrain = resolvedPowertrain.storageValue,
+            ratedMpg = ratedMpg,
+            electricMiPerKwh = if (resolvedPowertrain == ComparisonPowertrain.PHEV) {
+                electricMiPerKwh?.takeIf { it.isFinite() && it > 0f }
+            } else {
+                null
+            },
+            evMileSharePct = evMileSharePct.coerceIn(
+                ComparisonBenchmark.MIN_EV_MILE_SHARE_PCT,
+                ComparisonBenchmark.MAX_EV_MILE_SHARE_PCT
+            ),
+            customWinterLossPct = WinterMpgDegradationCalculator.sanitizeCustomWinterLossPct(customWinterLossPct)
+        )
+    }
 
     companion object {
         fun fromEntity(entity: ComparisonBenchmarkEntity): ComparisonBenchmarkBackup = ComparisonBenchmarkBackup(
@@ -648,13 +652,14 @@ object GarageBackupManager {
                 }
             }
             .distinctBy { it.dateIso }
-        val sanitizedBenchmarks = sanitizeComparisonBenchmarks(
+        val (sanitizedBenchmarks, explicitSlotZeroByCarId) = sanitizeComparisonBenchmarks(
             rawBenchmarks = payload.comparisonBenchmarks,
             sanitizedCars = sanitizedCars,
             validCarIds = validCarIds
         )
+        val mirroredCars = mirrorSlotZeroBenchmarks(sanitizedCars, explicitSlotZeroByCarId)
         return payload.copy(
-            cars = sanitizedCars,
+            cars = mirroredCars,
             maintenanceRecords = payload.maintenanceRecords.filter { it.carId in validCarIds },
             tires = payload.tires.filter { it.carId in validCarIds },
             gloveboxes = payload.gloveboxes.filter { it.carId in validCarIds },
@@ -669,7 +674,7 @@ object GarageBackupManager {
         rawBenchmarks: List<ComparisonBenchmarkBackup>,
         sanitizedCars: List<CarBackup>,
         validCarIds: Set<String>
-    ): List<ComparisonBenchmarkBackup> {
+    ): Pair<List<ComparisonBenchmarkBackup>, Map<String, ComparisonBenchmark>> {
         val normalizedExplicit = rawBenchmarks
             .mapNotNull { sanitizeSingleComparisonBenchmark(it, validCarIds) }
             .distinctBy { it.id }
@@ -680,13 +685,20 @@ object GarageBackupManager {
             items.sortedBy { it.sortOrder }
                 .mapIndexed { index, item -> item.copy(sortOrder = index) }
         }
+        val explicitSlotZeroByCarId = orderedExplicit
+            .groupBy { it.carId }
+            .mapNotNull { (carId, items) ->
+                items.minByOrNull { it.sortOrder }?.let { carId to it.toEntity().toModel() }
+            }
+            .toMap()
         val synthesizedLegacy = sanitizedCars
             .filter { it.id !in carsWithBenchmarks }
             .mapNotNull(::synthesizeLegacyComparisonBenchmark)
 
-        return (orderedExplicit + synthesizedLegacy)
+        val merged = (orderedExplicit + synthesizedLegacy)
             .distinctBy { it.id }
             .sortedWith(compareBy<ComparisonBenchmarkBackup> { it.carId }.thenBy { it.sortOrder })
+        return merged to explicitSlotZeroByCarId
     }
 
     private fun sanitizeSingleComparisonBenchmark(
@@ -698,7 +710,7 @@ object GarageBackupManager {
         val hasValidMpg = benchmark.ratedMpg.isFinite() && benchmark.ratedMpg > 0f
         if (!hasValidKey || !hasValidMpg) return null
 
-        val resolvedName = resolveComparisonBenchmarkName(benchmark.name, benchmark.ratedMpg)
+        val resolvedName = ComparisonBenchmark.resolveNameOrFallback(benchmark.name, benchmark.ratedMpg)
         val resolvedPowertrain = ComparisonPowertrain.fromStorageValue(benchmark.powertrain)
             ?: ComparisonPowertrain.inferFromText(resolvedName)
         return benchmark.copy(
@@ -707,7 +719,11 @@ object GarageBackupManager {
             year = benchmark.year?.takeIf { it > 0 },
             source = ComparisonBenchmarkEntity.normalizeSource(benchmark.source).storageValue,
             powertrain = resolvedPowertrain.storageValue,
-            electricMiPerKwh = benchmark.electricMiPerKwh?.takeIf { it.isFinite() && it > 0f },
+            electricMiPerKwh = if (resolvedPowertrain == ComparisonPowertrain.PHEV) {
+                benchmark.electricMiPerKwh?.takeIf { it.isFinite() && it > 0f }
+            } else {
+                null
+            },
             evMileSharePct = benchmark.evMileSharePct.coerceIn(
                 ComparisonBenchmark.MIN_EV_MILE_SHARE_PCT,
                 ComparisonBenchmark.MAX_EV_MILE_SHARE_PCT
@@ -719,7 +735,7 @@ object GarageBackupManager {
 
     private fun synthesizeLegacyComparisonBenchmark(car: CarBackup): ComparisonBenchmarkBackup? {
         val legacyMpg = car.comparisonVehicleMpg?.takeIf { it.isFinite() && it > 0f } ?: return null
-        val resolvedName = resolveComparisonBenchmarkName(car.comparisonVehicleName, legacyMpg)
+        val resolvedName = ComparisonBenchmark.resolveNameOrFallback(car.comparisonVehicleName, legacyMpg)
         val resolvedPowertrain = ComparisonPowertrain.fromStorageValue(car.comparisonVehiclePowertrain)
             ?: ComparisonPowertrain.inferFromText(resolvedName)
         return ComparisonBenchmarkBackup(
@@ -737,11 +753,6 @@ object GarageBackupManager {
         )
     }
 
-    private fun resolveComparisonBenchmarkName(rawName: String?, ratedMpg: Float): String = rawName
-        ?.trim()
-        ?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
-        ?: formatBaselineMpgLabel(ratedMpg)
-
     private fun exportCarsWithMirroredBenchmarks(
         rawCars: List<CarEntity>,
         rawBenchmarks: List<ComparisonBenchmarkEntity>
@@ -749,19 +760,26 @@ object GarageBackupManager {
         val slotZeroByCarId = rawBenchmarks
             .filter { it.ratedMpg.isFinite() && it.ratedMpg > 0f }
             .groupBy { it.carId }
-            .mapValues { (_, list) -> list.minByOrNull { it.sortOrder } }
-        return rawCars.map { entity ->
-            val carBackup = CarBackup.fromEntity(entity)
-            val slotZero = slotZeroByCarId[entity.id]?.toModel() ?: return@map carBackup
-            carBackup.copy(
-                comparisonVehicleName = slotZero.name,
-                comparisonVehicleMpg = slotZero.ratedMpg,
-                comparisonVehicleYear = slotZero.year,
-                comparisonVehicleSource = slotZero.source.storageValue,
-                comparisonVehiclePowertrain = slotZero.powertrain.storageValue,
-                comparisonVehicleWinterLossPct = slotZero.sanitizedCustomWinterLossPct
-            )
-        }
+            .mapNotNull { (carId, list) ->
+                list.minByOrNull { it.sortOrder }?.toModel()?.let { carId to it }
+            }
+            .toMap()
+        return mirrorSlotZeroBenchmarks(rawCars.map(CarBackup::fromEntity), slotZeroByCarId)
+    }
+
+    private fun mirrorSlotZeroBenchmarks(
+        cars: List<CarBackup>,
+        slotZeroByCarId: Map<String, ComparisonBenchmark>
+    ): List<CarBackup> = cars.map { carBackup ->
+        val slotZero = slotZeroByCarId[carBackup.id] ?: return@map carBackup
+        carBackup.copy(
+            comparisonVehicleName = slotZero.name,
+            comparisonVehicleMpg = slotZero.ratedMpg,
+            comparisonVehicleYear = slotZero.year,
+            comparisonVehicleSource = slotZero.source.storageValue,
+            comparisonVehiclePowertrain = slotZero.powertrain.storageValue,
+            comparisonVehicleWinterLossPct = slotZero.sanitizedCustomWinterLossPct
+        )
     }
 
     internal class BackupDaos(

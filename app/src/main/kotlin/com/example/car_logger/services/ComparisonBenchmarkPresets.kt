@@ -1,10 +1,7 @@
 package com.example.car_logger.services
 
 import com.example.car_logger.data.insights.ComparisonPowertrain
-import com.example.car_logger.data.insights.MultiBenchmarkComparisonCalculator
 import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
-import com.example.car_logger.data.local.dao.CarDao
-import com.example.car_logger.data.local.dao.ComparisonBenchmarkDao
 import com.example.car_logger.data.model.ComparisonBenchmark
 import com.example.car_logger.data.vehicle.ComparisonVehicleSelection
 import com.example.car_logger.data.vehicle.ComparisonVehicleSource
@@ -37,8 +34,17 @@ object ComparisonBenchmarkPresets {
 
     private val WHITESPACE_REGEX = Regex("\\s+")
 
+    internal val DEFAULT_ICE_SELECTION = epaSelection("Ford Explorer 2.3L EcoBoost AWD", 23f, ComparisonPowertrain.GAS)
+    internal val DEFAULT_HYBRID_SELECTION = epaSelection("Toyota RAV4 Hybrid AWD", 40f, ComparisonPowertrain.HYBRID)
+    internal val DEFAULT_PHEV_SELECTION = epaSelection(
+        "Toyota RAV4 Plug-in Hybrid PHEV AWD",
+        38f,
+        ComparisonPowertrain.PHEV,
+        electricMiPerKwh = WinterMpgDegradationCalculator.DEFAULT_PHEV_ELECTRIC_MI_PER_KWH
+    )
+
     private val gasArchetypes = listOf(
-        epaSelection("Ford Explorer 2.3L EcoBoost AWD", 23f, ComparisonPowertrain.GAS),
+        DEFAULT_ICE_SELECTION,
         epaSelection("Honda Odyssey 3.5L V6 FWD", 22f, ComparisonPowertrain.GAS),
         epaSelection("Chevrolet Equinox 1.5L Turbo FWD", 28f, ComparisonPowertrain.GAS),
         epaSelection("Honda Civic 1.5L Turbo Sedan", 36f, ComparisonPowertrain.GAS),
@@ -47,7 +53,7 @@ object ComparisonBenchmarkPresets {
     )
 
     private val hybridArchetypes = listOf(
-        epaSelection("Toyota RAV4 Hybrid AWD", 40f, ComparisonPowertrain.HYBRID),
+        DEFAULT_HYBRID_SELECTION,
         epaSelection("Toyota Prius FWD", 57f, ComparisonPowertrain.HYBRID),
         epaSelection("Ford Escape HEV FWD", 39f, ComparisonPowertrain.HYBRID),
         epaSelection("Toyota Camry Hybrid LE FWD", 51f, ComparisonPowertrain.HYBRID),
@@ -56,7 +62,7 @@ object ComparisonBenchmarkPresets {
     )
 
     private val phevArchetypes = listOf(
-        epaSelection("Toyota RAV4 Plug-in Hybrid", 38f, ComparisonPowertrain.PHEV, electricMiPerKwh = 2.7f),
+        DEFAULT_PHEV_SELECTION,
         epaSelection("Toyota Prius Plug-in Hybrid PHEV FWD", 52f, ComparisonPowertrain.PHEV, electricMiPerKwh = 3.8f),
         epaSelection("Ford Escape Plug-in Hybrid PHEV FWD", 40f, ComparisonPowertrain.PHEV, electricMiPerKwh = 3.0f),
         epaSelection("Jeep Wrangler 4xe PHEV 4WD", 20f, ComparisonPowertrain.PHEV, electricMiPerKwh = 1.5f),
@@ -64,8 +70,14 @@ object ComparisonBenchmarkPresets {
         epaSelection("Hyundai Tucson Plug-in Hybrid PHEV AWD", 35f, ComparisonPowertrain.PHEV, electricMiPerKwh = 2.4f)
     )
 
+    internal fun allArchetypeSelections(): List<ComparisonVehicleSelection> = gasArchetypes + hybridArchetypes + phevArchetypes
+
     fun benchmarksForPack(carId: String, pack: ComparisonPresetPack): List<ComparisonBenchmark> = when (pack) {
-        ComparisonPresetPack.THREE_TIER_MIX -> MultiBenchmarkComparisonCalculator.defaultLineupForCar(carId)
+        ComparisonPresetPack.THREE_TIER_MIX -> listOf(
+            benchmarkFromSelection(carId, "default_${carId}_ice", 0, DEFAULT_ICE_SELECTION),
+            benchmarkFromSelection(carId, "default_${carId}_hev", 1, DEFAULT_HYBRID_SELECTION),
+            benchmarkFromSelection(carId, "default_${carId}_phev", 2, DEFAULT_PHEV_SELECTION)
+        )
         ComparisonPresetPack.SUV_AND_TRUCK -> listOf(
             benchmarkFromSelection(carId, "preset_${carId}_suv_tahoe", 0, epaSelection("Chevrolet Tahoe 5.3L V8 4WD", 16f, ComparisonPowertrain.GAS)),
             benchmarkFromSelection(
@@ -136,24 +148,6 @@ object ComparisonBenchmarkPresets {
         return "${validYear ?: 0}|${powertrain.storageValue}|$normalized"
     }
 
-    internal suspend fun loadMaterializedLineup(
-        carId: String,
-        carDao: CarDao,
-        comparisonBenchmarkDao: ComparisonBenchmarkDao
-    ): List<ComparisonBenchmark> {
-        val existing = comparisonBenchmarkDao.getBenchmarksListForCar(carId).map { it.toModel() }
-        return if (existing.isNotEmpty()) {
-            existing.sortedBy { it.sortOrder }
-        } else {
-            val car = carDao.getCarById(carId)?.toModel()
-            if (car != null) {
-                MultiBenchmarkComparisonCalculator.resolveLineupForAnchor(car, emptyList()).first
-            } else {
-                MultiBenchmarkComparisonCalculator.defaultLineupForCar(carId)
-            }
-        }
-    }
-
     internal fun benchmarkFromSelection(
         carId: String,
         id: String,
@@ -161,7 +155,6 @@ object ComparisonBenchmarkPresets {
         selection: ComparisonVehicleSelection,
         existingMatch: ComparisonBenchmark? = null
     ): ComparisonBenchmark {
-        val sanitizedLoss = WinterMpgDegradationCalculator.sanitizeCustomWinterLossPct(selection.winterLossPct)
         val resolvedElecEff = if (selection.powertrain == ComparisonPowertrain.PHEV) {
             selection.electricMiPerKwh?.takeIf { it.isFinite() && it > 0f }
                 ?: existingMatch?.takeIf { it.powertrain == ComparisonPowertrain.PHEV }?.electricMiPerKwh
@@ -169,23 +162,19 @@ object ComparisonBenchmarkPresets {
         } else {
             null
         }
-        val resolvedEvShare = selection.evMileSharePct.coerceIn(
-            ComparisonBenchmark.MIN_EV_MILE_SHARE_PCT,
-            ComparisonBenchmark.MAX_EV_MILE_SHARE_PCT
-        )
         return ComparisonBenchmark(
             id = id,
             carId = carId,
             sortOrder = sortOrder,
-            name = selection.name.trim(),
-            year = selection.year?.takeIf { it > 0 },
+            name = selection.name,
+            year = selection.year,
             source = selection.source,
             powertrain = selection.powertrain,
             ratedMpg = selection.mpg,
             electricMiPerKwh = resolvedElecEff,
-            evMileSharePct = resolvedEvShare,
-            customWinterLossPct = sanitizedLoss
-        )
+            evMileSharePct = selection.evMileSharePct,
+            customWinterLossPct = selection.winterLossPct
+        ).normalized(carId = carId, sortOrder = sortOrder)
     }
 
     private fun epaSelection(

@@ -98,6 +98,17 @@ data class GasComparisonHeroAnchor(
 )
 
 @Immutable
+data class PhevEvaluationBreakdown(
+    val electricCost: Double,
+    val gasCost: Double,
+    val effectiveElectricMiPerKwh: Float,
+    val evMileSharePct: Int,
+    val fullElectricCost: Double = electricCost,
+    val fullGasCost: Double = gasCost,
+    val fullGasGallons: Double = 0.0
+)
+
+@Immutable
 data class ComparisonBenchmarkEvaluation(
     val benchmark: ComparisonBenchmark,
     val displayLabel: String,
@@ -110,13 +121,7 @@ data class ComparisonBenchmarkEvaluation(
     val costPerMileDollars: Double?,
     val netFuelSavings: Double?,
     val isDefaultGenerated: Boolean = false,
-    val phevElectricCost: Double = 0.0,
-    val phevGasCost: Double = gasEquivalentCost,
-    val effectiveElectricMiPerKwh: Float? = null,
-    val evMileSharePct: Int? = null,
-    val phevFullElectricCost: Double = 0.0,
-    val phevFullGasCost: Double = gasEquivalentCost,
-    val phevFullGasGallons: Double = gasGallons
+    val phevBreakdown: PhevEvaluationBreakdown? = null
 )
 
 @Immutable
@@ -159,11 +164,13 @@ data class GasComparisonData(
     }
 }
 
-internal fun formatBaselineMpgLabel(mpg: Float): String = if (mpg == mpg.toInt().toFloat()) {
-    "${mpg.toInt()} MPG"
+internal fun formatCompactMpgValue(value: Float): String = if (value == value.toInt().toFloat()) {
+    value.toInt().toString()
 } else {
-    "${String.format(Locale.US, "%.1f", mpg)} MPG"
+    String.format(Locale.US, "%.1f", value)
 }
+
+internal fun formatBaselineMpgLabel(mpg: Float): String = "${formatCompactMpgValue(mpg)} MPG"
 
 data class PeriodChargingLogItem(
     val session: ChargingSessionEntity,

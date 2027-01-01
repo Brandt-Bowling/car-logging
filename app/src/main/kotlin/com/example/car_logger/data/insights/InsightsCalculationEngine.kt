@@ -494,12 +494,11 @@ object InsightsCalculationEngine {
                 gasCost = (gallons * carEffectiveGasPrice * 100.0).roundToInt() / 100.0
             }
 
-            val rawLossPct = if (!input.winterMpgAdjustmentEnabled || ratedMpg <= 0f) {
-                0f
-            } else {
-                (((ratedMpg - effectiveMpg) / ratedMpg) * 100f).coerceIn(0f, 99f)
-            }
-            val winterLossPct = if (rawLossPct < 0.05f) 0f else rawLossPct
+            val winterLossPct = WinterMpgDegradationCalculator.resolveWinterLossPct(
+                enabled = input.winterMpgAdjustmentEnabled,
+                ratedMpg = ratedMpg,
+                effectiveMpg = effectiveMpg
+            )
 
             val assignedDisplay = car.effectiveComparisonVehicleDisplay
             val carElec = electricityCost.perCarMetrics[car.id]

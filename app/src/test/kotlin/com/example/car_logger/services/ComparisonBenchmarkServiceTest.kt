@@ -3,12 +3,21 @@ package com.example.car_logger.services
 import com.example.car_logger.FakeComparisonBenchmarkDao
 import com.example.car_logger.StubCarDao
 import com.example.car_logger.data.insights.ComparisonPowertrain
+import com.example.car_logger.data.insights.MultiBenchmarkComparisonCalculator
+import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
 import com.example.car_logger.data.local.entity.CarEntity
+import com.example.car_logger.data.local.entity.ComparisonBenchmarkEntity
 import com.example.car_logger.data.model.ComparisonBenchmark
+import com.example.car_logger.data.vehicle.ComparisonVehicleCatalog
+import com.example.car_logger.data.vehicle.ComparisonVehicleSelection
 import com.example.car_logger.data.vehicle.ComparisonVehicleSource
+import com.example.car_logger.telemetry.TelemetryTestFixtures
+import java.io.File
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ComparisonBenchmarkServiceTest {
@@ -396,7 +405,7 @@ class ComparisonBenchmarkServiceTest {
         val service = ComparisonBenchmarkService(carDao, benchmarkDao)
 
         service.resetToDefault("ev1")
-        // Default already includes Explorer (GAS), RAV4 Hybrid (HYBRID), RAV4 Plug-in Hybrid (PHEV)
+        // Default already includes Explorer (GAS), RAV4 Hybrid (HYBRID), RAV4 Plug-in Hybrid PHEV AWD (PHEV)
         val addGas = service.addArchetype("ev1", ComparisonPowertrain.GAS)
         assertEquals(BenchmarkMutationResult.UPDATED, addGas)
         assertEquals("Honda Odyssey 3.5L V6 FWD", benchmarkDao.getBenchmarksListForCar("ev1").last().name)
@@ -417,5 +426,158 @@ class ComparisonBenchmarkServiceTest {
             lastResult = service.addArchetype("ev1", ComparisonPowertrain.PHEV)
         }
         assertEquals(BenchmarkMutationResult.NO_CANDIDATE_AVAILABLE, lastResult)
+    }
+
+    @Test
+    fun allPresetPacksArchetypesAndDefaultLineup_matchBundledEpaCatalogAsset() {
+        val assetFile = listOf(
+            File("src/main/assets/epa_comparison_vehicles.json"),
+            File("app/src/main/assets/epa_comparison_vehicles.json")
+        ).firstOrNull { it.exists() }
+        assertNotNull("Bundled EPA catalog asset should exist", assetFile)
+
+        val mockClient = TelemetryTestFixtures.createMockClient { _, _ -> 500 to "{}" }
+        val catalog = ComparisonVehicleCatalog(
+            bundledEntriesLoader = { assetFile!!.inputStream() },
+            fuelEconomyClient = FuelEconomyApiClient(httpClient = mockClient)
+        )
+        val catalogByKey = catalog.searchBundled("", limit = 2_000).associateBy { it.year to it.displayName }
+
+        val benchmarkEntries = ComparisonPresetPack.entries.flatMap { pack ->
+            ComparisonBenchmarkPresets.benchmarksForPack("test", pack)
+        } + MultiBenchmarkComparisonCalculator.defaultLineupForCar("test")
+
+        benchmarkEntries.forEach { benchmark ->
+            val match = catalogByKey[benchmark.year to benchmark.name]
+            assertNotNull("Expected catalog match for ${benchmark.year} ${benchmark.name}", match)
+            assertEquals("MPG mismatch for ${benchmark.name}", match!!.combinedMpg, benchmark.ratedMpg, 0.001f)
+            assertEquals(
+                "electricMiPerKwh mismatch for ${benchmark.name}",
+                match.electricMiPerKwh,
+                benchmark.electricMiPerKwh
+            )
+        }
+
+        ComparisonBenchmarkPresets.allArchetypeSelections().forEach { selection ->
+            val match = catalogByKey[selection.year to selection.name]
+            assertNotNull("Expected catalog match for archetype ${selection.year} ${selection.name}", match)
+            assertEquals("MPG mismatch for archetype ${selection.name}", match!!.combinedMpg, selection.mpg, 0.001f)
+            assertEquals(
+                "electricMiPerKwh mismatch for archetype ${selection.name}",
+                match.electricMiPerKwh,
+                selection.electricMiPerKwh
+            )
+        }
+    }
+
+    @Test
+    fun comparisonBenchmarkNormalization_sanitizesNonFiniteAndZeroMpgAndNullsNonPhevElectricEfficiency() {
+        val badValues = listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, -5f, 0f)
+        badValues.forEach { badMpg ->
+            val raw = ComparisonBenchmark(
+                id = "b_bad",
+                carId = "ev1",
+                sortOrder = 0,
+                name = "  Test Car  ",
+                year = 0,
+                source = ComparisonVehicleSource.CUSTOM,
+                powertrain = ComparisonPowertrain.GAS,
+                ratedMpg = badMpg,
+                electricMiPerKwh = 3.0f
+            )
+            val normalized = raw.normalized()
+            assertEquals("Test Car", normalized.name)
+            assertNull(normalized.year)
+            assertEquals(WinterMpgDegradationCalculator.MIN_EFFECTIVE_MPG, normalized.ratedMpg, 0.001f)
+            assertNull(normalized.electricMiPerKwh)
+
+            val roundTripped = ComparisonBenchmarkEntity.fromModel(raw).toModel()
+            assertEquals(WinterMpgDegradationCalculator.MIN_EFFECTIVE_MPG, roundTripped.ratedMpg, 0.001f)
+            assertNull(roundTripped.electricMiPerKwh)
+        }
+
+        val phev = ComparisonBenchmark(
+            id = "b_phev",
+            carId = "ev1",
+            sortOrder = 0,
+            name = "RAV4 PHEV",
+            year = 2025,
+            source = ComparisonVehicleSource.EPA_CATALOG,
+            powertrain = ComparisonPowertrain.PHEV,
+            ratedMpg = 38f,
+            electricMiPerKwh = 2.7f
+        )
+        assertEquals(2.7f, phev.normalized().electricMiPerKwh!!, 0.001f)
+        assertEquals(2.7f, ComparisonBenchmarkEntity.fromModel(phev).toModel().electricMiPerKwh!!, 0.001f)
+    }
+
+    @Test
+    fun updatePrimaryWinterSettings_runsInTransactionMaterializesSlotZeroAndNullsNonPhevElectricEfficiency() = runTest {
+        val carDao = RecordingCarDao(sampleEv())
+        val benchmarkDao = FakeComparisonBenchmarkDao()
+        var txCount = 0
+        val service = ComparisonBenchmarkService(
+            carDao = carDao,
+            comparisonBenchmarkDao = benchmarkDao,
+            runInTransaction = { block ->
+                txCount++
+                block()
+            }
+        )
+
+        // Unconfigured EV with empty comparison_benchmarks materializes default lineup in one transaction.
+        service.updatePrimaryWinterSettings(
+            carId = "ev1",
+            powertrain = ComparisonPowertrain.PHEV,
+            winterLossPct = 18f
+        )
+        assertEquals(1, txCount)
+        val materialized = benchmarkDao.getBenchmarksListForCar("ev1")
+        assertEquals(3, materialized.size)
+        assertEquals("PHEV", materialized[0].powertrain)
+        assertEquals(
+            WinterMpgDegradationCalculator.DEFAULT_PHEV_ELECTRIC_MI_PER_KWH,
+            materialized[0].electricMiPerKwh!!,
+            0.001f
+        )
+        assertEquals(18f, materialized[0].customWinterLossPct!!, 0.001f)
+        assertEquals("PHEV", carDao.car.comparisonVehiclePowertrain)
+
+        // Switching slot 0 away from PHEV nulls electricMiPerKwh.
+        service.updatePrimaryWinterSettings(
+            carId = "ev1",
+            powertrain = ComparisonPowertrain.HYBRID,
+            winterLossPct = 20f
+        )
+        assertEquals(2, txCount)
+        val updated = benchmarkDao.getBenchmarksListForCar("ev1")[0]
+        assertEquals("HYBRID", updated.powertrain)
+        assertNull(updated.electricMiPerKwh)
+        assertEquals("HYBRID", carDao.car.comparisonVehiclePowertrain)
+
+        // Legacy car with comparisonVehicleMpg and empty benchmarks also materializes slot 0.
+        val legacyCar = sampleEv("ev_legacy").copy(
+            comparisonVehicleName = "2022 Honda Civic",
+            comparisonVehicleMpg = 36f,
+            comparisonVehicleYear = 2022,
+            comparisonVehicleSource = "EPA",
+            comparisonVehiclePowertrain = "GAS"
+        )
+        val legacyCarDao = RecordingCarDao(legacyCar)
+        val legacyBenchmarkDao = FakeComparisonBenchmarkDao()
+        val legacyService = ComparisonBenchmarkService(legacyCarDao, legacyBenchmarkDao)
+        legacyService.updatePrimaryWinterSettings(
+            carId = "ev_legacy",
+            powertrain = ComparisonPowertrain.HYBRID,
+            winterLossPct = 22f
+        )
+        val legacyLineup = legacyBenchmarkDao.getBenchmarksListForCar("ev_legacy")
+        assertEquals(2, legacyLineup.size)
+        val legacySlotZero = legacyLineup[0]
+        assertTrue(legacySlotZero.name.contains("Honda Civic"))
+        assertEquals(36f, legacySlotZero.ratedMpg, 0.001f)
+        assertEquals("HYBRID", legacySlotZero.powertrain)
+        assertNull(legacySlotZero.electricMiPerKwh)
+        assertEquals(22f, legacySlotZero.customWinterLossPct!!, 0.001f)
     }
 }

@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.car_logger.data.insights.ComparisonPowertrain
 import com.example.car_logger.data.insights.CustomWinterLossParseResult
 import com.example.car_logger.data.insights.WinterDegradationConfig
@@ -320,9 +321,9 @@ internal fun PowertrainToggleRow(
                 WinterDegradationConfig(powertrain = powertrain, stateCode = gasPriceStateCode)
             )
             val label = if (peakPct >= WinterMpgDegradationCalculator.ACTIVE_LOSS_DISPLAY_THRESHOLD_PCT) {
-                "${powertrain.displayLabel} (-${WinterMpgDegradationCalculator.formatEditableLossPct(peakPct)}%)"
+                "${powertrain.displayLabel} -${WinterMpgDegradationCalculator.formatEditableLossPct(peakPct)}%"
             } else {
-                "${powertrain.displayLabel} (0%)"
+                "${powertrain.displayLabel} 0%"
             }
             Surface(
                 shape = shape,
@@ -344,15 +345,19 @@ internal fun PowertrainToggleRow(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 9.dp),
+                        .padding(horizontal = 4.dp, vertical = 9.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp
+                        ),
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

@@ -10,15 +10,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.example.car_logger.data.insights.ComparisonBenchmarkEvaluation
+import com.example.car_logger.data.insights.ComparisonPowertrain
 import com.example.car_logger.data.insights.DrivingActivityBar
 import com.example.car_logger.data.insights.ElectricityCostData
+import com.example.car_logger.data.insights.FleetShareSegment
 import com.example.car_logger.data.insights.GasComparisonData
+import com.example.car_logger.data.insights.GasComparisonHeroAnchor
 import com.example.car_logger.data.insights.InsightsCalculationEngine
 import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.insights.InsightsUiState
 import com.example.car_logger.data.insights.ObservationWindowDisplayLabel
+import com.example.car_logger.data.insights.PhevEvaluationBreakdown
 import com.example.car_logger.data.insights.VehicleGasComparisonItem
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.data.model.ComparisonBenchmark
+import com.example.car_logger.data.vehicle.ComparisonVehicleSource
 import com.example.car_logger.ui.components.GarageNavigationTab
 import com.example.car_logger.ui.screens.home.OuterShellScopeStripContent
 import com.example.car_logger.ui.screens.home.OuterShellScopeStripContentState
@@ -114,7 +121,7 @@ private val sampleUiState = InsightsUiState(
                 hasChargingData = true
             )
         ),
-        heroAnchor = com.example.car_logger.data.insights.GasComparisonHeroAnchor(
+        heroAnchor = GasComparisonHeroAnchor(
             title = "EV fleet (2)",
             miles = 559,
             chargingCost = 22.94,
@@ -124,22 +131,22 @@ private val sampleUiState = InsightsUiState(
             hasChargingData = true,
             isFleetScope = true,
             fleetSegments = listOf(
-                com.example.car_logger.data.insights.FleetShareSegment("car_1", "Model 3", 307, 0.55f, 0),
-                com.example.car_logger.data.insights.FleetShareSegment("car_2", "Bolt EUV", 252, 0.45f, 1)
+                FleetShareSegment("car_1", "Model 3", 307, 0.55f, 0),
+                FleetShareSegment("car_2", "Bolt EUV", 252, 0.45f, 1)
             ),
             maxNetFuelSavings = 65.77,
             maxSavingsBenchmarkId = "sample_ice"
         ),
         benchmarkEvaluations = listOf(
-            com.example.car_logger.data.insights.ComparisonBenchmarkEvaluation(
-                benchmark = com.example.car_logger.data.model.ComparisonBenchmark(
+            ComparisonBenchmarkEvaluation(
+                benchmark = ComparisonBenchmark(
                     id = "sample_ice",
                     carId = "car_1",
                     sortOrder = 0,
                     name = "Ford Explorer 2.3L EcoBoost AWD",
                     year = 2025,
-                    source = com.example.car_logger.data.vehicle.ComparisonVehicleSource.EPA_CATALOG,
-                    powertrain = com.example.car_logger.data.insights.ComparisonPowertrain.GAS,
+                    source = ComparisonVehicleSource.EPA_CATALOG,
+                    powertrain = ComparisonPowertrain.GAS,
                     ratedMpg = 23f
                 ),
                 displayLabel = "2025 Ford Explorer 2.3L EcoBoost AWD",
@@ -152,15 +159,15 @@ private val sampleUiState = InsightsUiState(
                 costPerMileDollars = 88.71 / 559.0,
                 netFuelSavings = 65.77
             ),
-            com.example.car_logger.data.insights.ComparisonBenchmarkEvaluation(
-                benchmark = com.example.car_logger.data.model.ComparisonBenchmark(
+            ComparisonBenchmarkEvaluation(
+                benchmark = ComparisonBenchmark(
                     id = "sample_hev",
                     carId = "car_1",
                     sortOrder = 1,
                     name = "Toyota RAV4 Hybrid AWD",
                     year = 2025,
-                    source = com.example.car_logger.data.vehicle.ComparisonVehicleSource.EPA_CATALOG,
-                    powertrain = com.example.car_logger.data.insights.ComparisonPowertrain.HYBRID,
+                    source = ComparisonVehicleSource.EPA_CATALOG,
+                    powertrain = ComparisonPowertrain.HYBRID,
                     ratedMpg = 40f
                 ),
                 displayLabel = "2025 Toyota RAV4 Hybrid AWD",
@@ -375,15 +382,15 @@ private fun GasComparisonAllVehiclesEvEvDarkPreview() {
 }
 
 private val sampleWinterFleetEvaluations = listOf(
-    com.example.car_logger.data.insights.ComparisonBenchmarkEvaluation(
-        benchmark = com.example.car_logger.data.model.ComparisonBenchmark(
+    ComparisonBenchmarkEvaluation(
+        benchmark = ComparisonBenchmark(
             id = "p_ice",
             carId = "car_1",
             sortOrder = 0,
             name = "Ford Explorer 2.3L EcoBoost AWD",
             year = 2025,
-            source = com.example.car_logger.data.vehicle.ComparisonVehicleSource.EPA_CATALOG,
-            powertrain = com.example.car_logger.data.insights.ComparisonPowertrain.GAS,
+            source = ComparisonVehicleSource.EPA_CATALOG,
+            powertrain = ComparisonPowertrain.GAS,
             ratedMpg = 23f
         ),
         displayLabel = "2025 Ford Explorer 2.3L EcoBoost AWD",
@@ -396,15 +403,15 @@ private val sampleWinterFleetEvaluations = listOf(
         costPerMileDollars = 107.02 / 559.0,
         netFuelSavings = 84.08
     ),
-    com.example.car_logger.data.insights.ComparisonBenchmarkEvaluation(
-        benchmark = com.example.car_logger.data.model.ComparisonBenchmark(
+    ComparisonBenchmarkEvaluation(
+        benchmark = ComparisonBenchmark(
             id = "p_hev",
             carId = "car_1",
             sortOrder = 1,
             name = "Toyota RAV4 Hybrid AWD",
             year = 2025,
-            source = com.example.car_logger.data.vehicle.ComparisonVehicleSource.EPA_CATALOG,
-            powertrain = com.example.car_logger.data.insights.ComparisonPowertrain.HYBRID,
+            source = ComparisonVehicleSource.EPA_CATALOG,
+            powertrain = ComparisonPowertrain.HYBRID,
             ratedMpg = 40f
         ),
         displayLabel = "2025 Toyota RAV4 Hybrid AWD",
@@ -417,20 +424,20 @@ private val sampleWinterFleetEvaluations = listOf(
         costPerMileDollars = 67.59 / 559.0,
         netFuelSavings = 44.65
     ),
-    com.example.car_logger.data.insights.ComparisonBenchmarkEvaluation(
-        benchmark = com.example.car_logger.data.model.ComparisonBenchmark(
+    ComparisonBenchmarkEvaluation(
+        benchmark = ComparisonBenchmark(
             id = "p_phev",
             carId = "car_1",
             sortOrder = 2,
-            name = "Toyota RAV4 Plug-in Hybrid",
+            name = "Toyota RAV4 Plug-in Hybrid PHEV AWD",
             year = 2025,
-            source = com.example.car_logger.data.vehicle.ComparisonVehicleSource.EPA_CATALOG,
-            powertrain = com.example.car_logger.data.insights.ComparisonPowertrain.PHEV,
+            source = ComparisonVehicleSource.EPA_CATALOG,
+            powertrain = ComparisonPowertrain.PHEV,
             ratedMpg = 38f,
             electricMiPerKwh = 2.7f,
             evMileSharePct = 65
         ),
-        displayLabel = "2025 Toyota RAV4 Plug-in Hybrid",
+        displayLabel = "2025 Toyota RAV4 Plug-in Hybrid PHEV AWD",
         effectiveMpg = 30.4f,
         ratedMpg = 38f,
         winterMpgLossPct = 20f,
@@ -439,13 +446,15 @@ private val sampleWinterFleetEvaluations = listOf(
         gasGallons = 6.44,
         costPerMileDollars = 48.21 / 559.0,
         netFuelSavings = 25.27,
-        phevElectricCost = 23.31,
-        phevGasCost = 24.90,
-        effectiveElectricMiPerKwh = 2.3f,
-        evMileSharePct = 65,
-        phevFullElectricCost = 35.86,
-        phevFullGasCost = 71.15,
-        phevFullGasGallons = 18.39
+        phevBreakdown = PhevEvaluationBreakdown(
+            electricCost = 23.31,
+            gasCost = 24.90,
+            effectiveElectricMiPerKwh = 2.3f,
+            evMileSharePct = 65,
+            fullElectricCost = 35.86,
+            fullGasCost = 71.15,
+            fullGasGallons = 18.39
+        )
     )
 )
 
@@ -462,7 +471,7 @@ private val sampleWinterFleetGasComparison = GasComparisonData(
     winterAdjustmentEnabled = true,
     isWinterAdjustmentActive = true,
     winterClimateLabel = "MI · Cold winter",
-    heroAnchor = com.example.car_logger.data.insights.GasComparisonHeroAnchor(
+    heroAnchor = GasComparisonHeroAnchor(
         title = "EV fleet (2)",
         miles = 559,
         chargingCost = 22.94,
@@ -472,8 +481,8 @@ private val sampleWinterFleetGasComparison = GasComparisonData(
         hasChargingData = true,
         isFleetScope = true,
         fleetSegments = listOf(
-            com.example.car_logger.data.insights.FleetShareSegment("car_1", "Model 3", 307, 0.55f, 0),
-            com.example.car_logger.data.insights.FleetShareSegment("car_2", "Bolt EUV", 252, 0.45f, 1)
+            FleetShareSegment("car_1", "Model 3", 307, 0.55f, 0),
+            FleetShareSegment("car_2", "Bolt EUV", 252, 0.45f, 1)
         ),
         maxNetFuelSavings = 84.08,
         maxSavingsBenchmarkId = "p_ice"
@@ -540,10 +549,10 @@ private fun GasComparisonExpandedDrawerPreview() {
     }
 }
 
-@Preview(name = "Gas Comparison - Single Opponent Min-1 Guard 360dp Light", widthDp = 360, showBackground = true)
-@Preview(name = "Gas Comparison - Single Opponent Min-1 Guard 360dp Dark", widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+@Preview(name = "Gas Comparison - Single Benchmark Min-1 Guard 360dp Light", widthDp = 360, showBackground = true)
+@Preview(name = "Gas Comparison - Single Benchmark Min-1 Guard 360dp Dark", widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
 @Composable
-private fun GasComparisonSingleOpponentDrawerPreview() {
+private fun GasComparisonSingleBenchmarkDrawerPreview() {
     val onlyOne = sampleWinterFleetGasComparison.copy(
         benchmarkEvaluations = listOf(sampleWinterFleetEvaluations.first())
     )
@@ -578,7 +587,7 @@ private fun GasComparisonSingleEvWithChargingPreview() {
         electricityTotalCost = 12.62,
         netFuelSavings = 35.38,
         winterAdjustmentEnabled = false,
-        heroAnchor = com.example.car_logger.data.insights.GasComparisonHeroAnchor(
+        heroAnchor = GasComparisonHeroAnchor(
             title = "Model 3",
             miles = 307,
             chargingCost = 12.62,
@@ -591,15 +600,15 @@ private fun GasComparisonSingleEvWithChargingPreview() {
             maxSavingsBenchmarkId = "s_ice"
         ),
         benchmarkEvaluations = listOf(
-            com.example.car_logger.data.insights.ComparisonBenchmarkEvaluation(
-                benchmark = com.example.car_logger.data.model.ComparisonBenchmark(
+            ComparisonBenchmarkEvaluation(
+                benchmark = ComparisonBenchmark(
                     id = "s_ice",
                     carId = "car_1",
                     sortOrder = 0,
                     name = "Honda Odyssey 3.5L V6",
                     year = 2025,
-                    source = com.example.car_logger.data.vehicle.ComparisonVehicleSource.EPA_CATALOG,
-                    powertrain = com.example.car_logger.data.insights.ComparisonPowertrain.GAS,
+                    source = ComparisonVehicleSource.EPA_CATALOG,
+                    powertrain = ComparisonPowertrain.GAS,
                     ratedMpg = 22f
                 ),
                 displayLabel = "2025 Honda Odyssey 3.5L V6",
@@ -612,15 +621,15 @@ private fun GasComparisonSingleEvWithChargingPreview() {
                 costPerMileDollars = 50.93 / 307.0,
                 netFuelSavings = 38.31
             ),
-            com.example.car_logger.data.insights.ComparisonBenchmarkEvaluation(
-                benchmark = com.example.car_logger.data.model.ComparisonBenchmark(
+            ComparisonBenchmarkEvaluation(
+                benchmark = ComparisonBenchmark(
                     id = "s_hev",
                     carId = "car_1",
                     sortOrder = 1,
                     name = "Ford Escape HEV FWD",
                     year = 2025,
-                    source = com.example.car_logger.data.vehicle.ComparisonVehicleSource.EPA_CATALOG,
-                    powertrain = com.example.car_logger.data.insights.ComparisonPowertrain.HYBRID,
+                    source = ComparisonVehicleSource.EPA_CATALOG,
+                    powertrain = ComparisonPowertrain.HYBRID,
                     ratedMpg = 39f
                 ),
                 displayLabel = "2025 Ford Escape HEV FWD",
@@ -664,7 +673,7 @@ private fun GasComparisonNegativeSavingsPreview() {
         car2Gallons = 0.0,
         electricityTotalCost = 48.00,
         netFuelSavings = -21.20,
-        heroAnchor = com.example.car_logger.data.insights.GasComparisonHeroAnchor(
+        heroAnchor = GasComparisonHeroAnchor(
             title = "Model 3",
             miles = 230,
             chargingCost = 48.00,
@@ -677,15 +686,15 @@ private fun GasComparisonNegativeSavingsPreview() {
             maxSavingsBenchmarkId = "n_ice"
         ),
         benchmarkEvaluations = listOf(
-            com.example.car_logger.data.insights.ComparisonBenchmarkEvaluation(
-                benchmark = com.example.car_logger.data.model.ComparisonBenchmark(
+            ComparisonBenchmarkEvaluation(
+                benchmark = ComparisonBenchmark(
                     id = "n_ice",
                     carId = "car_1",
                     sortOrder = 0,
                     name = "Ford Explorer AWD",
                     year = 2025,
-                    source = com.example.car_logger.data.vehicle.ComparisonVehicleSource.EPA_CATALOG,
-                    powertrain = com.example.car_logger.data.insights.ComparisonPowertrain.GAS,
+                    source = ComparisonVehicleSource.EPA_CATALOG,
+                    powertrain = ComparisonPowertrain.GAS,
                     ratedMpg = 23f
                 ),
                 displayLabel = "2025 Ford Explorer AWD",
@@ -698,15 +707,15 @@ private fun GasComparisonNegativeSavingsPreview() {
                 costPerMileDollars = 40.00 / 230.0,
                 netFuelSavings = -8.00
             ),
-            com.example.car_logger.data.insights.ComparisonBenchmarkEvaluation(
-                benchmark = com.example.car_logger.data.model.ComparisonBenchmark(
+            ComparisonBenchmarkEvaluation(
+                benchmark = ComparisonBenchmark(
                     id = "n_hev",
                     carId = "car_1",
                     sortOrder = 1,
                     name = "Toyota RAV4 Hybrid AWD",
                     year = 2025,
-                    source = com.example.car_logger.data.vehicle.ComparisonVehicleSource.EPA_CATALOG,
-                    powertrain = com.example.car_logger.data.insights.ComparisonPowertrain.HYBRID,
+                    source = ComparisonVehicleSource.EPA_CATALOG,
+                    powertrain = ComparisonPowertrain.HYBRID,
                     ratedMpg = 40f
                 ),
                 displayLabel = "2025 Toyota RAV4 Hybrid AWD",
@@ -735,7 +744,8 @@ private fun GasComparisonNegativeSavingsPreview() {
     }
 }
 
-@Preview(name = "Gas Comparison - No Charging Logged", widthDp = 360, showBackground = true)
+@Preview(name = "Gas Comparison - No Charging Logged Light", widthDp = 360, showBackground = true)
+@Preview(name = "Gas Comparison - No Charging Logged Dark", widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
 @Composable
 private fun GasComparisonNoChargingPreview() {
     val noCharging = GasComparisonData(
@@ -748,7 +758,7 @@ private fun GasComparisonNoChargingPreview() {
         car2Gallons = 0.0,
         electricityTotalCost = 0.0,
         netFuelSavings = null,
-        heroAnchor = com.example.car_logger.data.insights.GasComparisonHeroAnchor(
+        heroAnchor = GasComparisonHeroAnchor(
             title = "Bolt EUV",
             miles = 230,
             chargingCost = null,
@@ -760,15 +770,15 @@ private fun GasComparisonNoChargingPreview() {
             maxNetFuelSavings = null
         ),
         benchmarkEvaluations = listOf(
-            com.example.car_logger.data.insights.ComparisonBenchmarkEvaluation(
-                benchmark = com.example.car_logger.data.model.ComparisonBenchmark(
+            ComparisonBenchmarkEvaluation(
+                benchmark = ComparisonBenchmark(
                     id = "nc_ice",
                     carId = "car_2",
                     sortOrder = 0,
                     name = "Ford Explorer AWD",
                     year = 2025,
-                    source = com.example.car_logger.data.vehicle.ComparisonVehicleSource.EPA_CATALOG,
-                    powertrain = com.example.car_logger.data.insights.ComparisonPowertrain.GAS,
+                    source = ComparisonVehicleSource.EPA_CATALOG,
+                    powertrain = ComparisonPowertrain.GAS,
                     ratedMpg = 23f
                 ),
                 displayLabel = "2025 Ford Explorer AWD",
@@ -781,15 +791,15 @@ private fun GasComparisonNoChargingPreview() {
                 costPerMileDollars = 40.00 / 230.0,
                 netFuelSavings = null
             ),
-            com.example.car_logger.data.insights.ComparisonBenchmarkEvaluation(
-                benchmark = com.example.car_logger.data.model.ComparisonBenchmark(
+            ComparisonBenchmarkEvaluation(
+                benchmark = ComparisonBenchmark(
                     id = "nc_hev",
                     carId = "car_2",
                     sortOrder = 1,
                     name = "Toyota RAV4 Hybrid AWD",
                     year = 2025,
-                    source = com.example.car_logger.data.vehicle.ComparisonVehicleSource.EPA_CATALOG,
-                    powertrain = com.example.car_logger.data.insights.ComparisonPowertrain.HYBRID,
+                    source = ComparisonVehicleSource.EPA_CATALOG,
+                    powertrain = ComparisonPowertrain.HYBRID,
                     ratedMpg = 40f
                 ),
                 displayLabel = "2025 Toyota RAV4 Hybrid AWD",

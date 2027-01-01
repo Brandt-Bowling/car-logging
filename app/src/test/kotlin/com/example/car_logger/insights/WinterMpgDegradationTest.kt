@@ -106,7 +106,7 @@ class WinterMpgDegradationTest {
         assertEquals(20f, ComparisonPowertrain.PHEV.defaultPeakWinterLossPct, 0.001f)
         assertEquals(15f, WinterMpgDegradationCalculator.DEFAULT_PHEV_ELECTRIC_PEAK_WINTER_LOSS_PCT, 0.001f)
         assertEquals(2.7f, WinterMpgDegradationCalculator.DEFAULT_PHEV_ELECTRIC_MI_PER_KWH, 0.001f)
-        assertEquals(65, WinterMpgDegradationCalculator.DEFAULT_PHEV_EV_MILE_SHARE_PCT)
+        assertEquals(65, com.example.car_logger.data.model.ComparisonBenchmark.DEFAULT_EV_MILE_SHARE_PCT)
 
         assertEquals(15f, WinterMpgDegradationCalculator.resolveElectricPeakLossPct("MI"), 0.001f)
         assertEquals(9.75f, WinterMpgDegradationCalculator.resolveElectricPeakLossPct("VA"), 0.001f)

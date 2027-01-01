@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import com.example.car_logger.data.insights.ChargingVenue
+import com.example.car_logger.data.insights.ComparisonPowertrain
 import com.example.car_logger.data.insights.InsightsCalculationEngine
 import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.local.LocalReceiptAttachmentRepository
@@ -42,6 +43,7 @@ import com.example.car_logger.services.GasPriceSyncService
 import com.example.car_logger.services.GeminiAiService
 import com.example.car_logger.services.GoogleDriveService
 import com.example.car_logger.services.OdometerSyncService
+import com.example.car_logger.services.PrimaryBenchmarkRequest
 import com.example.car_logger.services.SyncSchedulerController
 import com.example.car_logger.telemetry.TelemetryTestFixtures
 import com.example.car_logger.ui.components.GarageNavigationTab
@@ -553,11 +555,15 @@ class ViewModelUdfStateTest {
         assertEquals(28.0f, initialCar.effectiveBaselineMpg(28.0f), 0.001f)
 
         vm.updateVehicleComparisonVehicle(
-            carId = "ev-1",
-            name = "Toyota Camry",
-            mpg = 32.5f,
-            year = 2022,
-            source = "CUSTOM"
+            com.example.car_logger.services.PrimaryBenchmarkRequest(
+                carId = "ev-1",
+                name = "Toyota Camry",
+                mpg = 32.5f,
+                year = 2022,
+                rawSource = "CUSTOM",
+                powertrain = com.example.car_logger.data.insights.ComparisonPowertrain.GAS,
+                winterLossPct = null
+            )
         )
         val assigned = withTimeout(5_000) {
             vm.cars.first { list -> list.firstOrNull()?.comparisonVehicleName == "Toyota Camry" }
@@ -567,11 +573,15 @@ class ViewModelUdfStateTest {
         assertEquals("CUSTOM", assigned.comparisonVehicleSource)
 
         vm.updateVehicleComparisonVehicle(
-            carId = "ev-1",
-            name = "2022 Toyota Camry",
-            mpg = 32.5f,
-            year = 2022,
-            source = "EPA"
+            com.example.car_logger.services.PrimaryBenchmarkRequest(
+                carId = "ev-1",
+                name = "2022 Toyota Camry",
+                mpg = 32.5f,
+                year = 2022,
+                rawSource = "EPA",
+                powertrain = com.example.car_logger.data.insights.ComparisonPowertrain.GAS,
+                winterLossPct = null
+            )
         )
         val alreadyPrefixed = withTimeout(5_000) {
             vm.cars.first { list -> list.firstOrNull()?.comparisonVehicleSource == "EPA" }
@@ -979,13 +989,15 @@ class ViewModelUdfStateTest {
             assertFalse(disabled.gasComparison.winterAdjustmentEnabled)
 
             vm.updateVehicleComparisonVehicle(
-                carId = "ev-winter",
-                name = "Ford Escape HEV FWD",
-                mpg = 39.0f,
-                year = 2025,
-                source = "EPA_CATALOG",
-                powertrain = "HYBRID",
-                winterLossPct = 24.0f
+                PrimaryBenchmarkRequest(
+                    carId = "ev-winter",
+                    name = "Ford Escape HEV FWD",
+                    mpg = 39.0f,
+                    year = 2025,
+                    rawSource = "EPA_CATALOG",
+                    powertrain = com.example.car_logger.data.insights.ComparisonPowertrain.HYBRID,
+                    winterLossPct = 24.0f
+                )
             )
             val updatedCar = withTimeout(5_000) {
                 vm.cars.first { list -> list.firstOrNull()?.comparisonVehicleName == "Ford Escape HEV FWD" }
@@ -1058,7 +1070,7 @@ class ViewModelUdfStateTest {
             }
             val defaultPhev = initial.gasComparison.benchmarkEvaluations[2]
             assertEquals("default_ev-phev_phev", defaultPhev.benchmark.id)
-            assertEquals(65, defaultPhev.evMileSharePct)
+            assertEquals(65, defaultPhev.phevBreakdown!!.evMileSharePct)
 
             vm.updatePhevEvSharePct(
                 carId = "ev-phev",
@@ -1067,7 +1079,7 @@ class ViewModelUdfStateTest {
             )
             val updated = withTimeout(5_000) {
                 vm.insightsUiState.first { state ->
-                    state.gasComparison.benchmarkEvaluations.getOrNull(2)?.evMileSharePct == 85
+                    state.gasComparison.benchmarkEvaluations.getOrNull(2)?.phevBreakdown?.evMileSharePct == 85
                 }
             }
             assertFalse(updated.gasComparison.benchmarkEvaluations[2].isDefaultGenerated)

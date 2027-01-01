@@ -2,6 +2,7 @@ package com.example.car_logger.di
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.room.withTransaction
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.ui.screens.addcar.AddCarViewModel
 import com.example.car_logger.ui.screens.home.HomeViewModel
@@ -32,7 +33,8 @@ object AppViewModelFactories {
                     uriContentReader = container.uriContentReader,
                     comparisonVehicleCatalog = container.comparisonVehicleCatalog,
                     gasPriceSyncService = container.gasPriceSyncService,
-                    syncSchedulerController = container.syncSchedulerController
+                    syncSchedulerController = container.syncSchedulerController,
+                    runInTransaction = { block -> container.database.withTransaction { block() } }
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

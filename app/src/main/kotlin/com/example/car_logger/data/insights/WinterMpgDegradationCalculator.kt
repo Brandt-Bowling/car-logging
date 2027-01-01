@@ -2,6 +2,7 @@ package com.example.car_logger.data.insights
 
 import androidx.compose.runtime.Immutable
 import com.example.car_logger.data.gas.UsStateCatalog
+import com.example.car_logger.data.model.ComparisonBenchmark
 import java.time.LocalDate
 import java.time.Month
 import java.util.Locale
@@ -19,8 +20,9 @@ enum class ComparisonPowertrain(
     companion object {
         private val TOKEN_SPLIT_REGEX = Regex("[^a-z0-9]+")
         private val LEXUS_HYBRID_SUFFIX_REGEX = Regex("^[0-9]{3}h$")
-        private val PHEV_TOKENS = setOf("phev", "4xe", "prime")
-        private val HYBRID_TOKENS = setOf(
+        val PHEV_PHRASES = listOf("plug-in", "plug in")
+        val PHEV_TOKENS = setOf("phev", "4xe", "prime")
+        val HYBRID_TOKENS = setOf(
             "hybrid",
             "hev",
             "prius",
@@ -37,6 +39,20 @@ enum class ComparisonPowertrain(
             return entries.firstOrNull { it.storageValue.equals(normalized, ignoreCase = true) }
         }
 
+        fun matchesPhevText(normalizedText: String, tokens: Set<String>): Boolean = PHEV_PHRASES.any { normalizedText.contains(it) } || tokens.any { it in PHEV_TOKENS }
+
+        fun matchesPhevLabel(text: String): Boolean {
+            val lower = text.lowercase(Locale.US)
+            val tokens = TOKEN_SPLIT_REGEX.split(lower).filter { it.isNotEmpty() }.toSet()
+            return matchesPhevText(lower, tokens)
+        }
+
+        fun matchesHybridLabel(text: String): Boolean {
+            val lower = text.lowercase(Locale.US)
+            val tokens = TOKEN_SPLIT_REGEX.split(lower).filter { it.isNotEmpty() }.toSet()
+            return lower.contains("hybrid") || "hev" in tokens || "phev" in tokens
+        }
+
         fun inferFromText(vararg fields: String?): ComparisonPowertrain {
             val combined = fields
                 .asSequence()
@@ -48,7 +64,7 @@ enum class ComparisonPowertrain(
             if (combined.contains("mild hybrid") || "mhev" in tokens) {
                 return GAS
             }
-            if (combined.contains("plug-in") || combined.contains("plug in") || tokens.any { it in PHEV_TOKENS }) {
+            if (matchesPhevText(combined, tokens)) {
                 return PHEV
             }
             if (tokens.any { it in HYBRID_TOKENS || LEXUS_HYBRID_SUFFIX_REGEX.matches(it) }) {
@@ -66,11 +82,7 @@ enum class ComparisonPowertrain(
             val normalizedAtv = atvType?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotEmpty() }
             if (normalizedAtv != null) {
                 if (normalizedAtv.contains("mild")) return GAS
-                if (
-                    normalizedAtv.contains("plug-in") ||
-                    normalizedAtv.contains("plug in") ||
-                    normalizedAtv.contains("phev")
-                ) {
+                if (matchesPhevLabel(normalizedAtv)) {
                     return PHEV
                 }
                 if (normalizedAtv.contains("hybrid")) return HYBRID
@@ -104,6 +116,18 @@ sealed interface CustomWinterLossParseResult {
     data class Invalid(val message: String) : CustomWinterLossParseResult
 }
 
+sealed interface ElectricEfficiencyParseResult {
+    data object Empty : ElectricEfficiencyParseResult
+    data class Valid(val value: Float) : ElectricEfficiencyParseResult
+    data class Invalid(val message: String) : ElectricEfficiencyParseResult
+}
+
+sealed interface EvMileShareParseResult {
+    data object Empty : EvMileShareParseResult
+    data class Valid(val value: Int) : EvMileShareParseResult
+    data class Invalid(val message: String) : EvMileShareParseResult
+}
+
 object WinterMpgDegradationCalculator {
 
     const val MIN_CUSTOM_LOSS_PCT = 0f
@@ -113,7 +137,6 @@ object WinterMpgDegradationCalculator {
     const val ACTIVE_LOSS_DISPLAY_THRESHOLD_PCT = 0.5f
     const val DEFAULT_PHEV_ELECTRIC_PEAK_WINTER_LOSS_PCT = 15f
     const val DEFAULT_PHEV_ELECTRIC_MI_PER_KWH = 2.7f
-    const val DEFAULT_PHEV_EV_MILE_SHARE_PCT = 65
 
     private val SEVERE_STATES = setOf(
         "AK", "CO", "CT", "IA", "ID", "IL", "IN", "MA", "ME", "MI", "MN", "MT",
@@ -217,27 +240,17 @@ object WinterMpgDegradationCalculator {
         startDate: LocalDate,
         endDate: LocalDate,
         config: WinterDegradationConfig
-    ): Double {
-        val safeRated = ratedMpg.toDouble().coerceAtLeast(MIN_EFFECTIVE_MPG.toDouble())
-        if (!config.enabled || endDate.isBefore(startDate)) {
-            return safeRated
+    ): Double = if (!config.enabled) {
+        ratedMpg.toDouble().coerceAtLeast(MIN_EFFECTIVE_MPG.toDouble())
+    } else {
+        harmonicMeanOverDateRange(
+            ratedValue = ratedMpg,
+            minFloor = MIN_EFFECTIVE_MPG,
+            startDate = startDate,
+            endDate = endDate
+        ) { day ->
+            effectiveMpgForDate(ratedMpg = ratedMpg, date = day, config = config)
         }
-        var day = startDate
-        var gpmSum = 0.0
-        var dayCount = 0
-        while (!day.isAfter(endDate)) {
-            val dayMpg = effectiveMpgForDate(
-                ratedMpg = ratedMpg,
-                date = day,
-                config = config
-            )
-            gpmSum += 1.0 / dayMpg
-            dayCount++
-            day = day.plusDays(1)
-        }
-        if (dayCount <= 0 || gpmSum <= 0.0) return safeRated
-        val avgGpm = gpmSum / dayCount.toDouble()
-        return (1.0 / avgGpm).coerceAtLeast(MIN_EFFECTIVE_MPG.toDouble())
     }
 
     fun effectiveElectricMiPerKwhForDateRange(
@@ -246,31 +259,55 @@ object WinterMpgDegradationCalculator {
         endDate: LocalDate,
         stateCode: String?,
         enabled: Boolean = true
-    ): Double {
-        val safeRated = ratedMiPerKwh.toDouble().coerceAtLeast(MIN_EFFECTIVE_MI_PER_KWH.toDouble())
-        if (!enabled || endDate.isBefore(startDate)) {
-            return safeRated
-        }
-        var day = startDate
-        var kwhPerMiSum = 0.0
-        var dayCount = 0
-        while (!day.isAfter(endDate)) {
-            val dayEff = effectiveElectricMiPerKwhForDate(
+    ): Double = if (!enabled) {
+        ratedMiPerKwh.toDouble().coerceAtLeast(MIN_EFFECTIVE_MI_PER_KWH.toDouble())
+    } else {
+        harmonicMeanOverDateRange(
+            ratedValue = ratedMiPerKwh,
+            minFloor = MIN_EFFECTIVE_MI_PER_KWH,
+            startDate = startDate,
+            endDate = endDate
+        ) { day ->
+            effectiveElectricMiPerKwhForDate(
                 ratedMiPerKwh = ratedMiPerKwh,
                 date = day,
                 stateCode = stateCode,
-                enabled = enabled
+                enabled = true
             )
-            kwhPerMiSum += 1.0 / dayEff
-            dayCount++
-            day = day.plusDays(1)
         }
-        return if (dayCount <= 0 || kwhPerMiSum <= 0.0) {
+    }
+
+    private fun harmonicMeanOverDateRange(
+        ratedValue: Float,
+        minFloor: Float,
+        startDate: LocalDate,
+        endDate: LocalDate,
+        dailyValue: (LocalDate) -> Double
+    ): Double {
+        val safeRated = ratedValue.toDouble().coerceAtLeast(minFloor.toDouble())
+        return if (endDate.isBefore(startDate)) {
             safeRated
         } else {
-            val avgKwhPerMi = kwhPerMiSum / dayCount.toDouble()
-            (1.0 / avgKwhPerMi).coerceAtLeast(MIN_EFFECTIVE_MI_PER_KWH.toDouble())
+            var day = startDate
+            var inverseSum = 0.0
+            var dayCount = 0
+            while (!day.isAfter(endDate)) {
+                inverseSum += 1.0 / dailyValue(day)
+                dayCount++
+                day = day.plusDays(1)
+            }
+            if (dayCount <= 0 || inverseSum <= 0.0) {
+                safeRated
+            } else {
+                (dayCount.toDouble() / inverseSum).coerceAtLeast(minFloor.toDouble())
+            }
         }
+    }
+
+    fun resolveWinterLossPct(enabled: Boolean, ratedMpg: Float, effectiveMpg: Float): Float {
+        if (!enabled || ratedMpg <= 0f) return 0f
+        val rawLossPct = (((ratedMpg - effectiveMpg) / ratedMpg) * 100f).coerceIn(0f, 99f)
+        return if (rawLossPct < 0.05f) 0f else rawLossPct
     }
 
     fun sanitizeCustomWinterLossPct(value: Float?): Float? = value?.takeIf { it.isFinite() }?.coerceIn(MIN_CUSTOM_LOSS_PCT, MAX_CUSTOM_LOSS_PCT)
@@ -288,6 +325,31 @@ object WinterMpgDegradationCalculator {
             return CustomWinterLossParseResult.Invalid("Enter 0 to 60%")
         }
         return CustomWinterLossParseResult.Valid(parsed)
+    }
+
+    fun parseElectricMiPerKwhInput(raw: String): ElectricEfficiencyParseResult {
+        val trimmed = raw.trim()
+        val parsed = trimmed.toFloatOrNull()
+        return when {
+            trimmed.isEmpty() -> ElectricEfficiencyParseResult.Empty
+            parsed == null || !parsed.isFinite() || parsed <= 0f ->
+                ElectricEfficiencyParseResult.Invalid("Enter mi/kWh above 0")
+            else -> ElectricEfficiencyParseResult.Valid(parsed)
+        }
+    }
+
+    fun parseEvMileSharePctInput(raw: String): EvMileShareParseResult {
+        val trimmed = raw.trim()
+        val parsed = trimmed.toIntOrNull()
+        return when {
+            trimmed.isEmpty() -> EvMileShareParseResult.Empty
+            parsed == null ||
+                parsed !in ComparisonBenchmark.MIN_EV_MILE_SHARE_PCT..ComparisonBenchmark.MAX_EV_MILE_SHARE_PCT ->
+                EvMileShareParseResult.Invalid(
+                    "Enter ${ComparisonBenchmark.MIN_EV_MILE_SHARE_PCT} to ${ComparisonBenchmark.MAX_EV_MILE_SHARE_PCT}%"
+                )
+            else -> EvMileShareParseResult.Valid(parsed)
+        }
     }
 
     fun formatEditableLossPct(value: Float): String {

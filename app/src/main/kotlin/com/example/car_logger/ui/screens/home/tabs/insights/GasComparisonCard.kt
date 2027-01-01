@@ -95,7 +95,6 @@ import com.example.car_logger.data.insights.GasComparisonData
 import com.example.car_logger.data.insights.GasComparisonHeroAnchor
 import com.example.car_logger.data.insights.MultiBenchmarkComparisonCalculator
 import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
-import com.example.car_logger.data.insights.formatBaselineMpgLabel
 import com.example.car_logger.data.model.ComparisonBenchmark
 import com.example.car_logger.services.ComparisonPresetPack
 import com.example.car_logger.ui.components.LabelWithInfoTooltip
@@ -105,6 +104,7 @@ import com.example.car_logger.ui.theme.ExpressiveThemeTokens
 import com.example.car_logger.ui.theme.expressiveBounceClick
 import java.text.NumberFormat
 import java.util.Locale
+import kotlin.math.abs
 
 private val HERO_CORNER_RADIUS = 24.dp
 private val TOGGLE_OUTER_RADIUS = 20.dp
@@ -116,17 +116,52 @@ private const val SOFT_BURST_ROTATION_STEP_DEG = 45f
 @Immutable
 data class GasComparisonCardCallbacks(
     val onOpenEditSheet: () -> Unit = {},
-    val onOpenComparisonVehiclePicker: (carId: String) -> Unit = {},
     val onToggleWinterMpgAdjustment: (Boolean) -> Unit = {},
     val onUpdatePhevEvSharePct: (carId: String, benchmarkId: String, evMileSharePct: Int) -> Unit = { _, _, _ -> },
-    val onOpenAddComparisonPicker: (carId: String) -> Unit = onOpenComparisonVehiclePicker,
-    val onOpenSwapComparisonPicker: (carId: String, benchmark: ComparisonBenchmark) -> Unit = { carId, _ ->
-        onOpenComparisonVehiclePicker(carId)
-    },
+    val onOpenAddComparisonPicker: (carId: String) -> Unit = {},
+    val onOpenSwapComparisonPicker: (carId: String, benchmark: ComparisonBenchmark) -> Unit = { _, _ -> },
     val onRemoveComparisonBenchmark: (carId: String, benchmarkId: String) -> Unit = { _, _ -> },
     val onApplyComparisonPresetPack: (carId: String, pack: ComparisonPresetPack) -> Unit = { _, _ -> },
     val onAddComparisonArchetype: (carId: String, powertrain: ComparisonPowertrain) -> Unit = { _, _ -> },
     val onResetComparisonBenchmarks: (carId: String) -> Unit = {}
+)
+
+@Immutable
+private data class BenchmarkTrackFractions(
+    val benchmarkBarFraction: Float,
+    val evMarkerFraction: Float?,
+    val phevElectricFraction: Float? = null,
+    val phevGasFraction: Float? = null
+)
+
+@Immutable
+private data class BenchmarkRowConfig(
+    val index: Int,
+    val totalCount: Int,
+    val displayMode: GasComparisonDisplayMode,
+    val isExpanded: Boolean,
+    val canRemove: Boolean,
+    val evChargingCost: Double?,
+    val winterClimateLabel: String?,
+    val sliderEvSharePct: Float
+)
+
+@Immutable
+private data class BenchmarkRowCallbacks(
+    val onClick: () -> Unit,
+    val onDraftEvShareChange: (Float) -> Unit,
+    val onCommitEvShare: (Int) -> Unit,
+    val onSwap: () -> Unit,
+    val onRemove: () -> Unit
+)
+
+@Immutable
+private data class BenchmarkLeaderboardCallbacks(
+    val onToggleExpand: (String) -> Unit,
+    val onDraftEvShareChange: (String, Float) -> Unit,
+    val onCommitEvShare: (String, String, Int) -> Unit,
+    val onSwapBenchmark: (ComparisonBenchmark) -> Unit,
+    val onRemoveBenchmark: (ComparisonBenchmark) -> Unit
 )
 
 @Composable
@@ -161,7 +196,8 @@ fun GasComparisonCard(
         if (draftEvShareByBenchmarkId.isNotEmpty()) {
             draftEvShareByBenchmarkId = draftEvShareByBenchmarkId.filter { (id, draftVal) ->
                 if (id !in validIds) return@filter false
-                val persisted = evaluations.firstOrNull { it.benchmark.id == id }?.evMileSharePct
+                val persisted = evaluations.firstOrNull { it.benchmark.id == id }
+                    ?.let { it.phevBreakdown?.evMileSharePct ?: it.benchmark.evMileSharePct }
                 persisted != null && persisted != GasComparisonDisplayFormatter.snapEvSharePct(draftVal)
             }
         }
@@ -196,6 +232,26 @@ fun GasComparisonCard(
     val gasChipAccessibilityLabel = remember(gasPrice, gasPriceSubtitle) {
         val subtitle = GasComparisonDisplayFormatter.formatGasPriceSubtitle(gasPrice, gasPriceSubtitle)
         "Local gas price ${GasComparisonDisplayFormatter.formatGasPriceChipValue(gasPrice)}, $subtitle"
+    }
+    val leaderboardCallbacks = remember(activeExpandedId, callbacks) {
+        BenchmarkLeaderboardCallbacks(
+            onToggleExpand = { benchmarkId ->
+                expandedBenchmarkId = if (activeExpandedId == benchmarkId) null else benchmarkId
+            },
+            onDraftEvShareChange = { benchmarkId, draftPct ->
+                draftEvShareByBenchmarkId = draftEvShareByBenchmarkId + (benchmarkId to draftPct)
+            },
+            onCommitEvShare = { carId, benchmarkId, snappedPct ->
+                draftEvShareByBenchmarkId = draftEvShareByBenchmarkId + (benchmarkId to snappedPct.toFloat())
+                callbacks.onUpdatePhevEvSharePct(carId, benchmarkId, snappedPct)
+            },
+            onSwapBenchmark = { benchmark ->
+                callbacks.onOpenSwapComparisonPicker(benchmark.carId, benchmark)
+            },
+            onRemoveBenchmark = { benchmark ->
+                callbacks.onRemoveComparisonBenchmark(benchmark.carId, benchmark.id)
+            }
+        )
     }
 
     Card(
@@ -249,38 +305,28 @@ fun GasComparisonCard(
                         expandedBenchmarkId = activeExpandedId,
                         winterClimateLabel = winterClimateLabel,
                         draftEvShareByBenchmarkId = draftEvShareByBenchmarkId,
-                        onToggleExpand = { benchmarkId ->
-                            expandedBenchmarkId = if (activeExpandedId == benchmarkId) null else benchmarkId
-                        },
-                        onDraftEvShareChange = { benchmarkId, draftPct ->
-                            draftEvShareByBenchmarkId = draftEvShareByBenchmarkId + (benchmarkId to draftPct)
-                        },
-                        onCommitEvShare = { carId, benchmarkId, snappedPct ->
-                            draftEvShareByBenchmarkId = draftEvShareByBenchmarkId + (benchmarkId to snappedPct.toFloat())
-                            callbacks.onUpdatePhevEvSharePct(carId, benchmarkId, snappedPct)
-                        },
-                        onSwapBenchmark = { benchmark ->
-                            callbacks.onOpenSwapComparisonPicker(benchmark.carId, benchmark)
-                        },
-                        onRemoveBenchmark = { benchmark ->
-                            callbacks.onRemoveComparisonBenchmark(benchmark.carId, benchmark.id)
-                        }
+                        callbacks = leaderboardCallbacks
                     )
                 }
 
                 if (anchorCarId != null) {
+                    val footerCallbacks = remember(anchorCarId, gasComparison.winterAdjustmentEnabled, callbacks) {
+                        ComparisonFooterCallbacks(
+                            onAddComparison = { callbacks.onOpenAddComparisonPicker(anchorCarId) },
+                            onApplyPresetPack = { pack -> callbacks.onApplyComparisonPresetPack(anchorCarId, pack) },
+                            onAddArchetype = { powertrain -> callbacks.onAddComparisonArchetype(anchorCarId, powertrain) },
+                            onToggleWinter = {
+                                callbacks.onToggleWinterMpgAdjustment(!gasComparison.winterAdjustmentEnabled)
+                            },
+                            onResetToDefault = { callbacks.onResetComparisonBenchmarks(anchorCarId) }
+                        )
+                    }
                     ComparisonSplitButtonFooter(
                         currentBenchmarks = remember(effectiveEvaluations) {
                             effectiveEvaluations.map { it.benchmark }
                         },
                         winterEnabled = gasComparison.winterAdjustmentEnabled,
-                        onAddComparison = { callbacks.onOpenAddComparisonPicker(anchorCarId) },
-                        onApplyPresetPack = { pack -> callbacks.onApplyComparisonPresetPack(anchorCarId, pack) },
-                        onAddArchetype = { powertrain -> callbacks.onAddComparisonArchetype(anchorCarId, powertrain) },
-                        onToggleWinter = {
-                            callbacks.onToggleWinterMpgAdjustment(!gasComparison.winterAdjustmentEnabled)
-                        },
-                        onResetToDefault = { callbacks.onResetComparisonBenchmarks(anchorCarId) }
+                        callbacks = footerCallbacks
                     )
                 }
             } else {
@@ -740,11 +786,7 @@ private fun BenchmarkLeaderboard(
     expandedBenchmarkId: String?,
     winterClimateLabel: String?,
     draftEvShareByBenchmarkId: Map<String, Float>,
-    onToggleExpand: (String) -> Unit,
-    onDraftEvShareChange: (String, Float) -> Unit,
-    onCommitEvShare: (String, String, Int) -> Unit,
-    onSwapBenchmark: (ComparisonBenchmark) -> Unit,
-    onRemoveBenchmark: (ComparisonBenchmark) -> Unit,
+    callbacks: BenchmarkLeaderboardCallbacks,
     modifier: Modifier = Modifier
 ) {
     val evTrackCost = if (displayMode == GasComparisonDisplayMode.TOTAL_COST) {
@@ -752,14 +794,8 @@ private fun BenchmarkLeaderboard(
     } else {
         anchor.costPerMileDollars
     }
-    val opponentTrackCosts = remember(evaluations, displayMode) {
-        evaluations.map { eval ->
-            if (displayMode == GasComparisonDisplayMode.TOTAL_COST) {
-                eval.gasEquivalentCost
-            } else {
-                eval.costPerMileDollars ?: 0.0
-            }
-        }
+    val benchmarkTrackCosts = remember(evaluations, displayMode) {
+        evaluations.map { eval -> GasComparisonDisplayFormatter.resolveTrackCost(eval, displayMode) }
     }
     val canRemove = evaluations.size > 1
 
@@ -768,94 +804,76 @@ private fun BenchmarkLeaderboard(
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         evaluations.forEachIndexed { index, eval ->
-            val opponentCost = opponentTrackCosts[index]
-            val isPhev = eval.benchmark.powertrain == ComparisonPowertrain.PHEV
-            val dualTrackFractions = if (isPhev) {
-                val phevElecTrack = if (displayMode == GasComparisonDisplayMode.TOTAL_COST) {
-                    eval.phevElectricCost
-                } else if (anchor.miles > 0) {
-                    eval.phevElectricCost / anchor.miles.toDouble()
-                } else {
-                    0.0
-                }
-                val phevGasTrack = if (displayMode == GasComparisonDisplayMode.TOTAL_COST) {
-                    eval.phevGasCost
-                } else if (anchor.miles > 0) {
-                    eval.phevGasCost / anchor.miles.toDouble()
-                } else {
-                    0.0
-                }
+            val benchmarkCost = benchmarkTrackCosts[index]
+            val phevTrackCosts = GasComparisonDisplayFormatter.resolvePhevTrackCosts(
+                evaluation = eval,
+                displayMode = displayMode,
+                anchorMiles = anchor.miles
+            )
+            val dualTrackFractions = phevTrackCosts?.let { (phevElecTrack, phevGasTrack) ->
                 GasComparisonDisplayFormatter.computeDualTrackFractions(
                     evCost = evTrackCost,
-                    opponentCosts = opponentTrackCosts,
+                    benchmarkCosts = benchmarkTrackCosts,
                     phevElectricCost = phevElecTrack,
                     phevGasCost = phevGasTrack
                 )
-            } else {
-                null
             }
-            val (evMarkerFraction, opponentFraction) = if (dualTrackFractions != null) {
+            val (evMarkerFraction, benchmarkFraction) = if (dualTrackFractions != null) {
                 dualTrackFractions.evMarkerFraction to (dualTrackFractions.electricFraction + dualTrackFractions.gasFraction)
             } else {
                 GasComparisonDisplayFormatter.computeProportionalTrackFractions(
                     evCost = evTrackCost,
-                    opponentCosts = opponentTrackCosts,
-                    opponentCost = opponentCost
+                    benchmarkCosts = benchmarkTrackCosts,
+                    benchmarkCost = benchmarkCost
                 )
             }
             val sliderValue = draftEvShareByBenchmarkId[eval.benchmark.id]
-                ?: (eval.evMileSharePct ?: eval.benchmark.evMileSharePct).toFloat()
-            BenchmarkOpponentRow(
+                ?: (eval.phevBreakdown?.evMileSharePct ?: eval.benchmark.evMileSharePct).toFloat()
+            BenchmarkRow(
                 evaluation = eval,
-                index = index,
-                totalCount = evaluations.size,
-                displayMode = displayMode,
-                isExpanded = eval.benchmark.id == expandedBenchmarkId,
-                canRemove = canRemove,
-                evChargingCost = anchor.chargingCost,
-                winterClimateLabel = winterClimateLabel,
-                opponentBarFraction = opponentFraction,
-                evMarkerFraction = evMarkerFraction,
-                phevElectricFraction = dualTrackFractions?.electricFraction,
-                phevGasFraction = dualTrackFractions?.gasFraction,
-                sliderEvSharePct = sliderValue,
-                onClick = { onToggleExpand(eval.benchmark.id) },
-                onDraftEvShareChange = { onDraftEvShareChange(eval.benchmark.id, it) },
-                onCommitEvShare = { snappedPct -> onCommitEvShare(eval.benchmark.carId, eval.benchmark.id, snappedPct) },
-                onSwap = { onSwapBenchmark(eval.benchmark) },
-                onRemove = { onRemoveBenchmark(eval.benchmark) }
+                config = BenchmarkRowConfig(
+                    index = index,
+                    totalCount = evaluations.size,
+                    displayMode = displayMode,
+                    isExpanded = eval.benchmark.id == expandedBenchmarkId,
+                    canRemove = canRemove,
+                    evChargingCost = anchor.chargingCost,
+                    winterClimateLabel = winterClimateLabel,
+                    sliderEvSharePct = sliderValue
+                ),
+                trackFractions = BenchmarkTrackFractions(
+                    benchmarkBarFraction = benchmarkFraction,
+                    evMarkerFraction = evMarkerFraction,
+                    phevElectricFraction = dualTrackFractions?.electricFraction,
+                    phevGasFraction = dualTrackFractions?.gasFraction
+                ),
+                callbacks = BenchmarkRowCallbacks(
+                    onClick = { callbacks.onToggleExpand(eval.benchmark.id) },
+                    onDraftEvShareChange = { callbacks.onDraftEvShareChange(eval.benchmark.id, it) },
+                    onCommitEvShare = { snappedPct -> callbacks.onCommitEvShare(eval.benchmark.carId, eval.benchmark.id, snappedPct) },
+                    onSwap = { callbacks.onSwapBenchmark(eval.benchmark) },
+                    onRemove = { callbacks.onRemoveBenchmark(eval.benchmark) }
+                )
             )
         }
     }
 }
 
 @Composable
-private fun BenchmarkOpponentRow(
+private fun BenchmarkRow(
     evaluation: ComparisonBenchmarkEvaluation,
-    index: Int,
-    totalCount: Int,
-    displayMode: GasComparisonDisplayMode,
-    isExpanded: Boolean,
-    canRemove: Boolean,
-    evChargingCost: Double?,
-    winterClimateLabel: String?,
-    opponentBarFraction: Float,
-    evMarkerFraction: Float?,
-    phevElectricFraction: Float?,
-    phevGasFraction: Float?,
-    sliderEvSharePct: Float,
-    onClick: () -> Unit,
-    onDraftEvShareChange: (Float) -> Unit,
-    onCommitEvShare: (Int) -> Unit,
-    onSwap: () -> Unit,
-    onRemove: () -> Unit,
+    config: BenchmarkRowConfig,
+    trackFractions: BenchmarkTrackFractions,
+    callbacks: BenchmarkRowCallbacks,
     modifier: Modifier = Modifier
 ) {
+    val isExpanded = config.isExpanded
+    val isNegativeSavings = (evaluation.netFuelSavings ?: 0.0) < 0.0
     val interactionSource = remember(evaluation.benchmark.id) { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val (topTarget, bottomTarget) = GasComparisonDisplayFormatter.segmentedCornerRadiiDp(
-        index = index,
-        totalCount = totalCount,
+        index = config.index,
+        totalCount = config.totalCount,
         isPressed = isPressed,
         isExpanded = isExpanded
     )
@@ -875,15 +893,22 @@ private fun BenchmarkOpponentRow(
         animationSpec = morphSpec,
         label = "bench_bottom_${evaluation.benchmark.id}"
     )
+    val containerTarget = when {
+        isNegativeSavings && isExpanded -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+        isNegativeSavings -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+        isExpanded -> MaterialTheme.colorScheme.surfaceContainerHigh
+        else -> MaterialTheme.colorScheme.surfaceContainer
+    }
     val rowContainerColor by animateColorAsState(
-        targetValue = if (isExpanded) {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
-        },
+        targetValue = containerTarget,
         animationSpec = ExpressiveMotionTokens.ColorSpring,
         label = "bench_container_${evaluation.benchmark.id}"
     )
+    val rowContentColor = if (isNegativeSavings) {
+        MaterialTheme.colorScheme.onErrorContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
     val chevronRotation by animateFloatAsState(
         targetValue = if (isExpanded) 180f else 0f,
         animationSpec = ExpressiveMotionTokens.SnappySpring,
@@ -906,7 +931,7 @@ private fun BenchmarkOpponentRow(
     )
     val colors = ListItemDefaults.segmentedColors(
         containerColor = rowContainerColor,
-        contentColor = MaterialTheme.colorScheme.onSurface
+        contentColor = rowContentColor
     )
 
     val powertrain = evaluation.benchmark.powertrain
@@ -920,42 +945,38 @@ private fun BenchmarkOpponentRow(
         ComparisonPowertrain.HYBRID -> MaterialTheme.colorScheme.onSecondaryContainer
         ComparisonPowertrain.GAS -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val barColor = if (powertrain == ComparisonPowertrain.HYBRID) {
-        MaterialTheme.colorScheme.tertiary
+    val barColor = when {
+        isNegativeSavings -> MaterialTheme.colorScheme.error
+        powertrain == ComparisonPowertrain.HYBRID -> MaterialTheme.colorScheme.tertiary
+        else -> AmberUrgent
+    }
+    val markerTint = if (isNegativeSavings) {
+        MaterialTheme.colorScheme.error
     } else {
-        AmberUrgent
+        MaterialTheme.colorScheme.primary
     }
 
-    val primaryMetric = if (displayMode == GasComparisonDisplayMode.TOTAL_COST) {
+    val primaryMetric = if (config.displayMode == GasComparisonDisplayMode.TOTAL_COST) {
         GasComparisonDisplayFormatter.formatCurrency(evaluation.gasEquivalentCost)
     } else {
         GasComparisonDisplayFormatter.formatCentsPerMile(evaluation.costPerMileDollars)
     }
-    val secondaryMetric = if (displayMode == GasComparisonDisplayMode.TOTAL_COST) {
+    val secondaryMetric = if (config.displayMode == GasComparisonDisplayMode.TOTAL_COST) {
         GasComparisonDisplayFormatter.formatCentsPerMile(evaluation.costPerMileDollars)
     } else {
         GasComparisonDisplayFormatter.formatCurrency(evaluation.gasEquivalentCost)
     }
-    val mpgSubtitle = if (powertrain == ComparisonPowertrain.PHEV) {
-        GasComparisonDisplayFormatter.formatPhevSubtitle(
-            effectiveMpg = evaluation.effectiveMpg,
-            evMileSharePct = evaluation.evMileSharePct ?: evaluation.benchmark.evMileSharePct,
-            isWinterAdjusted = evaluation.isWinterAdjusted,
-            winterLossPct = evaluation.winterMpgLossPct
+    val mpgSubtitle = GasComparisonDisplayFormatter.formatBenchmarkMpgSubtitle(evaluation)
+    val negativeDeltaText = remember(evaluation.netFuelSavings, config.evChargingCost, evaluation.gasEquivalentCost) {
+        GasComparisonDisplayFormatter.formatNegativeSavingsDelta(
+            netSavings = evaluation.netFuelSavings,
+            evChargingCost = config.evChargingCost,
+            benchmarkCost = evaluation.gasEquivalentCost
         )
-    } else {
-        buildString {
-            append(formatBaselineMpgLabel(evaluation.effectiveMpg))
-            if (evaluation.isWinterAdjusted) {
-                append(" (-")
-                append(GasComparisonDisplayFormatter.formatWinterLossPercent(evaluation.winterMpgLossPct))
-                append(')')
-            }
-        }
     }
 
     SegmentedListItem(
-        onClick = onClick,
+        onClick = callbacks.onClick,
         shapes = shapes,
         modifier = modifier
             .fillMaxWidth()
@@ -1008,7 +1029,7 @@ private fun BenchmarkOpponentRow(
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontWeight = FontWeight.SemiBold
                             ),
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = rowContentColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1031,7 +1052,24 @@ private fun BenchmarkOpponentRow(
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFeatureSettings = "tnum"
                             ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (isNegativeSavings) {
+                                MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (negativeDeltaText != null) {
+                        Text(
+                            text = negativeDeltaText,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = MaterialTheme.colorScheme.error,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1049,7 +1087,7 @@ private fun BenchmarkOpponentRow(
                                 fontWeight = FontWeight.Bold,
                                 fontFeatureSettings = "tnum"
                             ),
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = rowContentColor,
                             maxLines = 1,
                             softWrap = false
                         )
@@ -1058,7 +1096,11 @@ private fun BenchmarkOpponentRow(
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFeatureSettings = "tnum"
                             ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (isNegativeSavings) {
+                                MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                             maxLines = 1,
                             softWrap = false
                         )
@@ -1069,17 +1111,19 @@ private fun BenchmarkOpponentRow(
                         modifier = Modifier
                             .size(16.dp)
                             .graphicsLayer { rotationZ = chevronRotation },
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = if (isNegativeSavings) {
+                            MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 }
             }
 
             ProportionalCostTrack(
-                opponentFraction = opponentBarFraction,
-                evMarkerFraction = evMarkerFraction,
+                trackFractions = trackFractions,
                 barColor = barColor,
-                phevElectricFraction = phevElectricFraction,
-                phevGasFraction = phevGasFraction
+                markerColor = markerTint
             )
 
             AnimatedVisibility(
@@ -1095,14 +1139,8 @@ private fun BenchmarkOpponentRow(
             ) {
                 BenchmarkExpandedDrawer(
                     evaluation = evaluation,
-                    evChargingCost = evChargingCost,
-                    winterClimateLabel = winterClimateLabel,
-                    sliderEvSharePct = sliderEvSharePct,
-                    canRemove = canRemove,
-                    onDraftEvShareChange = onDraftEvShareChange,
-                    onCommitEvShare = onCommitEvShare,
-                    onSwap = onSwap,
-                    onRemove = onRemove
+                    config = config,
+                    callbacks = callbacks
                 )
             }
         }
@@ -1112,23 +1150,19 @@ private fun BenchmarkOpponentRow(
 @Composable
 private fun BenchmarkExpandedDrawer(
     evaluation: ComparisonBenchmarkEvaluation,
-    evChargingCost: Double?,
-    winterClimateLabel: String?,
-    sliderEvSharePct: Float,
-    canRemove: Boolean,
-    onDraftEvShareChange: (Float) -> Unit,
-    onCommitEvShare: (Int) -> Unit,
-    onSwap: () -> Unit,
-    onRemove: () -> Unit,
+    config: BenchmarkRowConfig,
+    callbacks: BenchmarkRowCallbacks,
     modifier: Modifier = Modifier
 ) {
     val isPhev = evaluation.benchmark.powertrain == ComparisonPowertrain.PHEV
-    val breakEvenText = remember(evChargingCost, evaluation.gasGallons, evaluation.phevElectricCost, isPhev) {
+    val phev = evaluation.phevBreakdown
+    val evChargingCost = config.evChargingCost
+    val breakEvenText = remember(evChargingCost, evaluation.gasGallons, phev?.electricCost, isPhev) {
         GasComparisonDisplayFormatter.formatBreakEven(
             MultiBenchmarkComparisonCalculator.computeBreakEven(
                 evChargingCost = evChargingCost,
                 gasGallons = evaluation.gasGallons,
-                phevElecCost = evaluation.phevElectricCost,
+                phevElecCost = phev?.electricCost ?: 0.0,
                 isPhev = isPhev
             )
         )
@@ -1139,7 +1173,7 @@ private fun BenchmarkExpandedDrawer(
     val relativeSavings = remember(evChargingCost, evaluation.gasEquivalentCost) {
         GasComparisonDisplayFormatter.formatRelativeSavings(
             evChargingCost = evChargingCost,
-            opponentCost = evaluation.gasEquivalentCost
+            benchmarkCost = evaluation.gasEquivalentCost
         )
     }
     val savingsTileBg = when (relativeSavings.direction) {
@@ -1154,8 +1188,8 @@ private fun BenchmarkExpandedDrawer(
         SavingsDirection.TIE,
         SavingsDirection.UNAVAILABLE -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val winterCaption = remember(evaluation, winterClimateLabel) {
-        GasComparisonDisplayFormatter.formatWinterSummaryCaption(evaluation, winterClimateLabel)
+    val winterCaption = remember(evaluation, config.winterClimateLabel) {
+        GasComparisonDisplayFormatter.formatWinterSummaryCaption(evaluation, config.winterClimateLabel)
     }
 
     Column(
@@ -1168,13 +1202,13 @@ private fun BenchmarkExpandedDrawer(
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
         )
 
-        if (isPhev) {
+        if (isPhev && phev != null) {
             PhevSplitSummaryAndSlider(
-                electricCost = evaluation.phevElectricCost,
-                gasCost = evaluation.phevGasCost,
-                sliderEvSharePct = sliderEvSharePct,
-                onDraftEvShareChange = onDraftEvShareChange,
-                onCommitEvShare = onCommitEvShare
+                electricCost = phev.electricCost,
+                gasCost = phev.gasCost,
+                sliderEvSharePct = config.sliderEvSharePct,
+                onDraftEvShareChange = callbacks.onDraftEvShareChange,
+                onCommitEvShare = callbacks.onCommitEvShare
             )
         }
 
@@ -1239,7 +1273,7 @@ private fun BenchmarkExpandedDrawer(
             verticalAlignment = Alignment.CenterVertically
         ) {
             FilledTonalButton(
-                onClick = onSwap,
+                onClick = callbacks.onSwap,
                 shape = CircleShape,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 modifier = Modifier
@@ -1261,8 +1295,8 @@ private fun BenchmarkExpandedDrawer(
             }
 
             FilledTonalButton(
-                onClick = onRemove,
-                enabled = canRemove,
+                onClick = callbacks.onRemove,
+                enabled = config.canRemove,
                 shape = CircleShape,
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
@@ -1274,7 +1308,7 @@ private fun BenchmarkExpandedDrawer(
                 modifier = Modifier
                     .height(34.dp)
                     .semantics {
-                        if (!canRemove) {
+                        if (!config.canRemove) {
                             contentDescription = "Cannot remove the last comparison vehicle"
                         }
                     }
@@ -1306,7 +1340,8 @@ private fun PhevSplitSummaryAndSlider(
     modifier: Modifier = Modifier
 ) {
     val snappedShare = GasComparisonDisplayFormatter.snapEvSharePct(sliderEvSharePct)
-    val gasShare = 100 - snappedShare
+    val gasShare = ComparisonBenchmark.MAX_EV_MILE_SHARE_PCT - snappedShare
+    val shareRange = ComparisonBenchmark.MIN_EV_MILE_SHARE_PCT.toFloat()..ComparisonBenchmark.MAX_EV_MILE_SHARE_PCT.toFloat()
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -1380,13 +1415,13 @@ private fun PhevSplitSummaryAndSlider(
             }
 
             val sliderState = rememberSliderState(
-                value = sliderEvSharePct.coerceIn(0f, 100f),
+                value = sliderEvSharePct.coerceIn(shareRange),
                 steps = 19,
-                trackRange = 0f..100f
+                trackRange = shareRange
             )
             LaunchedEffect(sliderEvSharePct) {
-                val target = sliderEvSharePct.coerceIn(0f, 100f)
-                if (!sliderState.isDragging && kotlin.math.abs(sliderState.value - target) > 0.01f) {
+                val target = sliderEvSharePct.coerceIn(shareRange)
+                if (!sliderState.isDragging && abs(sliderState.value - target) > 0.01f) {
                     sliderState.value = target
                 }
             }
@@ -1432,7 +1467,7 @@ private fun DrawerMicroTile(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 7.dp),
+                .padding(horizontal = 5.dp, vertical = 7.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
@@ -1444,16 +1479,20 @@ private fun DrawerMicroTile(
                 ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = value,
                 style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
                     fontWeight = FontWeight.Bold,
                     fontFeatureSettings = "tnum"
                 ),
                 color = contentColor,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -1462,16 +1501,17 @@ private fun DrawerMicroTile(
 
 @Composable
 private fun ProportionalCostTrack(
-    opponentFraction: Float,
-    evMarkerFraction: Float?,
+    trackFractions: BenchmarkTrackFractions,
     barColor: Color,
-    modifier: Modifier = Modifier,
-    phevElectricFraction: Float? = null,
-    phevGasFraction: Float? = null
+    markerColor: Color,
+    modifier: Modifier = Modifier
 ) {
     val trackBgColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    val markerColor = MaterialTheme.colorScheme.primary
     val electricColor = MaterialTheme.colorScheme.tertiary
+    val phevElectricFraction = trackFractions.phevElectricFraction
+    val phevGasFraction = trackFractions.phevGasFraction
+    val benchmarkFraction = trackFractions.benchmarkBarFraction
+    val evMarkerFraction = trackFractions.evMarkerFraction
 
     Canvas(
         modifier = modifier
@@ -1528,8 +1568,8 @@ private fun ProportionalCostTrack(
                     }
                 }
             }
-        } else if (opponentFraction > 0f) {
-            val fillWidth = (size.width * opponentFraction).coerceAtLeast(trackHeight)
+        } else if (benchmarkFraction > 0f) {
+            val fillWidth = (size.width * benchmarkFraction).coerceAtLeast(trackHeight)
             drawRoundRect(
                 color = barColor,
                 topLeft = Offset(0f, trackTop),

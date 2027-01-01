@@ -128,15 +128,10 @@ class ComparisonVehicleCatalog(
         for (token in tokens) {
             val matched = when (token) {
                 "hybrid", "hev" -> "hev" in entry.words || entry.searchableText.contains("hybrid")
-                "phev" ->
-                    "phev" in entry.words ||
-                        entry.searchableText.contains("plug-in") ||
-                        entry.searchableText.contains("plug in") ||
-                        "4xe" in entry.words ||
-                        "prime" in entry.words
-                "plug-in", "plugin" -> entry.searchableText.contains("plug-in") ||
-                    entry.searchableText.contains("plug in") ||
-                    "phev" in entry.words
+                "phev" -> ComparisonPowertrain.matchesPhevText(entry.searchableText, entry.words)
+                "plug-in", "plugin" ->
+                    ComparisonPowertrain.PHEV_PHRASES.any { entry.searchableText.contains(it) } ||
+                        "phev" in entry.words
                 else -> entry.searchableText.contains(token)
             }
             if (!matched) return false

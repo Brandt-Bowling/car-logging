@@ -6,7 +6,6 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.car_logger.data.insights.ComparisonPowertrain
-import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
 import com.example.car_logger.data.model.ComparisonBenchmark
 import com.example.car_logger.data.vehicle.ComparisonVehicleSource
 
@@ -45,17 +44,14 @@ data class ComparisonBenchmarkEntity(
             carId = carId,
             sortOrder = sortOrder,
             name = cleanedName,
-            year = year?.takeIf { it > 0 },
+            year = year,
             source = normalizeSource(source),
             powertrain = resolvedPowertrain,
-            ratedMpg = ratedMpg.coerceAtLeast(WinterMpgDegradationCalculator.MIN_EFFECTIVE_MPG),
-            electricMiPerKwh = electricMiPerKwh?.takeIf { it.isFinite() && it > 0f },
-            evMileSharePct = evMileSharePct.coerceIn(
-                ComparisonBenchmark.MIN_EV_MILE_SHARE_PCT,
-                ComparisonBenchmark.MAX_EV_MILE_SHARE_PCT
-            ),
-            customWinterLossPct = WinterMpgDegradationCalculator.sanitizeCustomWinterLossPct(customWinterLossPct)
-        )
+            ratedMpg = ratedMpg,
+            electricMiPerKwh = electricMiPerKwh,
+            evMileSharePct = evMileSharePct,
+            customWinterLossPct = customWinterLossPct
+        ).normalized()
     }
 
     companion object {
@@ -68,21 +64,21 @@ data class ComparisonBenchmarkEntity(
             }
         }
 
-        fun fromModel(benchmark: ComparisonBenchmark): ComparisonBenchmarkEntity = ComparisonBenchmarkEntity(
-            id = benchmark.id,
-            carId = benchmark.carId,
-            sortOrder = benchmark.sortOrder,
-            name = benchmark.name.trim(),
-            year = benchmark.year?.takeIf { it > 0 },
-            source = benchmark.source.storageValue,
-            powertrain = benchmark.powertrain.storageValue,
-            ratedMpg = benchmark.ratedMpg.coerceAtLeast(WinterMpgDegradationCalculator.MIN_EFFECTIVE_MPG),
-            electricMiPerKwh = benchmark.electricMiPerKwh?.takeIf { it.isFinite() && it > 0f },
-            evMileSharePct = benchmark.evMileSharePct.coerceIn(
-                ComparisonBenchmark.MIN_EV_MILE_SHARE_PCT,
-                ComparisonBenchmark.MAX_EV_MILE_SHARE_PCT
-            ),
-            customWinterLossPct = WinterMpgDegradationCalculator.sanitizeCustomWinterLossPct(benchmark.customWinterLossPct)
-        )
+        fun fromModel(benchmark: ComparisonBenchmark): ComparisonBenchmarkEntity {
+            val clean = benchmark.normalized()
+            return ComparisonBenchmarkEntity(
+                id = clean.id,
+                carId = clean.carId,
+                sortOrder = clean.sortOrder,
+                name = clean.name,
+                year = clean.year,
+                source = clean.source.storageValue,
+                powertrain = clean.powertrain.storageValue,
+                ratedMpg = clean.ratedMpg,
+                electricMiPerKwh = clean.electricMiPerKwh,
+                evMileSharePct = clean.evMileSharePct,
+                customWinterLossPct = clean.customWinterLossPct
+            )
+        }
     }
 }
