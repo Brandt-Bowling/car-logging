@@ -43,6 +43,12 @@ internal data class SoftBurstBadgeDisplay(
     val contentDescription: String
 )
 
+internal data class DualTrackFractions(
+    val evMarkerFraction: Float?,
+    val electricFraction: Float,
+    val gasFraction: Float
+)
+
 /**
  * Stateless display and shape-math helpers for the Insights Gas Comparison card.
  */
@@ -50,6 +56,7 @@ internal object GasComparisonDisplayFormatter {
 
     private const val RATE_EPSILON = 0.001f
     private const val COMPACT_WHOLE_DOLLAR_THRESHOLD = 10.0
+    private const val EV_SHARE_STEP_PCT = 5
     private val LEADING_YEAR_REGEX = Regex("^\\d{4}\\s+")
     private val STATE_CODE_REGEX = Regex("^[A-Z]{2}$")
 
@@ -87,6 +94,30 @@ internal object GasComparisonDisplayFormatter {
 
     fun formatCurrency(amount: Double): String = "$${String.format(Locale.US, "%.2f", amount)}"
 
+    fun formatPhevSplitSummary(electricCost: Double, gasCost: Double): String = "${formatCurrency(electricCost)} elec + ${formatCurrency(gasCost)} gas"
+
+    fun formatPhevSubtitle(
+        effectiveMpg: Float,
+        evMileSharePct: Int,
+        isWinterAdjusted: Boolean,
+        winterLossPct: Float
+    ): String = buildString {
+        append(formatBaselineMpgLabel(effectiveMpg))
+        if (isWinterAdjusted) {
+            append(" (-")
+            append(formatWinterLossPercent(winterLossPct))
+            append(')')
+        }
+        append(" · ")
+        append(evMileSharePct.coerceIn(0, 100))
+        append("% EV")
+    }
+
+    fun snapEvSharePct(rawFloat: Float): Int {
+        if (!rawFloat.isFinite()) return 0
+        return ((rawFloat / EV_SHARE_STEP_PCT.toFloat()).roundToInt() * EV_SHARE_STEP_PCT).coerceIn(0, 100)
+    }
+
     fun formatCentsPerMile(costPerMileDollars: Double?): String {
         if (costPerMileDollars == null || !costPerMileDollars.isFinite() || costPerMileDollars < 0.0) {
             return "—"
@@ -102,6 +133,7 @@ internal object GasComparisonDisplayFormatter {
     fun formatPowertrainBadge(powertrain: ComparisonPowertrain): String = when (powertrain) {
         ComparisonPowertrain.GAS -> "ICE"
         ComparisonPowertrain.HYBRID -> "HEV"
+        ComparisonPowertrain.PHEV -> "PHEV"
     }
 
     fun formatShortBenchmarkName(displayLabel: String): String = displayLabel.trim().replace(LEADING_YEAR_REGEX, "").ifBlank { displayLabel.trim() }
@@ -237,12 +269,15 @@ internal object GasComparisonDisplayFormatter {
         val rated = formatCompactMpgValue(evaluation.ratedMpg)
         val effective = formatCompactMpgValue(evaluation.effectiveMpg)
         val loss = formatWinterLossPercent(evaluation.winterMpgLossPct)
-        val climate = winterClimateLabel?.trim()?.takeIf { it.isNotEmpty() }
-        return if (climate != null) {
-            "Winter: $rated → $effective MPG (-$loss) · $climate"
-        } else {
-            "Winter: $rated → $effective MPG (-$loss)"
+        val elecPart = evaluation.effectiveElectricMiPerKwh?.let {
+            "${String.format(Locale.US, "%.1f", it)} mi/kWh"
         }
+        val climate = winterClimateLabel?.trim()?.takeIf { it.isNotEmpty() }
+        return listOfNotNull(
+            "Winter: $rated → $effective MPG (-$loss)",
+            elecPart,
+            climate
+        ).joinToString(" · ")
     }
 
     private fun formatCompactDollar(magnitude: Double): String = if (magnitude >= COMPACT_WHOLE_DOLLAR_THRESHOLD) {
@@ -273,6 +308,33 @@ internal object GasComparisonDisplayFormatter {
         val evMarker = safeEv?.let { (it / maxCost).toFloat().coerceIn(0f, 1f) }
         val oppFraction = (safeOpponent / maxCost).toFloat().coerceIn(0f, 1f)
         return evMarker to oppFraction
+    }
+
+    fun computeDualTrackFractions(
+        evCost: Double?,
+        opponentCosts: List<Double>,
+        phevElectricCost: Double,
+        phevGasCost: Double
+    ): DualTrackFractions {
+        val safeEv = evCost?.takeIf { it.isFinite() && it >= 0.0 }
+        val safeElec = phevElectricCost.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+        val safeGas = phevGasCost.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+        val maxOpponent = opponentCosts
+            .asSequence()
+            .filter { it.isFinite() && it >= 0.0 }
+            .maxOrNull() ?: 0.0
+        val maxCost = maxOf(safeEv ?: 0.0, maxOpponent, safeElec + safeGas)
+        if (maxCost <= 0.0) {
+            return DualTrackFractions(evMarkerFraction = null, electricFraction = 0f, gasFraction = 0f)
+        }
+        val evMarker = safeEv?.let { (it / maxCost).toFloat().coerceIn(0f, 1f) }
+        val elecFraction = (safeElec / maxCost).toFloat().coerceIn(0f, 1f)
+        val gasFraction = (safeGas / maxCost).toFloat().coerceIn(0f, (1f - elecFraction).coerceAtLeast(0f))
+        return DualTrackFractions(
+            evMarkerFraction = evMarker,
+            electricFraction = elecFraction,
+            gasFraction = gasFraction
+        )
     }
 
     fun formatActualChargingCost(item: VehicleGasComparisonItem): String {

@@ -77,3 +77,8 @@ _Avoid_: Cold-weather penalty, winter range cut
 **Net Fuel Savings**:
 The net financial savings from driving electric during an **Observation Window**, defined as Gas Equivalent Cost minus (Home Charging Cost + Public Charging Cost).
 _Avoid_: Gross gas savings, EV profit
+
+**Comparison Benchmark**:
+A saved or default-generated hypothetical vehicle (Gas `ICE`, Hybrid `HEV`, or comparison-only Plug-in Hybrid `PHEV`) ordered per garage EV to evaluate **Gas Equivalent Cost** and **Net Fuel Savings** across an **Observation Window**. Slot `0` anchors legacy per-car comparison metrics on Vehicle Details.
+_Avoid_: Opponent slot, rival car, reference car
+

@@ -37,15 +37,23 @@ class WinterMpgDegradationTest {
             "Kia Niro EX",
             "Hyundai Ioniq Blue",
             "Toyota Venza LE",
-            "Honda Clarity Plug-in",
-            "Jeep Wrangler 4xe",
-            "Toyota RAV4 Prime SE",
             "Lexus ES 300h",
-            "Lexus NX 350h",
-            "Chrysler Pacifica Plug-in Hybrid"
+            "Lexus NX 350h"
         )
         hybridCases.forEach { text ->
             assertEquals("Expected HYBRID for '$text'", ComparisonPowertrain.HYBRID, ComparisonPowertrain.inferFromText(text))
+        }
+
+        val phevCases = listOf(
+            "Honda Clarity Plug-in",
+            "Jeep Wrangler 4xe",
+            "Toyota RAV4 Prime SE",
+            "Chrysler Pacifica Plug-in Hybrid",
+            "Ford Escape PHEV FWD",
+            "Hyundai Tucson Plug In Hybrid"
+        )
+        phevCases.forEach { text ->
+            assertEquals("Expected PHEV for '$text'", ComparisonPowertrain.PHEV, ComparisonPowertrain.inferFromText(text))
         }
 
         val gasCases = listOf(
@@ -68,8 +76,12 @@ class WinterMpgDegradationTest {
             ComparisonPowertrain.inferFromFuelEconomy(atvType = "Hybrid", make = "Ford", model = "Maverick", transmission = null)
         )
         assertEquals(
-            ComparisonPowertrain.HYBRID,
+            ComparisonPowertrain.PHEV,
             ComparisonPowertrain.inferFromFuelEconomy(atvType = "Plug-in Hybrid", make = "Kia", model = "Sportage", transmission = null)
+        )
+        assertEquals(
+            ComparisonPowertrain.PHEV,
+            ComparisonPowertrain.inferFromFuelEconomy(atvType = "PHEV", make = "Ford", model = "Escape", transmission = null)
         )
         assertEquals(
             ComparisonPowertrain.GAS,
@@ -80,9 +92,63 @@ class WinterMpgDegradationTest {
             ComparisonPowertrain.inferFromFuelEconomy(atvType = null, make = "Toyota", model = "RAV4 Hybrid", transmission = null)
         )
         assertEquals(
+            ComparisonPowertrain.PHEV,
+            ComparisonPowertrain.inferFromFuelEconomy(atvType = null, make = "Toyota", model = "RAV4 Prime", transmission = null)
+        )
+        assertEquals(
             ComparisonPowertrain.GAS,
             ComparisonPowertrain.inferFromFuelEconomy(atvType = null, make = "Chevrolet", model = "Equinox", transmission = "Automatic")
         )
+    }
+
+    @Test
+    fun phevWinterDegradation_appliesSeparateGasAndElectricPeaksAndHarmonicMean() {
+        assertEquals(20f, ComparisonPowertrain.PHEV.defaultPeakWinterLossPct, 0.001f)
+        assertEquals(15f, WinterMpgDegradationCalculator.DEFAULT_PHEV_ELECTRIC_PEAK_WINTER_LOSS_PCT, 0.001f)
+        assertEquals(2.7f, WinterMpgDegradationCalculator.DEFAULT_PHEV_ELECTRIC_MI_PER_KWH, 0.001f)
+        assertEquals(65, WinterMpgDegradationCalculator.DEFAULT_PHEV_EV_MILE_SHARE_PCT)
+
+        assertEquals(15f, WinterMpgDegradationCalculator.resolveElectricPeakLossPct("MI"), 0.001f)
+        assertEquals(9.75f, WinterMpgDegradationCalculator.resolveElectricPeakLossPct("VA"), 0.001f)
+        assertEquals(0f, WinterMpgDegradationCalculator.resolveElectricPeakLossPct("FL"), 0.001f)
+
+        // Jan 15 in MI (factor = 1.0, tier = 1.0): 2.7 * (1 - 0.15) = 2.295 mi/kWh
+        val janEff = WinterMpgDegradationCalculator.effectiveElectricMiPerKwhForDate(
+            ratedMiPerKwh = 2.7f,
+            date = LocalDate.of(2026, 1, 15),
+            stateCode = "MI",
+            enabled = true
+        )
+        assertEquals(2.295, janEff, 0.001)
+
+        // July in MI (factor = 0.0): unchanged
+        val julyEff = WinterMpgDegradationCalculator.effectiveElectricMiPerKwhForDate(
+            ratedMiPerKwh = 2.7f,
+            date = LocalDate.of(2026, 7, 15),
+            stateCode = "MI",
+            enabled = true
+        )
+        assertEquals(2.7, julyEff, 0.001)
+
+        // Disabled: unchanged even in Jan
+        val disabledEff = WinterMpgDegradationCalculator.effectiveElectricMiPerKwhForDate(
+            ratedMiPerKwh = 2.7f,
+            date = LocalDate.of(2026, 1, 15),
+            stateCode = "MI",
+            enabled = false
+        )
+        assertEquals(2.7, disabledEff, 0.001)
+
+        // Harmonic mean over Jan 31 (factor 1.0 -> 2.295) and Feb 1 (factor 0.9 -> 2.7 * 0.865 = 2.3355)
+        val rangeEff = WinterMpgDegradationCalculator.effectiveElectricMiPerKwhForDateRange(
+            ratedMiPerKwh = 2.7f,
+            startDate = LocalDate.of(2026, 1, 31),
+            endDate = LocalDate.of(2026, 2, 1),
+            stateCode = "MI",
+            enabled = true
+        )
+        val expectedHarmonic = 2.0 / ((1.0 / 2.295) + (1.0 / (2.7 * (1.0 - 0.15 * 0.9))))
+        assertEquals(expectedHarmonic, rangeEff, 0.001)
     }
 
     @Test

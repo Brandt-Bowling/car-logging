@@ -416,6 +416,36 @@ private val sampleWinterFleetEvaluations = listOf(
         gasGallons = 17.47,
         costPerMileDollars = 67.59 / 559.0,
         netFuelSavings = 44.65
+    ),
+    com.example.car_logger.data.insights.ComparisonBenchmarkEvaluation(
+        benchmark = com.example.car_logger.data.model.ComparisonBenchmark(
+            id = "p_phev",
+            carId = "car_1",
+            sortOrder = 2,
+            name = "Toyota RAV4 Plug-in Hybrid",
+            year = 2025,
+            source = com.example.car_logger.data.vehicle.ComparisonVehicleSource.EPA_CATALOG,
+            powertrain = com.example.car_logger.data.insights.ComparisonPowertrain.PHEV,
+            ratedMpg = 38f,
+            electricMiPerKwh = 2.7f,
+            evMileSharePct = 65
+        ),
+        displayLabel = "2025 Toyota RAV4 Plug-in Hybrid",
+        effectiveMpg = 30.4f,
+        ratedMpg = 38f,
+        winterMpgLossPct = 20f,
+        isWinterAdjusted = true,
+        gasEquivalentCost = 48.21,
+        gasGallons = 6.44,
+        costPerMileDollars = 48.21 / 559.0,
+        netFuelSavings = 25.27,
+        phevElectricCost = 23.31,
+        phevGasCost = 24.90,
+        effectiveElectricMiPerKwh = 2.3f,
+        evMileSharePct = 65,
+        phevFullElectricCost = 35.86,
+        phevFullGasCost = 71.15,
+        phevFullGasGallons = 18.39
     )
 )
 
@@ -465,6 +495,26 @@ private fun GasComparisonAllVehiclesEvFleetPreview() {
                 modifier = Modifier.padding(16.dp),
                 car1Id = "car_1",
                 gasPriceStateCode = "MI"
+            )
+        }
+    }
+}
+
+@Preview(name = "Gas Comparison - 3-Tier PHEV Expanded 360dp Light", widthDp = 360, showBackground = true)
+@Preview(name = "Gas Comparison - 3-Tier PHEV Expanded 360dp Dark", widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+@Composable
+private fun GasComparisonThreeTierPhevExpandedPreview() {
+    CarLoggerTheme {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            GasComparisonCard(
+                gasComparison = sampleWinterFleetGasComparison,
+                gasPrice = 3.87f,
+                selectedCarId = null,
+                callbacks = GasComparisonCardCallbacks(),
+                modifier = Modifier.padding(16.dp),
+                car1Id = "car_1",
+                gasPriceStateCode = "MI",
+                initialExpandedBenchmarkId = "p_phev"
             )
         }
     }

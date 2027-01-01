@@ -308,21 +308,14 @@ internal fun PowertrainToggleRow(
         val entries = ComparisonPowertrain.entries
         entries.forEachIndexed { index, powertrain ->
             val selected = powertrain == selectedPowertrain
-            val shape = if (index == 0) {
-                RoundedCornerShape(
-                    topStart = 20.dp,
-                    bottomStart = 20.dp,
-                    topEnd = if (selected) 20.dp else 6.dp,
-                    bottomEnd = if (selected) 20.dp else 6.dp
-                )
-            } else {
-                RoundedCornerShape(
-                    topStart = if (selected) 20.dp else 6.dp,
-                    bottomStart = if (selected) 20.dp else 6.dp,
-                    topEnd = 20.dp,
-                    bottomEnd = 20.dp
-                )
-            }
+            val isFirst = index == 0
+            val isLast = index == entries.lastIndex
+            val shape = RoundedCornerShape(
+                topStart = if (isFirst || selected) 20.dp else 6.dp,
+                bottomStart = if (isFirst || selected) 20.dp else 6.dp,
+                topEnd = if (isLast || selected) 20.dp else 6.dp,
+                bottomEnd = if (isLast || selected) 20.dp else 6.dp
+            )
             val peakPct = WinterMpgDegradationCalculator.resolvePeakLossPct(
                 WinterDegradationConfig(powertrain = powertrain, stateCode = gasPriceStateCode)
             )
@@ -351,13 +344,13 @@ internal fun PowertrainToggleRow(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                        .padding(horizontal = 6.dp, vertical = 9.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

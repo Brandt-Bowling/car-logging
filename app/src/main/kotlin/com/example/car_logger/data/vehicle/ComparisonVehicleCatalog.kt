@@ -2,6 +2,7 @@ package com.example.car_logger.data.vehicle
 
 import androidx.compose.runtime.Immutable
 import com.example.car_logger.data.insights.ComparisonPowertrain
+import com.example.car_logger.data.model.ComparisonBenchmark
 import com.example.car_logger.services.FuelEconomyApiClient
 import com.example.car_logger.services.FuelEconomyMenuOption
 import com.example.car_logger.services.FuelEconomyVehicleDetail
@@ -17,7 +18,8 @@ data class EpaCatalogVehicle(
     val make: String,
     val model: String,
     val trim: String,
-    val combinedMpg: Float
+    val combinedMpg: Float,
+    val electricMiPerKwh: Float? = null
 ) {
     val displayName: String
         get() = buildString {
@@ -55,7 +57,9 @@ data class ComparisonVehicleSelection(
     val year: Int? = null,
     val source: ComparisonVehicleSource,
     val powertrain: ComparisonPowertrain = ComparisonPowertrain.inferFromText(name),
-    val winterLossPct: Float? = null
+    val winterLossPct: Float? = null,
+    val electricMiPerKwh: Float? = null,
+    val evMileSharePct: Int = ComparisonBenchmark.DEFAULT_EV_MILE_SHARE_PCT
 )
 
 class ComparisonVehicleCatalog(
@@ -124,6 +128,15 @@ class ComparisonVehicleCatalog(
         for (token in tokens) {
             val matched = when (token) {
                 "hybrid", "hev" -> "hev" in entry.words || entry.searchableText.contains("hybrid")
+                "phev" ->
+                    "phev" in entry.words ||
+                        entry.searchableText.contains("plug-in") ||
+                        entry.searchableText.contains("plug in") ||
+                        "4xe" in entry.words ||
+                        "prime" in entry.words
+                "plug-in", "plugin" -> entry.searchableText.contains("plug-in") ||
+                    entry.searchableText.contains("plug in") ||
+                    "phev" in entry.words
                 else -> entry.searchableText.contains(token)
             }
             if (!matched) return false

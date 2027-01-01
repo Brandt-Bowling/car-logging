@@ -1018,6 +1018,66 @@ class ViewModelUdfStateTest {
     }
 
     @Test
+    fun homeViewModelUpdatesPhevEvSharePctAndMaterializesDefaultLineup() = kotlinx.coroutines.runBlocking {
+        val prefs = createPrefs("home_phev_share")
+        val carDao = MutableCarDao()
+        carDao.carsFlow.value = listOf(
+            CarEntity(
+                id = "ev-phev",
+                make = "Tesla",
+                model = "Model 3",
+                year = 2024,
+                isEv = true
+            )
+        )
+        val todayStartMs = LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val odometerDao = MutableOdometerLogDao().apply {
+            logsFlow.value = listOf(
+                OdometerLogEntity("l1", "ev-phev", 10_000, todayStartMs, "TELEMETRY"),
+                OdometerLogEntity("l2", "ev-phev", 10_100, todayStartMs + 1_000L, "TELEMETRY")
+            )
+        }
+        val benchmarkDao = FakeComparisonBenchmarkDao()
+        val vm = registerInStore("home_phev_share", HomeViewModel::class.java) {
+            createHomeViewModel(
+                prefs = prefs,
+                carDao = carDao,
+                recordDao = MutableRecordDao(),
+                odometerLogDao = odometerDao,
+                chargingSessionDao = NoOpChargingSessionDao(),
+                uriContentReader = NoOpUriContentReader(),
+                imagesFolderName = "home_phev_share_images",
+                comparisonBenchmarkDao = benchmarkDao
+            )
+        }
+
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { vm.insightsUiState.collect {} }
+        try {
+            val initial = withTimeout(5_000) {
+                vm.insightsUiState.first { it.gasComparison.benchmarkEvaluations.size == 3 }
+            }
+            val defaultPhev = initial.gasComparison.benchmarkEvaluations[2]
+            assertEquals("default_ev-phev_phev", defaultPhev.benchmark.id)
+            assertEquals(65, defaultPhev.evMileSharePct)
+
+            vm.updatePhevEvSharePct(
+                carId = "ev-phev",
+                benchmarkId = defaultPhev.benchmark.id,
+                evMileSharePct = 85
+            )
+            val updated = withTimeout(5_000) {
+                vm.insightsUiState.first { state ->
+                    state.gasComparison.benchmarkEvaluations.getOrNull(2)?.evMileSharePct == 85
+                }
+            }
+            assertFalse(updated.gasComparison.benchmarkEvaluations[2].isDefaultGenerated)
+            assertEquals(85, benchmarkDao.getBenchmarksListForCar("ev-phev")[2].evMileSharePct)
+        } finally {
+            collector.cancel()
+        }
+    }
+
+    @Test
     fun homeViewModelInsightsVehicleFilterSessionScopedAndPreservedAcrossTabs() = kotlinx.coroutines.runBlocking {
         val prefs = createPrefs("home_vehicle_filter")
         val carDao = MutableCarDao()

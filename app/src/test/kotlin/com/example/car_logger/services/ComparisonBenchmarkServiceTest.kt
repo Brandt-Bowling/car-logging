@@ -202,4 +202,31 @@ class ComparisonBenchmarkServiceTest {
         assertNull(carDao.car.comparisonVehiclePowertrain)
         assertNull(carDao.car.comparisonVehicleWinterLossPct)
     }
+
+    @Test
+    fun updateBenchmarkEvSharePct_clampsPersistedRowAndMaterializesVirtualDefaultLineup() = runTest {
+        val carDao = RecordingCarDao(sampleEv())
+        val benchmarkDao = FakeComparisonBenchmarkDao()
+        val service = ComparisonBenchmarkService(carDao, benchmarkDao)
+
+        // Adjusting a virtual default PHEV row materializes the 3-tier default lineup into Room
+        service.updateBenchmarkEvSharePct(
+            carId = "ev1",
+            benchmarkId = "default_ev1_phev",
+            evMileSharePct = 80
+        )
+        val materialized = benchmarkDao.getBenchmarksListForCar("ev1")
+        assertEquals(3, materialized.size)
+        assertEquals(80, materialized[2].evMileSharePct)
+        assertEquals("default_ev1_phev", materialized[2].id)
+        // Slot 0 mirrored onto car
+        assertEquals("GAS", carDao.car.comparisonVehiclePowertrain)
+
+        // Clamp above 100 and below 0 on persisted benchmark
+        service.updateBenchmarkEvSharePct("ev1", "default_ev1_phev", 130)
+        assertEquals(100, benchmarkDao.getBenchmarksListForCar("ev1")[2].evMileSharePct)
+
+        service.updateBenchmarkEvSharePct("ev1", "default_ev1_phev", -15)
+        assertEquals(0, benchmarkDao.getBenchmarksListForCar("ev1")[2].evMileSharePct)
+    }
 }

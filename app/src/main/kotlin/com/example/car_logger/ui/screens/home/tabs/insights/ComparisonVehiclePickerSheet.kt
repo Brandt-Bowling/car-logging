@@ -247,7 +247,8 @@ internal fun ComparisonVehiclePickerContent(
                                     mpg = vehicle.combinedMpg,
                                     year = vehicle.year,
                                     source = ComparisonVehicleSource.EPA_CATALOG,
-                                    powertrain = vehicle.inferredPowertrain
+                                    powertrain = vehicle.inferredPowertrain,
+                                    electricMiPerKwh = vehicle.electricMiPerKwh
                                 )
                             )
                         },
@@ -967,7 +968,8 @@ private fun LiveLookupModeContent(
                             mpg = detail.combinedMpg,
                             year = detail.year.takeIf { it > 0 },
                             source = ComparisonVehicleSource.FUELECONOMY_LIVE,
-                            powertrain = detail.inferredPowertrain
+                            powertrain = detail.inferredPowertrain,
+                            electricMiPerKwh = detail.electricMiPerKwh
                         )
                     )
                 }
@@ -1626,27 +1628,36 @@ internal fun formatEpaCatalogSubtitle(
 ): String = buildList {
     val trim = vehicle.trim.trim()
     if (trim.isNotEmpty()) add(trim)
-    if (vehicle.inferredPowertrain == ComparisonPowertrain.HYBRID) {
-        val trimAlreadyMentionsHybrid = trim.contains("hybrid", ignoreCase = true) ||
-            trim.contains("hev", ignoreCase = true) ||
-            trim.contains("phev", ignoreCase = true)
-        val hybridPeak = WinterMpgDegradationCalculator.resolvePeakLossPct(
+    val powertrain = vehicle.inferredPowertrain
+    if (powertrain == ComparisonPowertrain.HYBRID || powertrain == ComparisonPowertrain.PHEV) {
+        val trimAlreadyMentionsPowertrain = trimMentionsPowertrain(trim, powertrain)
+        val peakLoss = WinterMpgDegradationCalculator.resolvePeakLossPct(
             WinterDegradationConfig(
-                powertrain = ComparisonPowertrain.HYBRID,
+                powertrain = powertrain,
                 stateCode = gasPriceStateCode
             )
         )
         val hasActiveWinterLoss = winterAdjustmentEnabled &&
-            hybridPeak >= WinterMpgDegradationCalculator.ACTIVE_LOSS_DISPLAY_THRESHOLD_PCT
-        val peakText = "-${WinterMpgDegradationCalculator.formatEditableLossPct(hybridPeak)}% winter"
+            peakLoss >= WinterMpgDegradationCalculator.ACTIVE_LOSS_DISPLAY_THRESHOLD_PCT
+        val peakText = "-${WinterMpgDegradationCalculator.formatEditableLossPct(peakLoss)}% winter"
+        val label = powertrain.displayLabel
         when {
-            trimAlreadyMentionsHybrid && hasActiveWinterLoss -> add(peakText)
-            trimAlreadyMentionsHybrid -> Unit
-            hasActiveWinterLoss -> add("Hybrid ($peakText)")
-            else -> add("Hybrid")
+            trimAlreadyMentionsPowertrain && hasActiveWinterLoss -> add(peakText)
+            trimAlreadyMentionsPowertrain -> Unit
+            hasActiveWinterLoss -> add("$label ($peakText)")
+            else -> add(label)
         }
     }
 }.joinToString(" · ")
+
+private fun trimMentionsPowertrain(trim: String, powertrain: ComparisonPowertrain): Boolean {
+    val keywords = when (powertrain) {
+        ComparisonPowertrain.PHEV -> listOf("plug-in", "plug in", "phev", "4xe", "prime")
+        ComparisonPowertrain.HYBRID -> listOf("hybrid", "hev", "phev")
+        ComparisonPowertrain.GAS -> emptyList()
+    }
+    return keywords.any { keyword -> trim.contains(keyword, ignoreCase = true) }
+}
 
 internal fun formatEditableMpg(mpg: Float): String = if (mpg == mpg.toInt().toFloat()) {
     mpg.toInt().toString()

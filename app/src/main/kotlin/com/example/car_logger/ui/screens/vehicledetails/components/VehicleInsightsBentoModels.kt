@@ -117,7 +117,8 @@ object VehicleInsightsBentoCalculator {
         val gasPriceSnapshots: List<GasPriceSnapshotEntity>,
         val useCustomGasPrice: Boolean,
         val gasPriceStateCode: String?,
-        val winterMpgAdjustmentEnabled: Boolean
+        val winterMpgAdjustmentEnabled: Boolean,
+        val comparisonBenchmarks: List<com.example.car_logger.data.model.ComparisonBenchmark> = emptyList()
     )
 
     fun compute(
@@ -136,7 +137,8 @@ object VehicleInsightsBentoCalculator {
         gasPriceSnapshots: List<GasPriceSnapshotEntity> = emptyList(),
         useCustomGasPrice: Boolean = false,
         gasPriceStateCode: String? = null,
-        winterMpgAdjustmentEnabled: Boolean = false
+        winterMpgAdjustmentEnabled: Boolean = false,
+        comparisonBenchmarks: List<com.example.car_logger.data.model.ComparisonBenchmark> = emptyList()
     ): VehicleInsightsBentoState {
         if (targetCar == null) return VehicleInsightsBentoState()
 
@@ -160,7 +162,8 @@ object VehicleInsightsBentoCalculator {
             gasPriceSnapshots = gasPriceSnapshots,
             useCustomGasPrice = useCustomGasPrice,
             gasPriceStateCode = gasPriceStateCode,
-            winterMpgAdjustmentEnabled = winterMpgAdjustmentEnabled
+            winterMpgAdjustmentEnabled = winterMpgAdjustmentEnabled,
+            comparisonBenchmarks = comparisonBenchmarks
         )
 
         val weeklyPeriod = computePeriodMetrics(
@@ -273,7 +276,8 @@ object VehicleInsightsBentoCalculator {
             gasPriceSnapshots = input.gasPriceSnapshots,
             useCustomGasPrice = input.useCustomGasPrice,
             gasPriceStateCode = input.gasPriceStateCode,
-            winterMpgAdjustmentEnabled = input.winterMpgAdjustmentEnabled
+            winterMpgAdjustmentEnabled = input.winterMpgAdjustmentEnabled,
+            comparisonBenchmarks = input.comparisonBenchmarks
         )
 
         // Fleet-wide insights state to compute this vehicle's true share of garage miles in the period

@@ -109,7 +109,14 @@ data class ComparisonBenchmarkEvaluation(
     val gasGallons: Double,
     val costPerMileDollars: Double?,
     val netFuelSavings: Double?,
-    val isDefaultGenerated: Boolean = false
+    val isDefaultGenerated: Boolean = false,
+    val phevElectricCost: Double = 0.0,
+    val phevGasCost: Double = gasEquivalentCost,
+    val effectiveElectricMiPerKwh: Float? = null,
+    val evMileSharePct: Int? = null,
+    val phevFullElectricCost: Double = 0.0,
+    val phevFullGasCost: Double = gasEquivalentCost,
+    val phevFullGasGallons: Double = gasGallons
 )
 
 @Immutable

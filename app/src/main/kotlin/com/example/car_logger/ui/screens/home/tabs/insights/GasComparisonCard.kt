@@ -40,11 +40,14 @@ import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.ToggleButtonSize
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -60,9 +63,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -103,7 +109,8 @@ private const val SOFT_BURST_ROTATION_STEP_DEG = 45f
 data class GasComparisonCardCallbacks(
     val onOpenEditSheet: () -> Unit = {},
     val onOpenComparisonVehiclePicker: (carId: String) -> Unit = {},
-    val onToggleWinterMpgAdjustment: (Boolean) -> Unit = {}
+    val onToggleWinterMpgAdjustment: (Boolean) -> Unit = {},
+    val onUpdatePhevEvSharePct: (carId: String, benchmarkId: String, evMileSharePct: Int) -> Unit = { _, _, _ -> }
 )
 
 @Composable
@@ -124,11 +131,41 @@ fun GasComparisonCard(
     var expandedBenchmarkId by remember(activeScopeKey, initialExpandedBenchmarkId) {
         mutableStateOf(initialExpandedBenchmarkId)
     }
+    var draftEvShareByBenchmarkId by remember(activeScopeKey) {
+        mutableStateOf<Map<String, Float>>(emptyMap())
+    }
 
     val heroAnchor = gasComparison.heroAnchor
     val evaluations = gasComparison.benchmarkEvaluations
+    LaunchedEffect(evaluations) {
+        if (draftEvShareByBenchmarkId.isNotEmpty()) {
+            draftEvShareByBenchmarkId = draftEvShareByBenchmarkId.filter { (id, draftVal) ->
+                val persisted = evaluations.firstOrNull { it.benchmark.id == id }?.evMileSharePct
+                persisted != null && persisted != GasComparisonDisplayFormatter.snapEvSharePct(draftVal)
+            }
+        }
+    }
+    val effectiveEvaluations = remember(evaluations, draftEvShareByBenchmarkId, heroAnchor) {
+        if (heroAnchor == null || draftEvShareByBenchmarkId.isEmpty()) {
+            evaluations
+        } else {
+            evaluations.map { eval ->
+                val draft = draftEvShareByBenchmarkId[eval.benchmark.id]
+                if (draft != null && eval.benchmark.powertrain == ComparisonPowertrain.PHEV) {
+                    MultiBenchmarkComparisonCalculator.recomputePhevForEvShare(
+                        evaluation = eval,
+                        evMileSharePct = GasComparisonDisplayFormatter.snapEvSharePct(draft),
+                        evChargingCost = heroAnchor.chargingCost,
+                        anchorMiles = heroAnchor.miles
+                    )
+                } else {
+                    eval
+                }
+            }
+        }
+    }
     val activeExpandedId = expandedBenchmarkId?.takeIf { id ->
-        evaluations.any { it.benchmark.id == id }
+        effectiveEvaluations.any { it.benchmark.id == id }
     }
     val winterClimateLabel = remember(gasComparison.winterClimateLabel, gasPriceStateCode) {
         gasComparison.winterClimateLabel?.takeIf { it.isNotBlank() }
@@ -163,10 +200,10 @@ fun GasComparisonCard(
             )
 
             if (heroAnchor != null) {
-                val burstBadge = remember(heroAnchor, evaluations, activeExpandedId) {
+                val burstBadge = remember(heroAnchor, effectiveEvaluations, activeExpandedId) {
                     GasComparisonDisplayFormatter.resolveSoftBurstBadge(
                         anchor = heroAnchor,
-                        evaluations = evaluations,
+                        evaluations = effectiveEvaluations,
                         expandedBenchmarkId = activeExpandedId
                     )
                 }
@@ -182,15 +219,23 @@ fun GasComparisonCard(
                     onSelectMode = { displayMode = it }
                 )
 
-                if (evaluations.isNotEmpty()) {
+                if (effectiveEvaluations.isNotEmpty()) {
                     BenchmarkLeaderboard(
-                        evaluations = evaluations,
+                        evaluations = effectiveEvaluations,
                         anchor = heroAnchor,
                         displayMode = displayMode,
                         expandedBenchmarkId = activeExpandedId,
                         winterClimateLabel = winterClimateLabel,
+                        draftEvShareByBenchmarkId = draftEvShareByBenchmarkId,
                         onToggleExpand = { benchmarkId ->
                             expandedBenchmarkId = if (activeExpandedId == benchmarkId) null else benchmarkId
+                        },
+                        onDraftEvShareChange = { benchmarkId, draftPct ->
+                            draftEvShareByBenchmarkId = draftEvShareByBenchmarkId + (benchmarkId to draftPct)
+                        },
+                        onCommitEvShare = { carId, benchmarkId, snappedPct ->
+                            draftEvShareByBenchmarkId = draftEvShareByBenchmarkId + (benchmarkId to snappedPct.toFloat())
+                            callbacks.onUpdatePhevEvSharePct(carId, benchmarkId, snappedPct)
                         }
                     )
                 }
@@ -650,7 +695,10 @@ private fun BenchmarkLeaderboard(
     displayMode: GasComparisonDisplayMode,
     expandedBenchmarkId: String?,
     winterClimateLabel: String?,
+    draftEvShareByBenchmarkId: Map<String, Float>,
     onToggleExpand: (String) -> Unit,
+    onDraftEvShareChange: (String, Float) -> Unit,
+    onCommitEvShare: (String, String, Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val evTrackCost = if (displayMode == GasComparisonDisplayMode.TOTAL_COST) {
@@ -674,11 +722,42 @@ private fun BenchmarkLeaderboard(
     ) {
         evaluations.forEachIndexed { index, eval ->
             val opponentCost = opponentTrackCosts[index]
-            val (evMarkerFraction, opponentFraction) = GasComparisonDisplayFormatter.computeProportionalTrackFractions(
-                evCost = evTrackCost,
-                opponentCosts = opponentTrackCosts,
-                opponentCost = opponentCost
-            )
+            val isPhev = eval.benchmark.powertrain == ComparisonPowertrain.PHEV
+            val dualTrackFractions = if (isPhev) {
+                val phevElecTrack = if (displayMode == GasComparisonDisplayMode.TOTAL_COST) {
+                    eval.phevElectricCost
+                } else if (anchor.miles > 0) {
+                    eval.phevElectricCost / anchor.miles.toDouble()
+                } else {
+                    0.0
+                }
+                val phevGasTrack = if (displayMode == GasComparisonDisplayMode.TOTAL_COST) {
+                    eval.phevGasCost
+                } else if (anchor.miles > 0) {
+                    eval.phevGasCost / anchor.miles.toDouble()
+                } else {
+                    0.0
+                }
+                GasComparisonDisplayFormatter.computeDualTrackFractions(
+                    evCost = evTrackCost,
+                    opponentCosts = opponentTrackCosts,
+                    phevElectricCost = phevElecTrack,
+                    phevGasCost = phevGasTrack
+                )
+            } else {
+                null
+            }
+            val (evMarkerFraction, opponentFraction) = if (dualTrackFractions != null) {
+                dualTrackFractions.evMarkerFraction to (dualTrackFractions.electricFraction + dualTrackFractions.gasFraction)
+            } else {
+                GasComparisonDisplayFormatter.computeProportionalTrackFractions(
+                    evCost = evTrackCost,
+                    opponentCosts = opponentTrackCosts,
+                    opponentCost = opponentCost
+                )
+            }
+            val sliderValue = draftEvShareByBenchmarkId[eval.benchmark.id]
+                ?: (eval.evMileSharePct ?: eval.benchmark.evMileSharePct).toFloat()
             BenchmarkOpponentRow(
                 evaluation = eval,
                 index = index,
@@ -689,7 +768,12 @@ private fun BenchmarkLeaderboard(
                 winterClimateLabel = winterClimateLabel,
                 opponentBarFraction = opponentFraction,
                 evMarkerFraction = evMarkerFraction,
-                onClick = { onToggleExpand(eval.benchmark.id) }
+                phevElectricFraction = dualTrackFractions?.electricFraction,
+                phevGasFraction = dualTrackFractions?.gasFraction,
+                sliderEvSharePct = sliderValue,
+                onClick = { onToggleExpand(eval.benchmark.id) },
+                onDraftEvShareChange = { onDraftEvShareChange(eval.benchmark.id, it) },
+                onCommitEvShare = { snappedPct -> onCommitEvShare(eval.benchmark.carId, eval.benchmark.id, snappedPct) }
             )
         }
     }
@@ -706,7 +790,12 @@ private fun BenchmarkOpponentRow(
     winterClimateLabel: String?,
     opponentBarFraction: Float,
     evMarkerFraction: Float?,
+    phevElectricFraction: Float?,
+    phevGasFraction: Float?,
+    sliderEvSharePct: Float,
     onClick: () -> Unit,
+    onDraftEvShareChange: (Float) -> Unit,
+    onCommitEvShare: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val interactionSource = remember(evaluation.benchmark.id) { MutableInteractionSource() }
@@ -768,15 +857,15 @@ private fun BenchmarkOpponentRow(
     )
 
     val powertrain = evaluation.benchmark.powertrain
-    val badgeBg = if (powertrain == ComparisonPowertrain.HYBRID) {
-        MaterialTheme.colorScheme.secondaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHighest
+    val badgeBg = when (powertrain) {
+        ComparisonPowertrain.PHEV -> MaterialTheme.colorScheme.tertiaryContainer
+        ComparisonPowertrain.HYBRID -> MaterialTheme.colorScheme.secondaryContainer
+        ComparisonPowertrain.GAS -> MaterialTheme.colorScheme.surfaceContainerHighest
     }
-    val badgeFg = if (powertrain == ComparisonPowertrain.HYBRID) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+    val badgeFg = when (powertrain) {
+        ComparisonPowertrain.PHEV -> MaterialTheme.colorScheme.onTertiaryContainer
+        ComparisonPowertrain.HYBRID -> MaterialTheme.colorScheme.onSecondaryContainer
+        ComparisonPowertrain.GAS -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val barColor = if (powertrain == ComparisonPowertrain.HYBRID) {
         MaterialTheme.colorScheme.tertiary
@@ -794,12 +883,21 @@ private fun BenchmarkOpponentRow(
     } else {
         GasComparisonDisplayFormatter.formatCurrency(evaluation.gasEquivalentCost)
     }
-    val mpgSubtitle = buildString {
-        append(formatBaselineMpgLabel(evaluation.effectiveMpg))
-        if (evaluation.isWinterAdjusted) {
-            append(" (-")
-            append(GasComparisonDisplayFormatter.formatWinterLossPercent(evaluation.winterMpgLossPct))
-            append(')')
+    val mpgSubtitle = if (powertrain == ComparisonPowertrain.PHEV) {
+        GasComparisonDisplayFormatter.formatPhevSubtitle(
+            effectiveMpg = evaluation.effectiveMpg,
+            evMileSharePct = evaluation.evMileSharePct ?: evaluation.benchmark.evMileSharePct,
+            isWinterAdjusted = evaluation.isWinterAdjusted,
+            winterLossPct = evaluation.winterMpgLossPct
+        )
+    } else {
+        buildString {
+            append(formatBaselineMpgLabel(evaluation.effectiveMpg))
+            if (evaluation.isWinterAdjusted) {
+                append(" (-")
+                append(GasComparisonDisplayFormatter.formatWinterLossPercent(evaluation.winterMpgLossPct))
+                append(')')
+            }
         }
     }
 
@@ -926,7 +1024,9 @@ private fun BenchmarkOpponentRow(
             ProportionalCostTrack(
                 opponentFraction = opponentBarFraction,
                 evMarkerFraction = evMarkerFraction,
-                barColor = barColor
+                barColor = barColor,
+                phevElectricFraction = phevElectricFraction,
+                phevGasFraction = phevGasFraction
             )
 
             AnimatedVisibility(
@@ -943,7 +1043,10 @@ private fun BenchmarkOpponentRow(
                 BenchmarkExpandedDrawer(
                     evaluation = evaluation,
                     evChargingCost = evChargingCost,
-                    winterClimateLabel = winterClimateLabel
+                    winterClimateLabel = winterClimateLabel,
+                    sliderEvSharePct = sliderEvSharePct,
+                    onDraftEvShareChange = onDraftEvShareChange,
+                    onCommitEvShare = onCommitEvShare
                 )
             }
         }
@@ -955,13 +1058,19 @@ private fun BenchmarkExpandedDrawer(
     evaluation: ComparisonBenchmarkEvaluation,
     evChargingCost: Double?,
     winterClimateLabel: String?,
+    sliderEvSharePct: Float,
+    onDraftEvShareChange: (Float) -> Unit,
+    onCommitEvShare: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val breakEvenText = remember(evChargingCost, evaluation.gasGallons) {
+    val isPhev = evaluation.benchmark.powertrain == ComparisonPowertrain.PHEV
+    val breakEvenText = remember(evChargingCost, evaluation.gasGallons, evaluation.phevElectricCost, isPhev) {
         GasComparisonDisplayFormatter.formatBreakEven(
             MultiBenchmarkComparisonCalculator.computeBreakEven(
                 evChargingCost = evChargingCost,
-                gasGallons = evaluation.gasGallons
+                gasGallons = evaluation.gasGallons,
+                phevElecCost = evaluation.phevElectricCost,
+                isPhev = isPhev
             )
         )
     }
@@ -999,6 +1108,16 @@ private fun BenchmarkExpandedDrawer(
         HorizontalDivider(
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
         )
+
+        if (isPhev) {
+            PhevSplitSummaryAndSlider(
+                electricCost = evaluation.phevElectricCost,
+                gasCost = evaluation.phevGasCost,
+                sliderEvSharePct = sliderEvSharePct,
+                onDraftEvShareChange = onDraftEvShareChange,
+                onCommitEvShare = onCommitEvShare
+            )
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1058,6 +1177,126 @@ private fun BenchmarkExpandedDrawer(
 }
 
 @Composable
+private fun PhevSplitSummaryAndSlider(
+    electricCost: Double,
+    gasCost: Double,
+    sliderEvSharePct: Float,
+    onDraftEvShareChange: (Float) -> Unit,
+    onCommitEvShare: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val snappedShare = GasComparisonDisplayFormatter.snapEvSharePct(sliderEvSharePct)
+    val gasShare = 100 - snappedShare
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(DRAWER_TILE_RADIUS),
+        color = MaterialTheme.colorScheme.surfaceContainer
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.tertiary)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(AmberUrgent)
+                    )
+                    Text(
+                        text = GasComparisonDisplayFormatter.formatPhevSplitSummary(electricCost, gasCost),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "EV driving share",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Text(
+                    text = "$snappedShare% EV · $gasShare% gas",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = MaterialTheme.colorScheme.tertiary,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+
+            val sliderState = rememberSliderState(
+                value = sliderEvSharePct.coerceIn(0f, 100f),
+                steps = 19,
+                trackRange = 0f..100f
+            )
+            LaunchedEffect(sliderEvSharePct) {
+                val target = sliderEvSharePct.coerceIn(0f, 100f)
+                if (!sliderState.isDragging && kotlin.math.abs(sliderState.value - target) > 0.01f) {
+                    sliderState.value = target
+                }
+            }
+            Slider(
+                state = sliderState,
+                onValueChange = { newValue ->
+                    sliderState.value = newValue
+                    onDraftEvShareChange(newValue)
+                },
+                onValueChangeFinished = {
+                    onCommitEvShare(GasComparisonDisplayFormatter.snapEvSharePct(sliderState.value))
+                },
+                colors = SliderDefaults.colors(
+                    thumbColor = MaterialTheme.colorScheme.tertiary,
+                    activeTrackColor = MaterialTheme.colorScheme.tertiary,
+                    inactiveTrackColor = AmberUrgent.copy(alpha = 0.5f),
+                    activeTickColor = MaterialTheme.colorScheme.onTertiary.copy(alpha = 0.45f),
+                    inactiveTickColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics {
+                        contentDescription = "PHEV EV driving share $snappedShare percent electric, $gasShare percent gas"
+                    }
+            )
+        }
+    }
+}
+
+@Composable
 private fun DrawerMicroTile(
     label: String,
     value: String,
@@ -1106,10 +1345,13 @@ private fun ProportionalCostTrack(
     opponentFraction: Float,
     evMarkerFraction: Float?,
     barColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    phevElectricFraction: Float? = null,
+    phevGasFraction: Float? = null
 ) {
     val trackBgColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val markerColor = MaterialTheme.colorScheme.primary
+    val electricColor = MaterialTheme.colorScheme.tertiary
 
     Canvas(
         modifier = modifier
@@ -1127,7 +1369,46 @@ private fun ProportionalCostTrack(
             cornerRadius = radius
         )
 
-        if (opponentFraction > 0f) {
+        if (phevElectricFraction != null && phevGasFraction != null) {
+            val totalFraction = (phevElectricFraction + phevGasFraction).coerceIn(0f, 1f)
+            if (totalFraction > 0f) {
+                val fillWidth = (size.width * totalFraction).coerceAtLeast(trackHeight).coerceAtMost(size.width)
+                val elecWidth = if (phevElectricFraction > 0f) {
+                    (fillWidth * (phevElectricFraction / totalFraction)).coerceIn(0f, fillWidth)
+                } else {
+                    0f
+                }
+                val gapPx = if (phevElectricFraction > 0f && phevGasFraction > 0f) 1.dp.toPx() else 0f
+                val clipPath = Path().apply {
+                    addRoundRect(
+                        RoundRect(
+                            left = 0f,
+                            top = trackTop,
+                            right = fillWidth,
+                            bottom = trackTop + trackHeight,
+                            cornerRadius = radius
+                        )
+                    )
+                }
+                clipPath(clipPath) {
+                    if (elecWidth > 0f) {
+                        drawRect(
+                            color = electricColor,
+                            topLeft = Offset(0f, trackTop),
+                            size = Size((elecWidth - gapPx / 2f).coerceAtLeast(0f), trackHeight)
+                        )
+                    }
+                    val gasStart = (elecWidth + gapPx / 2f).coerceAtLeast(0f)
+                    if (gasStart < fillWidth) {
+                        drawRect(
+                            color = AmberUrgent,
+                            topLeft = Offset(gasStart, trackTop),
+                            size = Size((fillWidth - gasStart).coerceAtLeast(0f), trackHeight)
+                        )
+                    }
+                }
+            }
+        } else if (opponentFraction > 0f) {
             val fillWidth = (size.width * opponentFraction).coerceAtLeast(trackHeight)
             drawRoundRect(
                 color = barColor,

@@ -691,7 +691,9 @@ class HomeViewModel(
             year = selection.year,
             source = selection.source.storageValue,
             powertrain = selection.powertrain.storageValue,
-            winterLossPct = selection.winterLossPct
+            winterLossPct = selection.winterLossPct,
+            electricMiPerKwh = selection.electricMiPerKwh,
+            evMileSharePct = selection.evMileSharePct
         )
     }
 
@@ -702,7 +704,9 @@ class HomeViewModel(
         year: Int?,
         source: String,
         powertrain: String? = ComparisonPowertrain.inferFromText(name).storageValue,
-        winterLossPct: Float? = null
+        winterLossPct: Float? = null,
+        electricMiPerKwh: Float? = null,
+        evMileSharePct: Int? = null
     ) {
         val trimmedName = name.trim().takeIf { it.isNotEmpty() } ?: return
         val clampedMpg = mpg.takeIf { it > 0f } ?: return
@@ -718,7 +722,9 @@ class HomeViewModel(
                     year = year,
                     rawSource = source,
                     powertrain = sanitizedPowertrain,
-                    winterLossPct = sanitizedWinterLoss
+                    winterLossPct = sanitizedWinterLoss,
+                    electricMiPerKwh = electricMiPerKwh,
+                    evMileSharePct = evMileSharePct
                 )
             )
         }
@@ -735,6 +741,24 @@ class HomeViewModel(
                 carId = carId,
                 powertrain = powertrain,
                 winterLossPct = sanitizedLoss
+            )
+        }
+    }
+
+    fun updatePhevEvSharePct(
+        carId: String,
+        benchmarkId: String,
+        evMileSharePct: Int
+    ) {
+        val clamped = evMileSharePct.coerceIn(
+            com.example.car_logger.data.model.ComparisonBenchmark.MIN_EV_MILE_SHARE_PCT,
+            com.example.car_logger.data.model.ComparisonBenchmark.MAX_EV_MILE_SHARE_PCT
+        )
+        viewModelScope.launch {
+            comparisonBenchmarkService.updateBenchmarkEvSharePct(
+                carId = carId,
+                benchmarkId = benchmarkId,
+                evMileSharePct = clamped
             )
         }
     }

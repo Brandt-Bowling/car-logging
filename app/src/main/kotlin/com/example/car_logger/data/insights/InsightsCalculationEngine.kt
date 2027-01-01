@@ -526,37 +526,6 @@ object InsightsCalculationEngine {
             )
         }
 
-        val itemById = items.associateBy { it.carId }
-        val car1Item = context.car1?.id?.let { itemById[it] }
-        val car2Item = context.car2?.id?.let { itemById[it] }
-        val car1Gallons = car1Item?.gasGallons ?: 0.0
-        val car2Gallons = car2Item?.gasGallons ?: 0.0
-        val car1GasCost = car1Item?.gasEquivalentCost ?: 0.0
-        val car2GasCost = car2Item?.gasEquivalentCost ?: 0.0
-        val totalGallons = items.sumOf { it.gasGallons }
-        val totalGasCost = (items.sumOf { it.gasEquivalentCost } * 100.0).roundToInt() / 100.0
-        val netFuelSavings = FuelSavingsCalculator.computeNetFuelSavings(
-            vehicleItems = items,
-            electricityCost = electricityCost
-        )
-        val totalMilesForAvg = items.sumOf { it.miles }
-        val activeItemsForAggregate = if (totalMilesForAvg > 0) {
-            items.filter { it.miles > 0 }
-        } else {
-            items
-        }
-        val averageWinterLossPct = when {
-            !input.winterMpgAdjustmentEnabled || items.isEmpty() -> 0f
-            totalMilesForAvg > 0 -> {
-                (items.sumOf { it.winterMpgLossPct.toDouble() * it.miles } / totalMilesForAvg.toDouble()).toFloat()
-            }
-            else -> items.map { it.winterMpgLossPct }.average().toFloat()
-        }
-        val isWinterAdjustmentActive = input.winterMpgAdjustmentEnabled &&
-            activeItemsForAggregate.any { it.isWinterAdjusted }
-        val winterClimateLabel = WinterMpgDegradationCalculator.formatClimateSummary(input.gasPriceStateCode)
-        val winterClimateTier = WinterMpgDegradationCalculator.climateTierForState(input.gasPriceStateCode)
-
         val multiBenchmark = MultiBenchmarkComparisonCalculator.compute(
             MultiBenchmarkInput(
                 carsInScope = carsInScope,
@@ -572,9 +541,48 @@ object InsightsCalculationEngine {
                 overallEffectiveGasPrice = overallEffectivePrice,
                 winterMpgAdjustmentEnabled = input.winterMpgAdjustmentEnabled,
                 gasPriceStateCode = input.gasPriceStateCode,
-                savedBenchmarks = comparisonBenchmarks
+                savedBenchmarks = comparisonBenchmarks,
+                defaultElectricityRate = input.rateConfig.defaultElectricityRate
             )
         )
+
+        val alignedItems = alignItemsWithPrimarySlotZero(
+            items = items,
+            carsInScope = carsInScope,
+            anchorCars = anchorCars,
+            primarySlotZeroEval = multiBenchmark.benchmarkEvaluations.firstOrNull()
+        )
+
+        val itemById = alignedItems.associateBy { it.carId }
+        val car1Item = context.car1?.id?.let { itemById[it] }
+        val car2Item = context.car2?.id?.let { itemById[it] }
+        val car1Gallons = car1Item?.gasGallons ?: 0.0
+        val car2Gallons = car2Item?.gasGallons ?: 0.0
+        val car1GasCost = car1Item?.gasEquivalentCost ?: 0.0
+        val car2GasCost = car2Item?.gasEquivalentCost ?: 0.0
+        val totalGallons = alignedItems.sumOf { it.gasGallons }
+        val totalGasCost = (alignedItems.sumOf { it.gasEquivalentCost } * 100.0).roundToInt() / 100.0
+        val netFuelSavings = FuelSavingsCalculator.computeNetFuelSavings(
+            vehicleItems = alignedItems,
+            electricityCost = electricityCost
+        )
+        val totalMilesForAvg = alignedItems.sumOf { it.miles }
+        val activeItemsForAggregate = if (totalMilesForAvg > 0) {
+            alignedItems.filter { it.miles > 0 }
+        } else {
+            alignedItems
+        }
+        val averageWinterLossPct = when {
+            !input.winterMpgAdjustmentEnabled || alignedItems.isEmpty() -> 0f
+            totalMilesForAvg > 0 -> {
+                (alignedItems.sumOf { it.winterMpgLossPct.toDouble() * it.miles } / totalMilesForAvg.toDouble()).toFloat()
+            }
+            else -> alignedItems.map { it.winterMpgLossPct }.average().toFloat()
+        }
+        val isWinterAdjustmentActive = input.winterMpgAdjustmentEnabled &&
+            activeItemsForAggregate.any { it.isWinterAdjusted }
+        val winterClimateLabel = WinterMpgDegradationCalculator.formatClimateSummary(input.gasPriceStateCode)
+        val winterClimateTier = WinterMpgDegradationCalculator.climateTierForState(input.gasPriceStateCode)
 
         return GasComparisonData(
             totalCost = totalGasCost,
@@ -586,7 +594,7 @@ object InsightsCalculationEngine {
             car2Gallons = car2Gallons,
             electricityTotalCost = electricityCost.combinedTotalCost,
             netFuelSavings = netFuelSavings,
-            vehicleItems = items,
+            vehicleItems = alignedItems,
             winterAdjustmentEnabled = input.winterMpgAdjustmentEnabled,
             isWinterAdjustmentActive = isWinterAdjustmentActive,
             winterClimateLabel = winterClimateLabel,
@@ -726,5 +734,40 @@ private fun processSingleDayGasUsage(
         accum.dailySlicesForAnchor.add(
             DailyComparisonSlice(date = day, miles = anchorMilesOnDay, gasPricePerGallon = dayPrice)
         )
+    }
+}
+
+private fun alignItemsWithPrimarySlotZero(
+    items: List<VehicleGasComparisonItem>,
+    carsInScope: List<Car>,
+    anchorCars: List<Car>,
+    primarySlotZeroEval: ComparisonBenchmarkEvaluation?
+): List<VehicleGasComparisonItem> {
+    val targetEval = primarySlotZeroEval?.takeIf { eval ->
+        anchorCars.size == 1 && eval.benchmark.powertrain == ComparisonPowertrain.PHEV
+    }
+    val targetCar = targetEval?.let { eval ->
+        carsInScope.firstOrNull { it.id == eval.benchmark.carId }
+    }
+    val shouldOverride = targetEval != null && targetCar != null && (
+        !targetEval.isDefaultGenerated ||
+            targetCar.effectiveComparisonPowertrain == ComparisonPowertrain.PHEV
+        )
+    return if (!shouldOverride) {
+        items
+    } else {
+        items.map { item ->
+            if (item.carId == targetEval.benchmark.carId) {
+                item.copy(
+                    effectiveBaselineMpg = targetEval.effectiveMpg,
+                    gasEquivalentCost = targetEval.gasEquivalentCost,
+                    gasGallons = targetEval.gasGallons,
+                    winterMpgLossPct = targetEval.winterMpgLossPct,
+                    comparisonPowertrain = ComparisonPowertrain.PHEV
+                )
+            } else {
+                item
+            }
+        }
     }
 }

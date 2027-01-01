@@ -295,5 +295,122 @@ class ComparisonVehicleCatalogTest {
 
         val mildHybrids = catalog.searchBundled("Mild Hybrid")
         assertTrue(mildHybrids.all { it.inferredPowertrain == ComparisonPowertrain.GAS })
+
+        val phevs = catalog.searchBundled("phev")
+        assertTrue("Expected at least 6 PHEV entries, found ${phevs.size}", phevs.size >= 6)
+        assertTrue(phevs.all { it.inferredPowertrain == ComparisonPowertrain.PHEV })
+        assertTrue(phevs.any { it.make == "Toyota" && it.model.contains("RAV4", ignoreCase = true) && it.combinedMpg == 38.0f && it.electricMiPerKwh != null })
+        assertTrue(phevs.any { it.make == "Toyota" && it.model.contains("Prius", ignoreCase = true) && it.electricMiPerKwh != null })
+        assertTrue(phevs.any { it.make == "Jeep" && it.model.contains("Wrangler 4xe", ignoreCase = true) && it.electricMiPerKwh != null })
+        assertTrue(phevs.any { it.make == "Hyundai" && it.model.contains("Tucson", ignoreCase = true) && it.electricMiPerKwh != null })
+        assertTrue(phevs.any { it.make == "Kia" && it.model.contains("Sportage", ignoreCase = true) && it.electricMiPerKwh != null })
+        assertTrue(phevs.any { it.make == "Ford" && it.model.contains("Escape", ignoreCase = true) && it.electricMiPerKwh != null })
+
+        val plugInResults = catalog.searchBundled("plug-in")
+        assertTrue(plugInResults.size >= 5)
+        assertTrue(plugInResults.all { it.inferredPowertrain == ComparisonPowertrain.PHEV })
+        val pluginNoHyphen = catalog.searchBundled("plugin")
+        assertTrue(pluginNoHyphen.size >= 5)
+        assertTrue(catalog.searchBundled("4xe").any { it.make == "Jeep" })
+        assertTrue(catalog.searchBundled("prime").any { it.make == "Toyota" })
+    }
+
+    @Test
+    fun fetchVehicleDetailParsesCombEIntoElectricMiPerKwhDefensively() = runTest {
+        val mockClient = TelemetryTestFixtures.createMockClient { url, _ ->
+            when {
+                url.endsWith("/vehicle/50001") -> 200 to """
+                    {
+                      "id": "50001",
+                      "year": "2025",
+                      "make": "Toyota",
+                      "model": "RAV4 Plug-in Hybrid",
+                      "comb08": "38",
+                      "combE": "36",
+                      "drive": "All-Wheel Drive",
+                      "atvType": "Plug-in Hybrid"
+                    }
+                """.trimIndent()
+                url.endsWith("/vehicle/50002") -> 200 to """
+                    {
+                      "id": "50002",
+                      "year": "2025",
+                      "make": "Jeep",
+                      "model": "Wrangler 4xe",
+                      "comb08": "20",
+                      "atvType": "Plug-in Hybrid"
+                    }
+                """.trimIndent()
+                url.endsWith("/vehicle/50003") -> 200 to """
+                    {
+                      "id": "50003",
+                      "year": "2025",
+                      "make": "Ford",
+                      "model": "Escape Plug-in Hybrid",
+                      "comb08": "40",
+                      "combE": "0",
+                      "atvType": "Plug-in Hybrid"
+                    }
+                """.trimIndent()
+                url.endsWith("/vehicle/50004") -> 200 to """
+                    {
+                      "id": "50004",
+                      "year": "2025",
+                      "make": "Kia",
+                      "model": "Sportage Plug-in Hybrid",
+                      "comb08": "35",
+                      "combE": "not-a-number",
+                      "atvType": "Plug-in Hybrid"
+                    }
+                """.trimIndent()
+                url.endsWith("/vehicle/50005") -> 200 to """
+                    {
+                      "id": "50005",
+                      "year": "2025",
+                      "make": "Hyundai",
+                      "model": "Tucson Plug-in Hybrid",
+                      "comb08": "35",
+                      "combE": "-20",
+                      "atvType": "Plug-in Hybrid"
+                    }
+                """.trimIndent()
+                url.endsWith("/vehicle/50006") -> 200 to """
+                    {
+                      "id": "50006",
+                      "year": "2025",
+                      "make": "Hyundai",
+                      "model": "Tucson Plug-in Hybrid",
+                      "comb08": "35",
+                      "combE": "NaN",
+                      "atvType": "Plug-in Hybrid"
+                    }
+                """.trimIndent()
+                else -> 404 to "{}"
+            }
+        }
+        val catalog = ComparisonVehicleCatalog(
+            bundledEntriesLoader = { ByteArrayInputStream("[]".toByteArray()) },
+            fuelEconomyClient = FuelEconomyApiClient(httpClient = mockClient)
+        )
+
+        val valid = catalog.fetchLiveVehicleDetail("50001").getOrThrow()!!
+        assertEquals(ComparisonPowertrain.PHEV, valid.inferredPowertrain)
+        assertEquals(100f / 36f, valid.electricMiPerKwh!!, 0.001f)
+
+        val missing = catalog.fetchLiveVehicleDetail("50002").getOrThrow()!!
+        assertEquals(ComparisonPowertrain.PHEV, missing.inferredPowertrain)
+        assertNull(missing.electricMiPerKwh)
+
+        val zero = catalog.fetchLiveVehicleDetail("50003").getOrThrow()!!
+        assertNull(zero.electricMiPerKwh)
+
+        val invalid = catalog.fetchLiveVehicleDetail("50004").getOrThrow()!!
+        assertNull(invalid.electricMiPerKwh)
+
+        val negative = catalog.fetchLiveVehicleDetail("50005").getOrThrow()!!
+        assertNull(negative.electricMiPerKwh)
+
+        val nan = catalog.fetchLiveVehicleDetail("50006").getOrThrow()!!
+        assertNull(nan.electricMiPerKwh)
     }
 }

@@ -555,4 +555,134 @@ class GasComparisonDisplayFormatterTest {
             collapsedNoCharge.tone
         )
     }
+
+    @Test
+    fun phevFormattersAndDualTrack_coverBadgeSplitSliderSnapAndSoftBurst() {
+        assertEquals("PHEV", GasComparisonDisplayFormatter.formatPowertrainBadge(ComparisonPowertrain.PHEV))
+        assertEquals("$12.34 elec + $23.45 gas", GasComparisonDisplayFormatter.formatPhevSplitSummary(12.34, 23.45))
+
+        assertEquals(
+            "38 MPG · 65% EV",
+            GasComparisonDisplayFormatter.formatPhevSubtitle(
+                effectiveMpg = 38f,
+                evMileSharePct = 65,
+                isWinterAdjusted = false,
+                winterLossPct = 0f
+            )
+        )
+        assertEquals(
+            "30.4 MPG (-20%) · 65% EV",
+            GasComparisonDisplayFormatter.formatPhevSubtitle(
+                effectiveMpg = 30.4f,
+                evMileSharePct = 65,
+                isWinterAdjusted = true,
+                winterLossPct = 20f
+            )
+        )
+
+        assertEquals(0, GasComparisonDisplayFormatter.snapEvSharePct(-3f))
+        assertEquals(65, GasComparisonDisplayFormatter.snapEvSharePct(63.2f))
+        assertEquals(70, GasComparisonDisplayFormatter.snapEvSharePct(67.8f))
+        assertEquals(100, GasComparisonDisplayFormatter.snapEvSharePct(104f))
+
+        // Normal dual-color split: max = 100.0 (ICE), EV marker = 20.0, PHEV elec = 15.0, gas = 25.0
+        val dual = GasComparisonDisplayFormatter.computeDualTrackFractions(
+            evCost = 20.0,
+            opponentCosts = listOf(100.0, 50.0, 40.0),
+            phevElectricCost = 15.0,
+            phevGasCost = 25.0
+        )
+        assertEquals(0.20f, dual.evMarkerFraction!!, 0.001f)
+        assertEquals(0.15f, dual.electricFraction, 0.001f)
+        assertEquals(0.25f, dual.gasFraction, 0.001f)
+
+        // 100% EV PHEV
+        val allEvDual = GasComparisonDisplayFormatter.computeDualTrackFractions(
+            evCost = 20.0,
+            opponentCosts = listOf(50.0, 30.0),
+            phevElectricCost = 30.0,
+            phevGasCost = 0.0
+        )
+        assertEquals(0.40f, allEvDual.evMarkerFraction!!, 0.001f)
+        assertEquals(0.60f, allEvDual.electricFraction, 0.001f)
+        assertEquals(0.0f, allEvDual.gasFraction, 0.001f)
+
+        // 0% EV PHEV with no charging logged
+        val allGasNoCharge = GasComparisonDisplayFormatter.computeDualTrackFractions(
+            evCost = null,
+            opponentCosts = listOf(80.0),
+            phevElectricCost = 0.0,
+            phevGasCost = 80.0
+        )
+        assertEquals(null, allGasNoCharge.evMarkerFraction)
+        assertEquals(0.0f, allGasNoCharge.electricFraction, 0.001f)
+        assertEquals(1.0f, allGasNoCharge.gasFraction, 0.001f)
+
+        // All zero defensive
+        val zeroDual = GasComparisonDisplayFormatter.computeDualTrackFractions(
+            evCost = 0.0,
+            opponentCosts = listOf(0.0),
+            phevElectricCost = 0.0,
+            phevGasCost = 0.0
+        )
+        assertEquals(null, zeroDual.evMarkerFraction)
+        assertEquals(0f, zeroDual.electricFraction, 0.001f)
+        assertEquals(0f, zeroDual.gasFraction, 0.001f)
+
+        // SoftBurst expanded on PHEV shows "vs PHEV"
+        val phevEval = com.example.car_logger.data.insights.ComparisonBenchmarkEvaluation(
+            benchmark = com.example.car_logger.data.model.ComparisonBenchmark(
+                id = "b_phev",
+                carId = "ev1",
+                sortOrder = 2,
+                name = "RAV4 Plug-in Hybrid",
+                year = 2025,
+                source = com.example.car_logger.data.vehicle.ComparisonVehicleSource.EPA_CATALOG,
+                powertrain = ComparisonPowertrain.PHEV,
+                ratedMpg = 38f,
+                electricMiPerKwh = 2.7f,
+                evMileSharePct = 65
+            ),
+            displayLabel = "2025 Toyota RAV4 Plug-in Hybrid",
+            effectiveMpg = 30.4f,
+            ratedMpg = 38f,
+            winterMpgLossPct = 20f,
+            isWinterAdjusted = true,
+            gasEquivalentCost = 70.94,
+            gasGallons = 6.4,
+            costPerMileDollars = 70.94 / 559.0,
+            netFuelSavings = 48.0,
+            phevElectricCost = 22.94,
+            phevGasCost = 48.00,
+            effectiveElectricMiPerKwh = 2.3f,
+            evMileSharePct = 65
+        )
+        assertEquals(
+            "Winter: 38 → 30.4 MPG (-20%) · 2.3 mi/kWh · MI · Cold winter",
+            GasComparisonDisplayFormatter.formatWinterSummaryCaption(phevEval, "MI · Cold winter")
+        )
+        val anchor = com.example.car_logger.data.insights.GasComparisonHeroAnchor(
+            title = "Model 3",
+            miles = 559,
+            chargingCost = 22.94,
+            chargingKwh = 155.0,
+            costPerMileDollars = 22.94 / 559.0,
+            milesPerKwh = 3.6,
+            hasChargingData = true,
+            isFleetScope = false,
+            maxNetFuelSavings = 84.0,
+            maxSavingsBenchmarkId = "b_ice"
+        )
+        val burst = GasComparisonDisplayFormatter.resolveSoftBurstBadge(
+            anchor = anchor,
+            evaluations = listOf(phevEval),
+            expandedBenchmarkId = "b_phev"
+        )
+        assertEquals("+$48", burst.valueText)
+        assertEquals("vs PHEV", burst.subtitleText)
+        assertEquals(
+            com.example.car_logger.ui.screens.home.tabs.insights.SoftBurstTone.SAVINGS,
+            burst.tone
+        )
+    }
 }

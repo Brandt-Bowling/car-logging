@@ -87,7 +87,8 @@ class VehicleDetailsViewModel(
     internal val vehicleImageRepository: VehicleImageRepository,
     internal val localReceiptAttachmentRepository: LocalReceiptAttachmentRepository,
     internal val geminiAiService: GeminiAiService,
-    internal val driveReceiptSyncUseCase: DriveReceiptSyncUseCase
+    internal val driveReceiptSyncUseCase: DriveReceiptSyncUseCase,
+    private val comparisonBenchmarkDao: com.example.car_logger.data.local.dao.ComparisonBenchmarkDao? = null
 ) : ViewModel() {
 
     private val chargingActionService = ChargingSessionActionService(chargingSessionDao)
@@ -207,8 +208,10 @@ class VehicleDetailsViewModel(
             utilityBillDao.getAllBills(),
             chargingSessionDao.getAllSessions(),
             gasPriceSnapshotDao.getAllSnapshots(),
-            ::Triple
-        ),
+            comparisonBenchmarkDao?.getAllBenchmarks() ?: kotlinx.coroutines.flow.flowOf(emptyList())
+        ) { bills, sessions, snapshots, benchmarks ->
+            Pair(Triple(bills, sessions, snapshots), benchmarks)
+        },
         combine(
             combine(
                 preferencesManager.gasPriceFlow,
@@ -235,7 +238,8 @@ class VehicleDetailsViewModel(
                 gasPriceStateCode = stateCode
             )
         }
-    ) { (targetCar, garageCars, allLogs), (carRecords, carCostHistory), (bills, sessions, snapshots), pricing ->
+    ) { (targetCar, garageCars, allLogs), (carRecords, carCostHistory), (utilityTriple, benchmarks), pricing ->
+        val (bills, sessions, snapshots) = utilityTriple
         VehicleInsightsBentoCalculator.compute(
             targetCar = targetCar,
             allCars = garageCars,
@@ -251,7 +255,8 @@ class VehicleDetailsViewModel(
             gasPriceSnapshots = snapshots,
             useCustomGasPrice = pricing.useCustomGasPrice,
             gasPriceStateCode = pricing.gasPriceStateCode,
-            winterMpgAdjustmentEnabled = pricing.winterMpgAdjustmentEnabled
+            winterMpgAdjustmentEnabled = pricing.winterMpgAdjustmentEnabled,
+            comparisonBenchmarks = benchmarks.map { it.toModel() }
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VehicleInsightsBentoState())
 

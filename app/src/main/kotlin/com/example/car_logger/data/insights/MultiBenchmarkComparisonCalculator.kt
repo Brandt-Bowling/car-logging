@@ -33,7 +33,8 @@ internal data class MultiBenchmarkInput(
     val overallEffectiveGasPrice: Double,
     val winterMpgAdjustmentEnabled: Boolean,
     val gasPriceStateCode: String?,
-    val savedBenchmarks: List<ComparisonBenchmark>
+    val savedBenchmarks: List<ComparisonBenchmark>,
+    val defaultElectricityRate: Float = 0.16f
 )
 
 internal data class MultiBenchmarkOutput(
@@ -56,13 +57,20 @@ private data class BenchmarkEvalContext(
     val anchorMiles: Int,
     val anchorExactMiles: Double,
     val chargingCost: Double?,
+    val effectiveElectricityRate: Double,
     val input: MultiBenchmarkInput
 )
 
 private data class BenchmarkRawTotals(
     val effectiveMpg: Float,
     val gallons: Double,
-    val gasCost: Double
+    val gasCost: Double,
+    val electricCost: Double = 0.0,
+    val effectiveElectricMiPerKwh: Float? = null,
+    val evMileSharePct: Int? = null,
+    val fullElectricCost: Double = 0.0,
+    val fullGasCost: Double = gasCost,
+    val fullGasGallons: Double = gallons
 )
 
 /**
@@ -92,6 +100,10 @@ internal object MultiBenchmarkComparisonCalculator {
     private const val DEFAULT_HYBRID_YEAR = 2025
     private const val DEFAULT_HYBRID_MPG = 40f
 
+    private const val DEFAULT_PHEV_NAME = "Toyota RAV4 Plug-in Hybrid"
+    private const val DEFAULT_PHEV_YEAR = 2025
+    private const val DEFAULT_PHEV_MPG = 38f
+
     fun computeBreakEven(
         evChargingCost: Double?,
         gasGallons: Double,
@@ -116,6 +128,46 @@ internal object MultiBenchmarkComparisonCalculator {
         }
     }
 
+    /**
+     * Recomputes a PHEV evaluation for a dragged EV-share percentage without duplicating
+     * daily-slice math in the UI layer. Uses full-electric and full-gas window totals so
+     * dragging to or from 0% and 100% stays exact across variable daily gas prices.
+     */
+    fun recomputePhevForEvShare(
+        evaluation: ComparisonBenchmarkEvaluation,
+        evMileSharePct: Int,
+        evChargingCost: Double?,
+        anchorMiles: Int
+    ): ComparisonBenchmarkEvaluation {
+        if (evaluation.benchmark.powertrain != ComparisonPowertrain.PHEV) return evaluation
+        val clampedShare = evMileSharePct.coerceIn(
+            ComparisonBenchmark.MIN_EV_MILE_SHARE_PCT,
+            ComparisonBenchmark.MAX_EV_MILE_SHARE_PCT
+        )
+        val evFraction = clampedShare / 100.0
+        val gasFraction = 1.0 - evFraction
+        val elecCost = (evaluation.phevFullElectricCost * evFraction * 100.0).roundToInt() / 100.0
+        val gasCost = (evaluation.phevFullGasCost * gasFraction * 100.0).roundToInt() / 100.0
+        val totalCost = ((elecCost + gasCost) * 100.0).roundToInt() / 100.0
+        val gallons = evaluation.phevFullGasGallons * gasFraction
+        val costPerMile = if (anchorMiles > 0) totalCost / anchorMiles.toDouble() else null
+        val netSavings = if (evChargingCost != null && totalCost > 0.0) {
+            totalCost - evChargingCost
+        } else {
+            null
+        }
+        return evaluation.copy(
+            gasEquivalentCost = totalCost,
+            gasGallons = gallons,
+            costPerMileDollars = costPerMile,
+            netFuelSavings = netSavings,
+            phevElectricCost = elecCost,
+            phevGasCost = gasCost,
+            evMileSharePct = clampedShare,
+            benchmark = evaluation.benchmark.copy(evMileSharePct = clampedShare)
+        )
+    }
+
     fun defaultLineupForCar(carId: String): List<ComparisonBenchmark> = listOf(
         ComparisonBenchmark(
             id = "default_${carId}_ice",
@@ -136,6 +188,18 @@ internal object MultiBenchmarkComparisonCalculator {
             source = ComparisonVehicleSource.EPA_CATALOG,
             powertrain = ComparisonPowertrain.HYBRID,
             ratedMpg = DEFAULT_HYBRID_MPG
+        ),
+        ComparisonBenchmark(
+            id = "default_${carId}_phev",
+            carId = carId,
+            sortOrder = 2,
+            name = DEFAULT_PHEV_NAME,
+            year = DEFAULT_PHEV_YEAR,
+            source = ComparisonVehicleSource.EPA_CATALOG,
+            powertrain = ComparisonPowertrain.PHEV,
+            ratedMpg = DEFAULT_PHEV_MPG,
+            electricMiPerKwh = WinterMpgDegradationCalculator.DEFAULT_PHEV_ELECTRIC_MI_PER_KWH,
+            evMileSharePct = WinterMpgDegradationCalculator.DEFAULT_PHEV_EV_MILE_SHARE_PCT
         )
     )
 
@@ -202,11 +266,15 @@ internal object MultiBenchmarkComparisonCalculator {
         val isFleetScope = input.selectedCarId == null && anchorCars.size > 1
         val metrics = computeHeroAnchorMetrics(anchorCars, input)
         val (lineup, isDefaultGenerated) = resolveLineupForAnchor(primaryAnchor, input.savedBenchmarks)
+        val effectiveElectricityRate = input.electricityCost.homeEffectiveRate
+            .takeIf { it.isFinite() && it >= 0.0 }
+            ?: input.defaultElectricityRate.toDouble().coerceAtLeast(0.0)
         val evalContext = BenchmarkEvalContext(
             isDefaultGenerated = isDefaultGenerated,
             anchorMiles = metrics.miles,
             anchorExactMiles = metrics.exactMiles,
             chargingCost = metrics.chargingCost,
+            effectiveElectricityRate = effectiveElectricityRate,
             input = input
         )
         val evaluations = lineup.map { benchmark -> evaluateBenchmark(benchmark, evalContext) }
@@ -330,9 +398,9 @@ private fun evaluateBenchmark(
     )
     val activeSlices = context.input.dailySlicesForAnchor.filter { it.miles > 0.0 }
     val totals = if (activeSlices.isNotEmpty()) {
-        evaluateFromDailySlices(ratedMpg, winterConfig, activeSlices, context)
+        evaluateFromDailySlices(benchmark, ratedMpg, winterConfig, activeSlices, context)
     } else {
-        evaluateFromDateRange(ratedMpg, winterConfig, context)
+        evaluateFromDateRange(benchmark, ratedMpg, winterConfig, context)
     }
 
     val winterLossPct = resolveWinterLossPct(
@@ -341,9 +409,14 @@ private fun evaluateBenchmark(
         effectiveMpg = totals.effectiveMpg
     )
     val isWinterAdjusted = winterLossPct >= WinterMpgDegradationCalculator.ACTIVE_LOSS_DISPLAY_THRESHOLD_PCT
-    val costPerMile = if (context.anchorMiles > 0) totals.gasCost / context.anchorMiles.toDouble() else null
-    val netSavings = if (context.chargingCost != null && totals.gasCost > 0.0) {
-        totals.gasCost - context.chargingCost
+    val totalEquivCost = if (benchmark.powertrain == ComparisonPowertrain.PHEV) {
+        ((totals.electricCost + totals.gasCost) * 100.0).roundToInt() / 100.0
+    } else {
+        totals.gasCost
+    }
+    val costPerMile = if (context.anchorMiles > 0) totalEquivCost / context.anchorMiles.toDouble() else null
+    val netSavings = if (context.chargingCost != null && totalEquivCost > 0.0) {
+        totalEquivCost - context.chargingCost
     } else {
         null
     }
@@ -354,48 +427,92 @@ private fun evaluateBenchmark(
         ratedMpg = ratedMpg,
         winterMpgLossPct = winterLossPct,
         isWinterAdjusted = isWinterAdjusted,
-        gasEquivalentCost = totals.gasCost,
+        gasEquivalentCost = totalEquivCost,
         gasGallons = totals.gallons,
         costPerMileDollars = costPerMile,
         netFuelSavings = netSavings,
-        isDefaultGenerated = context.isDefaultGenerated
+        isDefaultGenerated = context.isDefaultGenerated,
+        phevElectricCost = totals.electricCost,
+        phevGasCost = totals.gasCost,
+        effectiveElectricMiPerKwh = totals.effectiveElectricMiPerKwh,
+        evMileSharePct = totals.evMileSharePct,
+        phevFullElectricCost = totals.fullElectricCost,
+        phevFullGasCost = totals.fullGasCost,
+        phevFullGasGallons = totals.fullGasGallons
     )
 }
 
+private data class RawFullTotals(
+    val effectiveMpg: Float,
+    val fullGasGallons: Double,
+    val fullGasCost: Double,
+    val effectiveElectricMiPerKwh: Float,
+    val fullElectricCost: Double
+)
+
 private fun evaluateFromDailySlices(
+    benchmark: ComparisonBenchmark,
     ratedMpg: Float,
     winterConfig: WinterDegradationConfig,
     activeSlices: List<DailyComparisonSlice>,
     context: BenchmarkEvalContext
 ): BenchmarkRawTotals {
-    var exactGallons = 0.0
-    var exactCost = 0.0
+    val isPhev = benchmark.powertrain == ComparisonPowertrain.PHEV
+    val ratedElecMiPerKwh = benchmark.electricMiPerKwh?.takeIf { it.isFinite() && it > 0f }
+        ?: WinterMpgDegradationCalculator.DEFAULT_PHEV_ELECTRIC_MI_PER_KWH
+    var fullGasGallons = 0.0
+    var fullGasCost = 0.0
+    var fullElecKwh = 0.0
+    var fullElecCost = 0.0
     var exactMilesSum = 0.0
     for (slice in activeSlices) {
         val dayMpg = WinterMpgDegradationCalculator.effectiveMpgForDate(ratedMpg, slice.date, winterConfig)
-        val dayGallons = slice.miles / dayMpg
+        val dayFullGallons = slice.miles / dayMpg
         exactMilesSum += slice.miles
-        exactGallons += dayGallons
-        exactCost += dayGallons * slice.gasPricePerGallon
+        fullGasGallons += dayFullGallons
+        fullGasCost += dayFullGallons * slice.gasPricePerGallon
+        if (isPhev) {
+            val dayElecEff = WinterMpgDegradationCalculator.effectiveElectricMiPerKwhForDate(
+                ratedMiPerKwh = ratedElecMiPerKwh,
+                date = slice.date,
+                stateCode = context.input.gasPriceStateCode,
+                enabled = context.input.winterMpgAdjustmentEnabled
+            )
+            val dayFullKwh = slice.miles / dayElecEff
+            fullElecKwh += dayFullKwh
+            fullElecCost += dayFullKwh * context.effectiveElectricityRate
+        }
     }
-    val effectiveMpg = if (context.input.winterMpgAdjustmentEnabled && exactGallons > 0.0) {
-        (exactMilesSum / exactGallons).toFloat().coerceAtLeast(1f)
+    val effectiveMpg = if (context.input.winterMpgAdjustmentEnabled && fullGasGallons > 0.0) {
+        (exactMilesSum / fullGasGallons).toFloat().coerceAtLeast(1f)
     } else {
         ratedMpg
     }
     val scale = resolveMileScale(context.anchorMiles, context.anchorExactMiles, exactMilesSum)
-    return BenchmarkRawTotals(
-        effectiveMpg = effectiveMpg,
-        gallons = exactGallons * scale,
-        gasCost = (exactCost * scale * 100.0).roundToInt() / 100.0
+    val effectiveElecEff = if (context.input.winterMpgAdjustmentEnabled && fullElecKwh > 0.0) {
+        (exactMilesSum / fullElecKwh).toFloat().coerceAtLeast(WinterMpgDegradationCalculator.MIN_EFFECTIVE_MI_PER_KWH)
+    } else {
+        ratedElecMiPerKwh
+    }
+    return buildBenchmarkRawTotals(
+        benchmark = benchmark,
+        totals = RawFullTotals(
+            effectiveMpg = effectiveMpg,
+            fullGasGallons = fullGasGallons * scale,
+            fullGasCost = fullGasCost * scale,
+            effectiveElectricMiPerKwh = effectiveElecEff,
+            fullElectricCost = fullElecCost * scale
+        )
     )
 }
 
 private fun evaluateFromDateRange(
+    benchmark: ComparisonBenchmark,
     ratedMpg: Float,
     winterConfig: WinterDegradationConfig,
     context: BenchmarkEvalContext
 ): BenchmarkRawTotals {
+    val isPhev = benchmark.powertrain == ComparisonPowertrain.PHEV
     val effectiveMpg = if (context.input.winterMpgAdjustmentEnabled) {
         WinterMpgDegradationCalculator.effectiveMpgForDateRange(
             ratedMpg = ratedMpg,
@@ -406,9 +523,68 @@ private fun evaluateFromDateRange(
     } else {
         ratedMpg
     }
-    val gallons = context.anchorMiles / effectiveMpg.toDouble()
-    val gasCost = (gallons * context.input.overallEffectiveGasPrice * 100.0).roundToInt() / 100.0
-    return BenchmarkRawTotals(effectiveMpg = effectiveMpg, gallons = gallons, gasCost = gasCost)
+    val fullGasGallons = context.anchorMiles / effectiveMpg.toDouble()
+    val fullGasCost = fullGasGallons * context.input.overallEffectiveGasPrice
+    val ratedElecMiPerKwh = benchmark.electricMiPerKwh?.takeIf { it.isFinite() && it > 0f }
+        ?: WinterMpgDegradationCalculator.DEFAULT_PHEV_ELECTRIC_MI_PER_KWH
+    val effectiveElecEff = if (isPhev && context.input.winterMpgAdjustmentEnabled) {
+        WinterMpgDegradationCalculator.effectiveElectricMiPerKwhForDateRange(
+            ratedMiPerKwh = ratedElecMiPerKwh,
+            startDate = context.input.windowStartDay,
+            endDate = context.input.effectiveRangeEndDay,
+            stateCode = context.input.gasPriceStateCode,
+            enabled = true
+        ).toFloat()
+    } else {
+        ratedElecMiPerKwh
+    }
+    val fullElecCost = if (isPhev) {
+        (context.anchorMiles / effectiveElecEff.toDouble()) * context.effectiveElectricityRate
+    } else {
+        0.0
+    }
+    return buildBenchmarkRawTotals(
+        benchmark = benchmark,
+        totals = RawFullTotals(
+            effectiveMpg = effectiveMpg,
+            fullGasGallons = fullGasGallons,
+            fullGasCost = fullGasCost,
+            effectiveElectricMiPerKwh = effectiveElecEff,
+            fullElectricCost = fullElecCost
+        )
+    )
+}
+
+private fun buildBenchmarkRawTotals(
+    benchmark: ComparisonBenchmark,
+    totals: RawFullTotals
+): BenchmarkRawTotals {
+    if (benchmark.powertrain != ComparisonPowertrain.PHEV) {
+        return BenchmarkRawTotals(
+            effectiveMpg = totals.effectiveMpg,
+            gallons = totals.fullGasGallons,
+            gasCost = (totals.fullGasCost * 100.0).roundToInt() / 100.0,
+            fullGasCost = totals.fullGasCost,
+            fullGasGallons = totals.fullGasGallons
+        )
+    }
+    val sharePct = benchmark.evMileSharePct.coerceIn(
+        ComparisonBenchmark.MIN_EV_MILE_SHARE_PCT,
+        ComparisonBenchmark.MAX_EV_MILE_SHARE_PCT
+    )
+    val evShare = sharePct / 100.0
+    val gasShare = 1.0 - evShare
+    return BenchmarkRawTotals(
+        effectiveMpg = totals.effectiveMpg,
+        gallons = totals.fullGasGallons * gasShare,
+        gasCost = (totals.fullGasCost * gasShare * 100.0).roundToInt() / 100.0,
+        electricCost = (totals.fullElectricCost * evShare * 100.0).roundToInt() / 100.0,
+        effectiveElectricMiPerKwh = totals.effectiveElectricMiPerKwh,
+        evMileSharePct = sharePct,
+        fullElectricCost = totals.fullElectricCost,
+        fullGasCost = totals.fullGasCost,
+        fullGasGallons = totals.fullGasGallons
+    )
 }
 
 private fun resolveMileScale(anchorMiles: Int, anchorExactMiles: Double, sliceMiles: Double): Double = when {

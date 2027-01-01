@@ -719,6 +719,7 @@ private fun buildInsightsActions(
     onUpdateVehicleComparisonWinterSettings = { carId, powertrain, winterLossPct ->
         viewModel.updateVehicleComparisonWinterSettings(carId, powertrain, winterLossPct)
     },
+    onUpdatePhevEvSharePct = viewModel::updatePhevEvSharePct,
     onClearVehicleComparisonVehicle = viewModel::clearVehicleComparisonVehicle,
     onOpenComparisonPicker = viewModel::openComparisonVehiclePicker,
     onSearchComparisonCatalog = viewModel::searchComparisonCatalog,

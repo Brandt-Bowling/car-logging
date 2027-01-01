@@ -343,7 +343,7 @@ class MultiBenchmarkComparisonCalculatorTest {
         assertFalse(noChargeAnchor.hasChargingData)
         assertNull(noChargeAnchor.chargingCost)
         assertNull(noChargeAnchor.maxNetFuelSavings)
-        assertEquals(2, noChargeState.gasComparison.benchmarkEvaluations.size)
+        assertEquals(3, noChargeState.gasComparison.benchmarkEvaluations.size)
         assertTrue(noChargeState.gasComparison.benchmarkEvaluations.all { it.isDefaultGenerated && it.netFuelSavings == null })
         assertEquals(
             ComparisonPowertrain.GAS,
@@ -352,6 +352,19 @@ class MultiBenchmarkComparisonCalculatorTest {
         assertEquals(
             ComparisonPowertrain.HYBRID,
             noChargeState.gasComparison.benchmarkEvaluations[1].benchmark.powertrain
+        )
+        assertEquals(
+            ComparisonPowertrain.PHEV,
+            noChargeState.gasComparison.benchmarkEvaluations[2].benchmark.powertrain
+        )
+        assertEquals(
+            2.7f,
+            noChargeState.gasComparison.benchmarkEvaluations[2].benchmark.electricMiPerKwh!!,
+            0.001f
+        )
+        assertEquals(
+            65,
+            noChargeState.gasComparison.benchmarkEvaluations[2].benchmark.evMileSharePct
         )
         // Explorer 23 MPG: 230 / 23 = 10 gal -> $40.00
         assertEquals(10.0, noChargeState.gasComparison.benchmarkEvaluations[0].gasGallons, 0.01)
@@ -466,7 +479,7 @@ class MultiBenchmarkComparisonCalculatorTest {
         assertEquals(bento.weekly.netFuelSavings!!, slot0Eval.netFuelSavings!!, 0.01)
         assertEquals(bento.weekly.gasEquivalentCost, insightsState.gasComparison.totalCost, 0.01)
         assertEquals(bento.weekly.netFuelSavings!!, insightsState.gasComparison.netFuelSavings!!, 0.01)
-        assertEquals(2, MultiBenchmarkComparisonCalculator.defaultLineupForCar("ev1").size)
+        assertEquals(3, MultiBenchmarkComparisonCalculator.defaultLineupForCar("ev1").size)
     }
 
     @Test
@@ -547,5 +560,319 @@ class MultiBenchmarkComparisonCalculatorTest {
             (phevResidual as com.example.car_logger.data.insights.BreakEvenResult.Price).dollarsPerGallon,
             0.001
         )
+    }
+
+    @Test
+    fun phevDualFuel_splitsMilesUsingHouseholdEffectiveRateAndDailyGasPrices() {
+        val ev = evCar()
+        val phev = ComparisonBenchmark(
+            id = "b_phev",
+            carId = "ev1",
+            sortOrder = 0,
+            name = "RAV4 Plug-in Hybrid",
+            year = 2025,
+            source = ComparisonVehicleSource.EPA_CATALOG,
+            powertrain = ComparisonPowertrain.PHEV,
+            ratedMpg = 40f,
+            electricMiPerKwh = 2.5f,
+            evMileSharePct = 60
+        )
+        // Mon 2026-07-06 to Tue 2026-07-07 (July = 0% winter loss) -> 100 mi/day = 200 mi total
+        val logs = listOf(
+            OdometerLogEntity("l1", "ev1", 10_000, tsAtHour("2026-07-06", 0), "TELEMETRY"),
+            OdometerLogEntity("l2", "ev1", 10_100, tsAtHour("2026-07-07", 0), "TELEMETRY"),
+            OdometerLogEntity("l3", "ev1", 10_200, tsAtHour("2026-07-08", 0), "TELEMETRY")
+        )
+        val snapshots = listOf(
+            GasPriceSnapshotEntity("2026-07-06", LocalDate.of(2026, 7, 6).toEpochDay(), "MI", 3.00, 1L),
+            GasPriceSnapshotEntity("2026-07-07", LocalDate.of(2026, 7, 7).toEpochDay(), "MI", 5.00, 2L)
+        )
+        val sessions = listOf(
+            ChargingSessionEntity(
+                id = "c1",
+                carId = "ev1",
+                startDateMs = tsAtHour("2026-07-06", 12),
+                endDateMs = tsAtHour("2026-07-06", 14),
+                kwh = 50.0,
+                venue = "HOME",
+                isSummary = false,
+                fingerprint = "fp1"
+            )
+        )
+        val bills = listOf(
+            UtilityBillEntity(
+                id = "bill1",
+                providerName = "DTE",
+                startDateMs = tsAtHour("2026-07-01", 0),
+                endDateMs = tsAtHour("2026-07-31", 23),
+                totalKwh = 500.0,
+                totalAmount = 100.0,
+                fixedCharges = 0.0,
+                calculatedRate = 0.20,
+                effectiveRate = 0.20,
+                uploadedAtMs = tsAtHour("2026-07-31", 23)
+            )
+        )
+
+        val state = InsightsCalculationEngine.computeUiState(
+            cars = listOf(ev),
+            allLogs = logs,
+            granularity = InsightsTimeGranularity.WEEKLY,
+            selectedCarId = "ev1",
+            gasPrice = 3.50f,
+            baselineMpg = 28f,
+            nowMs = tsAtHour("2026-07-08", 12),
+            utilityBills = bills,
+            chargingSessions = sessions,
+            defaultElectricityRate = 0.12f,
+            gasPriceSnapshots = snapshots,
+            gasPriceStateCode = "MI",
+            winterMpgAdjustmentEnabled = true,
+            comparisonBenchmarks = listOf(phev)
+        )
+
+        val eval = state.gasComparison.benchmarkEvaluations.single()
+        // 200 mi * 60% = 120 EV mi / 2.5 mi/kWh = 48 kWh * $0.20/kWh = $9.60 elec
+        // 200 mi * 40% = 80 gas mi (40 mi/day) / 40 MPG = 1 gal/day -> 1*$3 + 1*$5 = $8.00 gas, 2.0 gal
+        // Total = $17.60; EV charging = 50 * $0.20 = $10.00 -> savings = $7.60
+        assertEquals(9.60, eval.phevElectricCost, 0.01)
+        assertEquals(8.00, eval.phevGasCost, 0.01)
+        assertEquals(17.60, eval.gasEquivalentCost, 0.01)
+        assertEquals(2.0, eval.gasGallons, 0.01)
+        assertEquals(2.5f, eval.effectiveElectricMiPerKwh!!, 0.01f)
+        assertEquals(40.0f, eval.effectiveMpg, 0.01f)
+        assertEquals(60, eval.evMileSharePct)
+        assertEquals(7.60, eval.netFuelSavings!!, 0.01)
+        assertEquals(17.60 / 200.0, eval.costPerMileDollars!!, 0.001)
+    }
+
+    @Test
+    fun phevDualFuel_fallsBackToDefaultElectricityRateWhenNoUtilityBillExists() {
+        val ev = evCar()
+        val phev = ComparisonBenchmark(
+            id = "b_phev",
+            carId = "ev1",
+            sortOrder = 0,
+            name = "RAV4 Plug-in Hybrid",
+            year = 2025,
+            source = ComparisonVehicleSource.EPA_CATALOG,
+            powertrain = ComparisonPowertrain.PHEV,
+            ratedMpg = 40f,
+            electricMiPerKwh = 2.5f,
+            evMileSharePct = 50
+        )
+        val logs = listOf(
+            OdometerLogEntity("l1", "ev1", 10_000, tsAtHour("2026-07-06", 8), "TELEMETRY"),
+            OdometerLogEntity("l2", "ev1", 10_200, tsAtHour("2026-07-06", 18), "TELEMETRY")
+        )
+        val state = InsightsCalculationEngine.computeUiState(
+            cars = listOf(ev),
+            allLogs = logs,
+            granularity = InsightsTimeGranularity.WEEKLY,
+            selectedCarId = "ev1",
+            gasPrice = 4.00f,
+            baselineMpg = 28f,
+            nowMs = tsAtHour("2026-07-08", 12),
+            defaultElectricityRate = 0.15f,
+            winterMpgAdjustmentEnabled = false,
+            comparisonBenchmarks = listOf(phev)
+        )
+
+        val eval = state.gasComparison.benchmarkEvaluations.single()
+        // 100 EV mi / 2.5 = 40 kWh * $0.15 = $6.00; 100 gas mi / 40 = 2.5 gal * $4.00 = $10.00 -> $16.00
+        assertEquals(6.00, eval.phevElectricCost, 0.01)
+        assertEquals(10.00, eval.phevGasCost, 0.01)
+        assertEquals(16.00, eval.gasEquivalentCost, 0.01)
+        assertEquals(2.5, eval.gasGallons, 0.01)
+        assertNull(eval.netFuelSavings)
+    }
+
+    @Test
+    fun phevWinterDegradation_applies20PctGasAnd15PctElectricLossInJanuary() {
+        val ev = evCar()
+        val phev = ComparisonBenchmark(
+            id = "b_phev",
+            carId = "ev1",
+            sortOrder = 0,
+            name = "RAV4 Plug-in Hybrid",
+            year = 2025,
+            source = ComparisonVehicleSource.EPA_CATALOG,
+            powertrain = ComparisonPowertrain.PHEV,
+            ratedMpg = 40f,
+            electricMiPerKwh = 2.0f,
+            evMileSharePct = 50
+        )
+        // Jan 12, 2026 (MI severe tier = 1.0, Jan factor = 1.0):
+        // Gas MPG: 40 * 0.80 = 32.0 MPG; Elec: 2.0 * 0.85 = 1.70 mi/kWh
+        val logs = listOf(
+            OdometerLogEntity("l1", "ev1", 1_000, tsAtHour("2026-01-12", 8), "TELEMETRY"),
+            OdometerLogEntity("l2", "ev1", 1_200, tsAtHour("2026-01-12", 18), "TELEMETRY")
+        )
+        val state = InsightsCalculationEngine.computeUiState(
+            cars = listOf(ev),
+            allLogs = logs,
+            granularity = InsightsTimeGranularity.WEEKLY,
+            selectedCarId = "ev1",
+            gasPrice = 4.00f,
+            baselineMpg = 28f,
+            nowMs = tsAtHour("2026-01-14", 12),
+            defaultElectricityRate = 0.17f,
+            gasPriceStateCode = "MI",
+            winterMpgAdjustmentEnabled = true,
+            comparisonBenchmarks = listOf(phev)
+        )
+
+        val eval = state.gasComparison.benchmarkEvaluations.single()
+        // 100 EV mi / 1.7 mi/kWh * $0.17 = $10.00
+        // 100 gas mi / 32.0 MPG = 3.125 gal * $4.00 = $12.50
+        assertEquals(32.0f, eval.effectiveMpg, 0.05f)
+        assertEquals(20.0f, eval.winterMpgLossPct, 0.1f)
+        assertTrue(eval.isWinterAdjusted)
+        assertEquals(1.70f, eval.effectiveElectricMiPerKwh!!, 0.01f)
+        assertEquals(10.00, eval.phevElectricCost, 0.01)
+        assertEquals(12.50, eval.phevGasCost, 0.01)
+        assertEquals(22.50, eval.gasEquivalentCost, 0.01)
+        assertEquals(3.125, eval.gasGallons, 0.01)
+    }
+
+    @Test
+    fun phevBreakEvenAndAllScope_coverEvOnlyAlwaysEvFleetRollupAndSlotZeroBentoParity() {
+        val ev1 = evCar(id = "ev1", model = "Model 3")
+        val ev2 = evCar(id = "ev2", model = "Blazer EV")
+        val logs = listOf(
+            OdometerLogEntity("l1", "ev1", 10_000, tsAtHour("2026-07-06", 8), "TELEMETRY"),
+            OdometerLogEntity("l2", "ev1", 10_200, tsAtHour("2026-07-06", 18), "TELEMETRY"),
+            OdometerLogEntity("l3", "ev2", 5_000, tsAtHour("2026-07-06", 8), "TELEMETRY"),
+            OdometerLogEntity("l4", "ev2", 5_100, tsAtHour("2026-07-06", 18), "TELEMETRY")
+        )
+        val sessions = listOf(
+            ChargingSessionEntity("c1", "ev1", tsAtHour("2026-07-06", 12), tsAtHour("2026-07-06", 14), 50.0, "PUBLIC", directCost = 8.0, isSummary = false, fingerprint = "fp1"),
+            ChargingSessionEntity("c2", "ev2", tsAtHour("2026-07-06", 16), tsAtHour("2026-07-06", 18), 25.0, "PUBLIC", directCost = 4.0, isSummary = false, fingerprint = "fp2")
+        )
+        val phev100Ev = ComparisonBenchmark(
+            id = "b_phev_100",
+            carId = "ev1",
+            sortOrder = 0,
+            name = "RAV4 Plug-in Hybrid",
+            year = 2025,
+            source = ComparisonVehicleSource.EPA_CATALOG,
+            powertrain = ComparisonPowertrain.PHEV,
+            ratedMpg = 38f,
+            electricMiPerKwh = 2.5f,
+            evMileSharePct = 100
+        )
+        val phev60Ev = phev100Ev.copy(id = "b_phev_60", sortOrder = 1, evMileSharePct = 60)
+        val nowMs = tsAtHour("2026-07-08", 12)
+
+        // All scope: 300 fleet EV mi, $12 fleet charging, default rate $0.20/kWh
+        val allState = InsightsCalculationEngine.computeUiState(
+            cars = listOf(ev1, ev2),
+            allLogs = logs,
+            granularity = InsightsTimeGranularity.WEEKLY,
+            selectedCarId = null,
+            gasPrice = 4.00f,
+            baselineMpg = 28f,
+            nowMs = nowMs,
+            chargingSessions = sessions,
+            defaultElectricityRate = 0.20f,
+            winterMpgAdjustmentEnabled = false,
+            comparisonBenchmarks = listOf(phev100Ev, phev60Ev)
+        )
+        val evOnlyEval = allState.gasComparison.benchmarkEvaluations[0]
+        assertEquals(0.0, evOnlyEval.gasGallons, 0.001)
+        assertEquals(24.0, evOnlyEval.phevElectricCost, 0.01) // 300 / 2.5 * 0.20
+        assertEquals(0.0, evOnlyEval.phevGasCost, 0.01)
+        assertEquals(
+            com.example.car_logger.data.insights.BreakEvenResult.EvOnly,
+            MultiBenchmarkComparisonCalculator.computeBreakEven(
+                evChargingCost = allState.gasComparison.heroAnchor!!.chargingCost,
+                gasGallons = evOnlyEval.gasGallons,
+                phevElecCost = evOnlyEval.phevElectricCost,
+                isPhev = true
+            )
+        )
+
+        val alwaysEvEval = allState.gasComparison.benchmarkEvaluations[1]
+        // 180 EV mi / 2.5 * 0.20 = $14.40 > $12.00 EV charging -> Always EV
+        assertEquals(14.40, alwaysEvEval.phevElectricCost, 0.01)
+        assertEquals(
+            com.example.car_logger.data.insights.BreakEvenResult.AlwaysEv,
+            MultiBenchmarkComparisonCalculator.computeBreakEven(
+                evChargingCost = allState.gasComparison.heroAnchor!!.chargingCost,
+                gasGallons = alwaysEvEval.gasGallons,
+                phevElecCost = alwaysEvEval.phevElectricCost,
+                isPhev = true
+            )
+        )
+
+        // Slot-0 Bento parity with PHEV in slot 0 (single car scope)
+        val singleEvLogs = logs.filter { it.carId == "ev1" }
+        val singleEvSessions = sessions.filter { it.carId == "ev1" }
+        val singleBenchmarks = listOf(phev60Ev.copy(sortOrder = 0))
+        val singleState = InsightsCalculationEngine.computeUiState(
+            cars = listOf(ev1),
+            allLogs = singleEvLogs,
+            granularity = InsightsTimeGranularity.WEEKLY,
+            selectedCarId = "ev1",
+            gasPrice = 4.00f,
+            baselineMpg = 28f,
+            nowMs = nowMs,
+            chargingSessions = singleEvSessions,
+            defaultElectricityRate = 0.20f,
+            winterMpgAdjustmentEnabled = false,
+            comparisonBenchmarks = singleBenchmarks
+        )
+        val bento = VehicleInsightsBentoCalculator.compute(
+            targetCar = ev1,
+            allCars = listOf(ev1),
+            allLogs = singleEvLogs,
+            records = emptyList(),
+            costHistory = VehicleCostHistory(
+                lifetimeTotalCost = 0.0,
+                lifetimeCostPerMile = null,
+                yearlyBreakdowns = emptyList(),
+                averageAnnualSpend = 0.0
+            ),
+            utilityBills = emptyList(),
+            chargingSessions = singleEvSessions,
+            gasPrice = 4.00f,
+            baselineMpg = 28f,
+            defaultElectricityRate = 0.20f,
+            useCustomElectricityRate = false,
+            nowMs = nowMs,
+            winterMpgAdjustmentEnabled = false,
+            comparisonBenchmarks = singleBenchmarks
+        )
+        val slot0Eval = singleState.gasComparison.benchmarkEvaluations.single()
+        assertEquals(slot0Eval.gasEquivalentCost, singleState.gasComparison.totalCost, 0.01)
+        assertEquals(slot0Eval.gasGallons, singleState.gasComparison.totalGallons, 0.01)
+        assertEquals(slot0Eval.netFuelSavings!!, singleState.gasComparison.netFuelSavings!!, 0.01)
+        assertEquals(slot0Eval.gasEquivalentCost, bento.weekly.gasEquivalentCost, 0.01)
+        assertEquals(slot0Eval.gasGallons, bento.weekly.gasGallonsSaved, 0.01)
+        assertEquals(slot0Eval.netFuelSavings!!, bento.weekly.netFuelSavings!!, 0.01)
+
+        // Live drag recompute from 100% down to 60% and down to 0% matches exact dual-fuel math
+        val draggedTo60 = MultiBenchmarkComparisonCalculator.recomputePhevForEvShare(
+            evaluation = evOnlyEval,
+            evMileSharePct = 60,
+            evChargingCost = 12.0,
+            anchorMiles = 300
+        )
+        assertEquals(alwaysEvEval.phevElectricCost, draggedTo60.phevElectricCost, 0.01)
+        assertEquals(alwaysEvEval.phevGasCost, draggedTo60.phevGasCost, 0.01)
+        assertEquals(alwaysEvEval.gasEquivalentCost, draggedTo60.gasEquivalentCost, 0.01)
+        assertEquals(alwaysEvEval.gasGallons, draggedTo60.gasGallons, 0.01)
+        assertEquals(alwaysEvEval.netFuelSavings!!, draggedTo60.netFuelSavings!!, 0.01)
+        assertEquals(60, draggedTo60.evMileSharePct)
+
+        val draggedTo0 = MultiBenchmarkComparisonCalculator.recomputePhevForEvShare(
+            evaluation = draggedTo60,
+            evMileSharePct = 0,
+            evChargingCost = 12.0,
+            anchorMiles = 300
+        )
+        assertEquals(0.0, draggedTo0.phevElectricCost, 0.01)
+        assertEquals(300.0 / 38.0, draggedTo0.gasGallons, 0.01)
+        assertEquals(draggedTo0.phevGasCost, draggedTo0.gasEquivalentCost, 0.01)
     }
 }

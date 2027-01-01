@@ -241,5 +241,43 @@ class ComparisonVehiclePickerHelpersTest {
                 winterAdjustmentEnabled = true
             )
         )
+        val rav4Phev = EpaCatalogVehicle(
+            year = 2025,
+            make = "Toyota",
+            model = "RAV4 Plug-in Hybrid",
+            trim = "PHEV AWD",
+            combinedMpg = 38f
+        )
+        assertEquals(
+            "PHEV AWD · -20% winter",
+            formatEpaCatalogSubtitle(
+                vehicle = rav4Phev,
+                gasPriceStateCode = "MI",
+                winterAdjustmentEnabled = true
+            )
+        )
+        val wrangler4xe = EpaCatalogVehicle(
+            year = 2025,
+            make = "Jeep",
+            model = "Wrangler 4xe",
+            trim = "4WD",
+            combinedMpg = 20f
+        )
+        assertEquals(
+            "4WD · PHEV (-20% winter)",
+            formatEpaCatalogSubtitle(
+                vehicle = wrangler4xe,
+                gasPriceStateCode = "MI",
+                winterAdjustmentEnabled = true
+            )
+        )
+        assertEquals(
+            "4WD · PHEV",
+            formatEpaCatalogSubtitle(
+                vehicle = wrangler4xe,
+                gasPriceStateCode = "FL",
+                winterAdjustmentEnabled = true
+            )
+        )
     }
 }

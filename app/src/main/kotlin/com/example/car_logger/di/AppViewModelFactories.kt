@@ -65,7 +65,8 @@ object AppViewModelFactories {
                     vehicleImageRepository = container.vehicleImageRepository,
                     localReceiptAttachmentRepository = container.localReceiptAttachmentRepository,
                     geminiAiService = container.geminiAiService,
-                    driveReceiptSyncUseCase = container.driveReceiptSyncUseCase
+                    driveReceiptSyncUseCase = container.driveReceiptSyncUseCase,
+                    comparisonBenchmarkDao = container.comparisonBenchmarkDao
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

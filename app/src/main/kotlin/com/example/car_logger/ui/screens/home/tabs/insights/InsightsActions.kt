@@ -133,6 +133,7 @@ data class InsightsActions(
         powertrain: ComparisonPowertrain,
         winterLossPct: Float?
     ) -> Unit = { _, _, _ -> },
+    val onUpdatePhevEvSharePct: (carId: String, benchmarkId: String, evMileSharePct: Int) -> Unit = { _, _, _ -> },
     val onClearVehicleComparisonVehicle: (carId: String) -> Unit = {},
     val onOpenComparisonPicker: () -> Unit = {},
     val onSearchComparisonCatalog: (String) -> Unit = {},
