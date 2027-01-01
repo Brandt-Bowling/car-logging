@@ -1146,8 +1146,12 @@ class ViewModelUdfStateTest {
         val today = LocalDate.now()
         val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val prevWeekDay = weekStart.minusDays(4)
-        val prevMonthDay = today.withDayOfMonth(1).minusDays(10)
-        val prevYearDay = today.withDayOfYear(1).minusDays(5)
+        val prevMonthDay = today.withDayOfMonth(1).minusMonths(1).withDayOfMonth(5)
+        val prevYearDay = today.withDayOfYear(1).minusMonths(6)
+        val expectedPrevYearMiles = 150 +
+            (if (prevMonthDay.year == today.year - 1) 60 else 0) +
+            (if (prevWeekDay.year == today.year - 1) 90 else 0) +
+            (if (weekStart.year == today.year - 1) 200 else 0)
         val zoneId = ZoneId.systemDefault()
         fun ms(date: LocalDate, hour: Int) = date.atTime(hour, 0).atZone(zoneId).toInstant().toEpochMilli()
 
@@ -1261,7 +1265,9 @@ class ViewModelUdfStateTest {
 
             vm1.navigateInsightsPreviousPeriod()
             val ytdPrev = withTimeout(5_000) {
-                vm1.insightsUiState.first { it.granularity == InsightsTimeGranularity.YTD && it.periodOffset == -1 && it.totalMiles == 150 }
+                vm1.insightsUiState.first {
+                    it.granularity == InsightsTimeGranularity.YTD && it.periodOffset == -1 && it.totalMiles == expectedPrevYearMiles
+                }
             }
             assertTrue(ytdPrev.canGoNext)
             assertEquals((today.year - 1).toString(), ytdPrev.observationWindowText)
@@ -1337,7 +1343,10 @@ class ViewModelUdfStateTest {
         val today = LocalDate.now()
         val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val prevWeekDay = weekStart.minusDays(4)
-        val prevYearDay = today.withDayOfYear(1).minusDays(5)
+        val prevYearDay = today.withDayOfYear(1).minusMonths(6)
+        val expectedPrevYearKwh = 12.0 +
+            (if (prevWeekDay.year == today.year - 1) 18.5 else 0.0) +
+            (if (weekStart.year == today.year - 1) 24.0 else 0.0)
         val zoneId = ZoneId.systemDefault()
         fun ms(date: LocalDate, hour: Int) = date.atTime(hour, 0).atZone(zoneId).toInstant().toEpochMilli()
 
@@ -1452,7 +1461,7 @@ class ViewModelUdfStateTest {
                 vm.insightsUiState.first {
                     it.granularity == InsightsTimeGranularity.YTD &&
                         it.periodOffset == -1 &&
-                        kotlin.math.abs(it.electricityCost.homeTotalKwh - 12.0) < 0.01
+                        kotlin.math.abs(it.electricityCost.homeTotalKwh - expectedPrevYearKwh) < 0.01
                 }
             }
             assertTrue(prevYear.canGoNext)
