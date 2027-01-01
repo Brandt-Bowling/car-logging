@@ -374,94 +374,117 @@ private fun GasComparisonAllVehiclesEvEvDarkPreview() {
     }
 }
 
+private val sampleWinterFleetEvaluations = listOf(
+    com.example.car_logger.data.insights.ComparisonBenchmarkEvaluation(
+        benchmark = com.example.car_logger.data.model.ComparisonBenchmark(
+            id = "p_ice",
+            carId = "car_1",
+            sortOrder = 0,
+            name = "Ford Explorer 2.3L EcoBoost AWD",
+            year = 2025,
+            source = com.example.car_logger.data.vehicle.ComparisonVehicleSource.EPA_CATALOG,
+            powertrain = com.example.car_logger.data.insights.ComparisonPowertrain.GAS,
+            ratedMpg = 23f
+        ),
+        displayLabel = "2025 Ford Explorer 2.3L EcoBoost AWD",
+        effectiveMpg = 20.2f,
+        ratedMpg = 23f,
+        winterMpgLossPct = 12f,
+        isWinterAdjusted = true,
+        gasEquivalentCost = 107.02,
+        gasGallons = 27.67,
+        costPerMileDollars = 107.02 / 559.0,
+        netFuelSavings = 84.08
+    ),
+    com.example.car_logger.data.insights.ComparisonBenchmarkEvaluation(
+        benchmark = com.example.car_logger.data.model.ComparisonBenchmark(
+            id = "p_hev",
+            carId = "car_1",
+            sortOrder = 1,
+            name = "Toyota RAV4 Hybrid AWD",
+            year = 2025,
+            source = com.example.car_logger.data.vehicle.ComparisonVehicleSource.EPA_CATALOG,
+            powertrain = com.example.car_logger.data.insights.ComparisonPowertrain.HYBRID,
+            ratedMpg = 40f
+        ),
+        displayLabel = "2025 Toyota RAV4 Hybrid AWD",
+        effectiveMpg = 32.0f,
+        ratedMpg = 40f,
+        winterMpgLossPct = 20f,
+        isWinterAdjusted = true,
+        gasEquivalentCost = 67.59,
+        gasGallons = 17.47,
+        costPerMileDollars = 67.59 / 559.0,
+        netFuelSavings = 44.65
+    )
+)
+
+private val sampleWinterFleetGasComparison = GasComparisonData(
+    totalCost = 96.40,
+    totalGallons = 24.3,
+    co2Lbs = 477,
+    car1Cost = 52.80,
+    car1Gallons = 13.3,
+    car2Cost = 43.60,
+    car2Gallons = 11.0,
+    electricityTotalCost = 22.94,
+    netFuelSavings = 73.46,
+    winterAdjustmentEnabled = true,
+    isWinterAdjustmentActive = true,
+    winterClimateLabel = "MI · Cold winter",
+    heroAnchor = com.example.car_logger.data.insights.GasComparisonHeroAnchor(
+        title = "EV fleet (2)",
+        miles = 559,
+        chargingCost = 22.94,
+        chargingKwh = 155.0,
+        costPerMileDollars = 22.94 / 559.0,
+        milesPerKwh = 559.0 / 155.0,
+        hasChargingData = true,
+        isFleetScope = true,
+        fleetSegments = listOf(
+            com.example.car_logger.data.insights.FleetShareSegment("car_1", "Model 3", 307, 0.55f, 0),
+            com.example.car_logger.data.insights.FleetShareSegment("car_2", "Bolt EUV", 252, 0.45f, 1)
+        ),
+        maxNetFuelSavings = 84.08,
+        maxSavingsBenchmarkId = "p_ice"
+    ),
+    benchmarkEvaluations = sampleWinterFleetEvaluations
+)
+
 @Preview(name = "Gas Comparison - All EV Fleet 360dp Light", widthDp = 360, showBackground = true)
 @Preview(name = "Gas Comparison - All EV Fleet 360dp Dark", widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
 @Composable
 private fun GasComparisonAllVehiclesEvFleetPreview() {
-    val fleetData = GasComparisonData(
-        totalCost = 96.40,
-        totalGallons = 24.3,
-        co2Lbs = 477,
-        car1Cost = 52.80,
-        car1Gallons = 13.3,
-        car2Cost = 43.60,
-        car2Gallons = 11.0,
-        electricityTotalCost = 22.94,
-        netFuelSavings = 73.46,
-        winterAdjustmentEnabled = true,
-        isWinterAdjustmentActive = true,
-        winterClimateLabel = "MI · Cold winter",
-        heroAnchor = com.example.car_logger.data.insights.GasComparisonHeroAnchor(
-            title = "EV fleet (2)",
-            miles = 559,
-            chargingCost = 22.94,
-            chargingKwh = 155.0,
-            costPerMileDollars = 22.94 / 559.0,
-            milesPerKwh = 559.0 / 155.0,
-            hasChargingData = true,
-            isFleetScope = true,
-            fleetSegments = listOf(
-                com.example.car_logger.data.insights.FleetShareSegment("car_1", "Model 3", 307, 0.55f, 0),
-                com.example.car_logger.data.insights.FleetShareSegment("car_2", "Bolt EUV", 252, 0.45f, 1)
-            ),
-            maxNetFuelSavings = 84.08,
-            maxSavingsBenchmarkId = "p_ice"
-        ),
-        benchmarkEvaluations = listOf(
-            com.example.car_logger.data.insights.ComparisonBenchmarkEvaluation(
-                benchmark = com.example.car_logger.data.model.ComparisonBenchmark(
-                    id = "p_ice",
-                    carId = "car_1",
-                    sortOrder = 0,
-                    name = "Ford Explorer 2.3L EcoBoost AWD",
-                    year = 2025,
-                    source = com.example.car_logger.data.vehicle.ComparisonVehicleSource.EPA_CATALOG,
-                    powertrain = com.example.car_logger.data.insights.ComparisonPowertrain.GAS,
-                    ratedMpg = 23f
-                ),
-                displayLabel = "2025 Ford Explorer 2.3L EcoBoost AWD",
-                effectiveMpg = 20.2f,
-                ratedMpg = 23f,
-                winterMpgLossPct = 12f,
-                isWinterAdjusted = true,
-                gasEquivalentCost = 107.02,
-                gasGallons = 27.67,
-                costPerMileDollars = 107.02 / 559.0,
-                netFuelSavings = 84.08
-            ),
-            com.example.car_logger.data.insights.ComparisonBenchmarkEvaluation(
-                benchmark = com.example.car_logger.data.model.ComparisonBenchmark(
-                    id = "p_hev",
-                    carId = "car_1",
-                    sortOrder = 1,
-                    name = "Toyota RAV4 Hybrid AWD",
-                    year = 2025,
-                    source = com.example.car_logger.data.vehicle.ComparisonVehicleSource.EPA_CATALOG,
-                    powertrain = com.example.car_logger.data.insights.ComparisonPowertrain.HYBRID,
-                    ratedMpg = 40f
-                ),
-                displayLabel = "2025 Toyota RAV4 Hybrid AWD",
-                effectiveMpg = 32.0f,
-                ratedMpg = 40f,
-                winterMpgLossPct = 20f,
-                isWinterAdjusted = true,
-                gasEquivalentCost = 67.59,
-                gasGallons = 17.47,
-                costPerMileDollars = 67.59 / 559.0,
-                netFuelSavings = 44.65
-            )
-        )
-    )
     CarLoggerTheme {
         Surface(color = MaterialTheme.colorScheme.surface) {
             GasComparisonCard(
-                gasComparison = fleetData,
+                gasComparison = sampleWinterFleetGasComparison,
                 gasPrice = 3.87f,
                 selectedCarId = null,
                 callbacks = GasComparisonCardCallbacks(),
                 modifier = Modifier.padding(16.dp),
                 car1Id = "car_1",
                 gasPriceStateCode = "MI"
+            )
+        }
+    }
+}
+
+@Preview(name = "Gas Comparison - Expanded Drawer 360dp Light", widthDp = 360, showBackground = true)
+@Preview(name = "Gas Comparison - Expanded Drawer 360dp Dark", widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+@Composable
+private fun GasComparisonExpandedDrawerPreview() {
+    CarLoggerTheme {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            GasComparisonCard(
+                gasComparison = sampleWinterFleetGasComparison,
+                gasPrice = 3.87f,
+                selectedCarId = null,
+                callbacks = GasComparisonCardCallbacks(),
+                modifier = Modifier.padding(16.dp),
+                car1Id = "car_1",
+                gasPriceStateCode = "MI",
+                initialExpandedBenchmarkId = "p_hev"
             )
         }
     }

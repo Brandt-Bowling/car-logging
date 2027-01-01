@@ -1,8 +1,14 @@
 package com.example.car_logger.ui.screens.home.tabs.insights
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -21,11 +27,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.LocalGasStation
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -41,7 +49,9 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,11 +63,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,6 +81,8 @@ import com.example.car_logger.data.insights.ComparisonPowertrain
 import com.example.car_logger.data.insights.FleetShareSegment
 import com.example.car_logger.data.insights.GasComparisonData
 import com.example.car_logger.data.insights.GasComparisonHeroAnchor
+import com.example.car_logger.data.insights.MultiBenchmarkComparisonCalculator
+import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
 import com.example.car_logger.data.insights.formatBaselineMpgLabel
 import com.example.car_logger.ui.components.LabelWithInfoTooltip
 import com.example.car_logger.ui.theme.AmberUrgent
@@ -82,6 +96,8 @@ private val HERO_CORNER_RADIUS = 24.dp
 private val TOGGLE_OUTER_RADIUS = 20.dp
 private val TOGGLE_INNER_RADIUS = 6.dp
 private val SOFT_BURST_SIZE = 74.dp
+private val DRAWER_TILE_RADIUS = 12.dp
+private const val SOFT_BURST_ROTATION_STEP_DEG = 45f
 
 @Immutable
 data class GasComparisonCardCallbacks(
@@ -99,14 +115,25 @@ fun GasComparisonCard(
     modifier: Modifier = Modifier,
     car1Id: String? = null,
     gasPriceSubtitle: String? = null,
-    gasPriceStateCode: String? = null
+    gasPriceStateCode: String? = null,
+    initialExpandedBenchmarkId: String? = null
 ) {
     val numberFormat = remember { NumberFormat.getNumberInstance(Locale.US) }
     var displayMode by remember { mutableStateOf(GasComparisonDisplayMode.TOTAL_COST) }
+    val activeScopeKey = selectedCarId ?: car1Id
+    var expandedBenchmarkId by remember(activeScopeKey, initialExpandedBenchmarkId) {
+        mutableStateOf(initialExpandedBenchmarkId)
+    }
 
     val heroAnchor = gasComparison.heroAnchor
     val evaluations = gasComparison.benchmarkEvaluations
-    val anchorCarId = selectedCarId ?: car1Id ?: evaluations.firstOrNull()?.benchmark?.carId
+    val activeExpandedId = expandedBenchmarkId?.takeIf { id ->
+        evaluations.any { it.benchmark.id == id }
+    }
+    val winterClimateLabel = remember(gasComparison.winterClimateLabel, gasPriceStateCode) {
+        gasComparison.winterClimateLabel?.takeIf { it.isNotBlank() }
+            ?: gasPriceStateCode?.let(WinterMpgDegradationCalculator::formatClimateSummary)
+    }
     val gasChipAccessibilityLabel = remember(gasPrice, gasPriceSubtitle) {
         val subtitle = GasComparisonDisplayFormatter.formatGasPriceSubtitle(gasPrice, gasPriceSubtitle)
         "Local gas price ${GasComparisonDisplayFormatter.formatGasPriceChipValue(gasPrice)}, $subtitle"
@@ -136,9 +163,17 @@ fun GasComparisonCard(
             )
 
             if (heroAnchor != null) {
+                val burstBadge = remember(heroAnchor, evaluations, activeExpandedId) {
+                    GasComparisonDisplayFormatter.resolveSoftBurstBadge(
+                        anchor = heroAnchor,
+                        evaluations = evaluations,
+                        expandedBenchmarkId = activeExpandedId
+                    )
+                }
                 EvHeroAnchorPill(
                     anchor = heroAnchor,
                     displayMode = displayMode,
+                    burstBadge = burstBadge,
                     numberFormat = numberFormat
                 )
 
@@ -152,8 +187,10 @@ fun GasComparisonCard(
                         evaluations = evaluations,
                         anchor = heroAnchor,
                         displayMode = displayMode,
-                        onRowClick = {
-                            anchorCarId?.let(callbacks.onOpenComparisonVehiclePicker)
+                        expandedBenchmarkId = activeExpandedId,
+                        winterClimateLabel = winterClimateLabel,
+                        onToggleExpand = { benchmarkId ->
+                            expandedBenchmarkId = if (activeExpandedId == benchmarkId) null else benchmarkId
                         }
                     )
                 }
@@ -316,6 +353,7 @@ private fun GasComparisonHeaderRow(
 private fun EvHeroAnchorPill(
     anchor: GasComparisonHeroAnchor,
     displayMode: GasComparisonDisplayMode,
+    burstBadge: SoftBurstBadgeDisplay,
     numberFormat: NumberFormat,
     modifier: Modifier = Modifier
 ) {
@@ -343,19 +381,40 @@ private fun EvHeroAnchorPill(
         }
     }
 
-    val (burstValue, burstSubtitle) = GasComparisonDisplayFormatter.formatSoftBurstSavings(
-        anchor.maxNetFuelSavings
+    val burstBgTarget = when (burstBadge.tone) {
+        SoftBurstTone.SAVINGS -> ExpressiveThemeTokens.savingsContainer
+        SoftBurstTone.OVERPAY -> MaterialTheme.colorScheme.errorContainer
+        SoftBurstTone.NEUTRAL -> MaterialTheme.colorScheme.surfaceContainerHighest
+    }
+    val burstFgTarget = when (burstBadge.tone) {
+        SoftBurstTone.SAVINGS -> ExpressiveThemeTokens.savingsText
+        SoftBurstTone.OVERPAY -> MaterialTheme.colorScheme.onErrorContainer
+        SoftBurstTone.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val burstBg by animateColorAsState(
+        targetValue = burstBgTarget,
+        animationSpec = ExpressiveMotionTokens.ColorSpring,
+        label = "soft_burst_bg"
     )
-    val burstBg = when {
-        anchor.maxNetFuelSavings == null -> MaterialTheme.colorScheme.surfaceContainerHighest
-        anchor.maxNetFuelSavings >= 0.0 -> ExpressiveThemeTokens.savingsContainer
-        else -> MaterialTheme.colorScheme.errorContainer
+    val burstFg by animateColorAsState(
+        targetValue = burstFgTarget,
+        animationSpec = ExpressiveMotionTokens.ColorSpring,
+        label = "soft_burst_fg"
+    )
+
+    var burstSpinStep by remember { mutableIntStateOf(0) }
+    var previousTargetKey by remember { mutableStateOf(burstBadge.targetKey) }
+    LaunchedEffect(burstBadge.targetKey) {
+        if (burstBadge.targetKey != previousTargetKey) {
+            previousTargetKey = burstBadge.targetKey
+            burstSpinStep += 1
+        }
     }
-    val burstFg = when {
-        anchor.maxNetFuelSavings == null -> MaterialTheme.colorScheme.onSurfaceVariant
-        anchor.maxNetFuelSavings >= 0.0 -> ExpressiveThemeTokens.savingsText
-        else -> MaterialTheme.colorScheme.onErrorContainer
-    }
+    val burstRotation by animateFloatAsState(
+        targetValue = burstSpinStep * SOFT_BURST_ROTATION_STEP_DEG,
+        animationSpec = ExpressiveMotionTokens.BouncySpring,
+        label = "soft_burst_rotation"
+    )
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -418,24 +477,25 @@ private fun EvHeroAnchorPill(
             Box(
                 modifier = Modifier
                     .size(SOFT_BURST_SIZE)
-                    .clip(MaterialShapes.SoftBurst.toShape())
-                    .background(burstBg)
                     .semantics(mergeDescendants = true) {
-                        contentDescription = when {
-                            anchor.maxNetFuelSavings == null -> "No charging spend logged for savings"
-                            anchor.maxNetFuelSavings >= 0.0 -> "Maximum net fuel savings $burstValue"
-                            else -> "Over gas cost by $burstValue"
-                        }
+                        contentDescription = burstBadge.contentDescription
                     },
                 contentAlignment = Alignment.Center
             ) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer { rotationZ = burstRotation }
+                        .clip(MaterialShapes.SoftBurst.toShape())
+                        .background(burstBg)
+                )
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                     modifier = Modifier.padding(horizontal = 6.dp)
                 ) {
                     Text(
-                        text = burstValue,
+                        text = burstBadge.valueText,
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontWeight = FontWeight.ExtraBold,
                             fontFeatureSettings = "tnum",
@@ -447,7 +507,7 @@ private fun EvHeroAnchorPill(
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = burstSubtitle,
+                        text = burstBadge.subtitleText,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 9.sp,
@@ -588,7 +648,9 @@ private fun BenchmarkLeaderboard(
     evaluations: List<ComparisonBenchmarkEvaluation>,
     anchor: GasComparisonHeroAnchor,
     displayMode: GasComparisonDisplayMode,
-    onRowClick: () -> Unit,
+    expandedBenchmarkId: String?,
+    winterClimateLabel: String?,
+    onToggleExpand: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val evTrackCost = if (displayMode == GasComparisonDisplayMode.TOTAL_COST) {
@@ -622,9 +684,12 @@ private fun BenchmarkLeaderboard(
                 index = index,
                 totalCount = evaluations.size,
                 displayMode = displayMode,
+                isExpanded = eval.benchmark.id == expandedBenchmarkId,
+                evChargingCost = anchor.chargingCost,
+                winterClimateLabel = winterClimateLabel,
                 opponentBarFraction = opponentFraction,
                 evMarkerFraction = evMarkerFraction,
-                onClick = onRowClick
+                onClick = { onToggleExpand(eval.benchmark.id) }
             )
         }
     }
@@ -636,6 +701,9 @@ private fun BenchmarkOpponentRow(
     index: Int,
     totalCount: Int,
     displayMode: GasComparisonDisplayMode,
+    isExpanded: Boolean,
+    evChargingCost: Double?,
+    winterClimateLabel: String?,
     opponentBarFraction: Float,
     evMarkerFraction: Float?,
     onClick: () -> Unit,
@@ -646,12 +714,13 @@ private fun BenchmarkOpponentRow(
     val (topTarget, bottomTarget) = GasComparisonDisplayFormatter.segmentedCornerRadiiDp(
         index = index,
         totalCount = totalCount,
-        isPressed = isPressed
+        isPressed = isPressed,
+        isExpanded = isExpanded
     )
     val morphSpec = remember {
         spring<Dp>(
-            dampingRatio = ExpressiveMotionTokens.SnappySpring.dampingRatio,
-            stiffness = ExpressiveMotionTokens.SnappySpring.stiffness
+            dampingRatio = ExpressiveMotionTokens.SpatialSpring.dampingRatio,
+            stiffness = ExpressiveMotionTokens.SpatialSpring.stiffness
         )
     }
     val topCorner by animateDpAsState(
@@ -664,23 +733,37 @@ private fun BenchmarkOpponentRow(
         animationSpec = morphSpec,
         label = "bench_bottom_${evaluation.benchmark.id}"
     )
+    val rowContainerColor by animateColorAsState(
+        targetValue = if (isExpanded) {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
+        animationSpec = ExpressiveMotionTokens.ColorSpring,
+        label = "bench_container_${evaluation.benchmark.id}"
+    )
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (isExpanded) 180f else 0f,
+        animationSpec = ExpressiveMotionTokens.SnappySpring,
+        label = "bench_chevron_${evaluation.benchmark.id}"
+    )
     val shape = RoundedCornerShape(
         topStart = topCorner,
         topEnd = topCorner,
         bottomStart = bottomCorner,
         bottomEnd = bottomCorner
     )
-    val pressedShape = RoundedCornerShape(18.dp)
+    val expandedOrPressedShape = RoundedCornerShape(18.dp)
     val shapes = ListItemDefaults.shapes(
         shape = shape,
-        selectedShape = pressedShape,
-        pressedShape = pressedShape,
+        selectedShape = expandedOrPressedShape,
+        pressedShape = expandedOrPressedShape,
         focusedShape = shape,
         hoveredShape = shape,
-        draggedShape = pressedShape
+        draggedShape = expandedOrPressedShape
     )
     val colors = ListItemDefaults.segmentedColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = rowContainerColor,
         contentColor = MaterialTheme.colorScheme.onSurface
     )
 
@@ -723,7 +806,11 @@ private fun BenchmarkOpponentRow(
     SegmentedListItem(
         onClick = onClick,
         shapes = shapes,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics {
+                stateDescription = if (isExpanded) "Expanded" else "Collapsed"
+            },
         colors = colors,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         interactionSource = interactionSource
@@ -740,7 +827,7 @@ private fun BenchmarkOpponentRow(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(end = 10.dp),
+                        .padding(end = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Row(
@@ -800,25 +887,38 @@ private fun BenchmarkOpponentRow(
                     }
                 }
 
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = primaryMetric,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                    Text(
-                        text = secondaryMetric,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        softWrap = false
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = primaryMetric,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Text(
+                            text = secondaryMetric,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ExpandMore,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .graphicsLayer { rotationZ = chevronRotation },
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -827,6 +927,175 @@ private fun BenchmarkOpponentRow(
                 opponentFraction = opponentBarFraction,
                 evMarkerFraction = evMarkerFraction,
                 barColor = barColor
+            )
+
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = expandVertically(
+                    animationSpec = ExpressiveMotionTokens.SpatialSizeSpring,
+                    expandFrom = Alignment.Top
+                ) + fadeIn(animationSpec = ExpressiveMotionTokens.ItemFadeSpring),
+                exit = shrinkVertically(
+                    animationSpec = ExpressiveMotionTokens.SpatialSizeSpring,
+                    shrinkTowards = Alignment.Top
+                ) + fadeOut(animationSpec = ExpressiveMotionTokens.ItemFadeSpring)
+            ) {
+                BenchmarkExpandedDrawer(
+                    evaluation = evaluation,
+                    evChargingCost = evChargingCost,
+                    winterClimateLabel = winterClimateLabel
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BenchmarkExpandedDrawer(
+    evaluation: ComparisonBenchmarkEvaluation,
+    evChargingCost: Double?,
+    winterClimateLabel: String?,
+    modifier: Modifier = Modifier
+) {
+    val breakEvenText = remember(evChargingCost, evaluation.gasGallons) {
+        GasComparisonDisplayFormatter.formatBreakEven(
+            MultiBenchmarkComparisonCalculator.computeBreakEven(
+                evChargingCost = evChargingCost,
+                gasGallons = evaluation.gasGallons
+            )
+        )
+    }
+    val gallonsSavedText = remember(evaluation.gasGallons) {
+        GasComparisonDisplayFormatter.formatGallonsSaved(evaluation.gasGallons)
+    }
+    val relativeSavings = remember(evChargingCost, evaluation.gasEquivalentCost) {
+        GasComparisonDisplayFormatter.formatRelativeSavings(
+            evChargingCost = evChargingCost,
+            opponentCost = evaluation.gasEquivalentCost
+        )
+    }
+    val savingsTileBg = when (relativeSavings.direction) {
+        SavingsDirection.SAVINGS -> ExpressiveThemeTokens.savingsContainer
+        SavingsDirection.OVERPAY -> MaterialTheme.colorScheme.errorContainer
+        SavingsDirection.TIE,
+        SavingsDirection.UNAVAILABLE -> MaterialTheme.colorScheme.surfaceContainer
+    }
+    val savingsTileFg = when (relativeSavings.direction) {
+        SavingsDirection.SAVINGS -> ExpressiveThemeTokens.savingsText
+        SavingsDirection.OVERPAY -> MaterialTheme.colorScheme.onErrorContainer
+        SavingsDirection.TIE,
+        SavingsDirection.UNAVAILABLE -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val winterCaption = remember(evaluation, winterClimateLabel) {
+        GasComparisonDisplayFormatter.formatWinterSummaryCaption(evaluation, winterClimateLabel)
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            DrawerMicroTile(
+                label = "Break-even",
+                value = breakEvenText,
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            DrawerMicroTile(
+                label = "Gallons saved",
+                value = gallonsSavedText,
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            DrawerMicroTile(
+                label = "% savings",
+                value = relativeSavings.label,
+                containerColor = savingsTileBg,
+                contentColor = savingsTileFg,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (evaluation.isWinterAdjusted) {
+                Icon(
+                    imageVector = Icons.Rounded.AcUnit,
+                    contentDescription = null,
+                    modifier = Modifier.size(12.dp),
+                    tint = ExpressiveThemeTokens.winterAccent
+                )
+            }
+            Text(
+                text = winterCaption,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFeatureSettings = "tnum"
+                ),
+                color = if (evaluation.isWinterAdjusted) {
+                    ExpressiveThemeTokens.winterText
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun DrawerMicroTile(
+    label: String,
+    value: String,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(DRAWER_TILE_RADIUS),
+        color = containerColor
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

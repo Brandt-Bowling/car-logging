@@ -269,4 +269,290 @@ class GasComparisonDisplayFormatterTest {
         assertEquals(null, zeroMarker)
         assertEquals(0f, zeroOpp, 0.001f)
     }
+
+    @Test
+    fun expandedDrawerFormatters_coverBreakEvenGallonsRelativeSavingsAndWinterCaption() {
+        assertEquals(
+            "$0.94/gal",
+            GasComparisonDisplayFormatter.formatBreakEven(
+                com.example.car_logger.data.insights.BreakEvenResult.Price(0.944)
+            )
+        )
+        assertEquals(
+            "—",
+            GasComparisonDisplayFormatter.formatBreakEven(
+                com.example.car_logger.data.insights.BreakEvenResult.NoCharging
+            )
+        )
+        assertEquals(
+            "EV only",
+            GasComparisonDisplayFormatter.formatBreakEven(
+                com.example.car_logger.data.insights.BreakEvenResult.EvOnly
+            )
+        )
+        assertEquals(
+            "Always EV",
+            GasComparisonDisplayFormatter.formatBreakEven(
+                com.example.car_logger.data.insights.BreakEvenResult.AlwaysEv
+            )
+        )
+
+        assertEquals("24.3 gal", GasComparisonDisplayFormatter.formatGallonsSaved(24.34))
+        assertEquals("0.0 gal", GasComparisonDisplayFormatter.formatGallonsSaved(0.0))
+        assertEquals("—", GasComparisonDisplayFormatter.formatGallonsSaved(Double.NaN))
+        assertEquals("—", GasComparisonDisplayFormatter.formatGallonsSaved(-1.0))
+
+        // Positive savings (EV cheaper than opponent)
+        val positiveSavings = GasComparisonDisplayFormatter.formatRelativeSavings(
+            evChargingCost = 22.94,
+            opponentCost = 88.71
+        )
+        assertEquals("74% less", positiveSavings.label)
+        assertEquals(
+            com.example.car_logger.ui.screens.home.tabs.insights.SavingsDirection.SAVINGS,
+            positiveSavings.direction
+        )
+
+        // Negative savings (EV costs more than opponent)
+        val overpay = GasComparisonDisplayFormatter.formatRelativeSavings(
+            evChargingCost = 48.00,
+            opponentCost = 40.00
+        )
+        assertEquals("20% more", overpay.label)
+        assertEquals(
+            com.example.car_logger.ui.screens.home.tabs.insights.SavingsDirection.OVERPAY,
+            overpay.direction
+        )
+
+        // Exact tie and near-tie rounding to 0%
+        val exactTie = GasComparisonDisplayFormatter.formatRelativeSavings(
+            evChargingCost = 40.00,
+            opponentCost = 40.00
+        )
+        assertEquals("Tie (0%)", exactTie.label)
+        assertEquals(
+            com.example.car_logger.ui.screens.home.tabs.insights.SavingsDirection.TIE,
+            exactTie.direction
+        )
+        val nearTie = GasComparisonDisplayFormatter.formatRelativeSavings(
+            evChargingCost = 40.00,
+            opponentCost = 40.10
+        )
+        assertEquals("Tie (0%)", nearTie.label)
+        assertEquals(
+            com.example.car_logger.ui.screens.home.tabs.insights.SavingsDirection.TIE,
+            nearTie.direction
+        )
+
+        // Unavailable when no charging or zero opponent cost
+        val noCharge = GasComparisonDisplayFormatter.formatRelativeSavings(
+            evChargingCost = null,
+            opponentCost = 40.00
+        )
+        assertEquals("—", noCharge.label)
+        assertEquals(
+            com.example.car_logger.ui.screens.home.tabs.insights.SavingsDirection.UNAVAILABLE,
+            noCharge.direction
+        )
+        val freeEvCost = GasComparisonDisplayFormatter.formatRelativeSavings(
+            evChargingCost = 0.0,
+            opponentCost = 40.00
+        )
+        assertEquals("100% less", freeEvCost.label)
+        assertEquals(
+            com.example.car_logger.ui.screens.home.tabs.insights.SavingsDirection.SAVINGS,
+            freeEvCost.direction
+        )
+        val zeroOpponent = GasComparisonDisplayFormatter.formatRelativeSavings(
+            evChargingCost = 12.00,
+            opponentCost = 0.0
+        )
+        assertEquals("—", zeroOpponent.label)
+        assertEquals(
+            com.example.car_logger.ui.screens.home.tabs.insights.SavingsDirection.UNAVAILABLE,
+            zeroOpponent.direction
+        )
+
+        // Winter summary caption
+        val winterEval = com.example.car_logger.data.insights.ComparisonBenchmarkEvaluation(
+            benchmark = com.example.car_logger.data.model.ComparisonBenchmark(
+                id = "b_ice",
+                carId = "ev1",
+                sortOrder = 0,
+                name = "Ford Explorer 2.3L EcoBoost AWD",
+                year = 2025,
+                source = com.example.car_logger.data.vehicle.ComparisonVehicleSource.EPA_CATALOG,
+                powertrain = ComparisonPowertrain.GAS,
+                ratedMpg = 23f
+            ),
+            displayLabel = "2025 Ford Explorer 2.3L EcoBoost AWD",
+            effectiveMpg = 20.2f,
+            ratedMpg = 23f,
+            winterMpgLossPct = 12f,
+            isWinterAdjusted = true,
+            gasEquivalentCost = 107.02,
+            gasGallons = 27.67,
+            costPerMileDollars = 107.02 / 559.0,
+            netFuelSavings = 84.08
+        )
+        assertEquals(
+            "Winter: 23 → 20.2 MPG (-12%) · MI · Cold winter",
+            GasComparisonDisplayFormatter.formatWinterSummaryCaption(winterEval, "MI · Cold winter")
+        )
+        assertEquals(
+            "Winter: 23 → 20.2 MPG (-12%)",
+            GasComparisonDisplayFormatter.formatWinterSummaryCaption(winterEval, null)
+        )
+        assertEquals(
+            "Flat EPA rated MPG",
+            GasComparisonDisplayFormatter.formatWinterSummaryCaption(
+                winterEval.copy(isWinterAdjusted = false, winterMpgLossPct = 0f, effectiveMpg = 23f),
+                "MI · Cold winter"
+            )
+        )
+
+        // Expanded corner morph on middle row
+        assertEquals(
+            18f to 18f,
+            GasComparisonDisplayFormatter.segmentedCornerRadiiDp(
+                index = 1,
+                totalCount = 3,
+                isPressed = false,
+                isExpanded = true
+            )
+        )
+    }
+
+    @Test
+    fun resolveSoftBurstBadge_switchesToExpandedOpponentAndFallsBackToMax() {
+        val iceEval = com.example.car_logger.data.insights.ComparisonBenchmarkEvaluation(
+            benchmark = com.example.car_logger.data.model.ComparisonBenchmark(
+                id = "b_ice",
+                carId = "ev1",
+                sortOrder = 0,
+                name = "Ford Explorer AWD",
+                year = 2025,
+                source = com.example.car_logger.data.vehicle.ComparisonVehicleSource.EPA_CATALOG,
+                powertrain = ComparisonPowertrain.GAS,
+                ratedMpg = 23f
+            ),
+            displayLabel = "2025 Ford Explorer AWD",
+            effectiveMpg = 23f,
+            ratedMpg = 23f,
+            winterMpgLossPct = 0f,
+            isWinterAdjusted = false,
+            gasEquivalentCost = 266.94,
+            gasGallons = 73.1,
+            costPerMileDollars = 0.20,
+            netFuelSavings = 244.0
+        )
+        val hevEval = com.example.car_logger.data.insights.ComparisonBenchmarkEvaluation(
+            benchmark = com.example.car_logger.data.model.ComparisonBenchmark(
+                id = "b_hev",
+                carId = "ev1",
+                sortOrder = 1,
+                name = "Toyota RAV4 Hybrid AWD",
+                year = 2025,
+                source = com.example.car_logger.data.vehicle.ComparisonVehicleSource.EPA_CATALOG,
+                powertrain = ComparisonPowertrain.HYBRID,
+                ratedMpg = 40f
+            ),
+            displayLabel = "2025 Toyota RAV4 Hybrid AWD",
+            effectiveMpg = 40f,
+            ratedMpg = 40f,
+            winterMpgLossPct = 0f,
+            isWinterAdjusted = false,
+            gasEquivalentCost = 88.0,
+            gasGallons = 24.1,
+            costPerMileDollars = 0.10,
+            netFuelSavings = 65.0
+        )
+        val anchor = com.example.car_logger.data.insights.GasComparisonHeroAnchor(
+            title = "Model 3",
+            miles = 500,
+            chargingCost = 22.94,
+            chargingKwh = 155.0,
+            costPerMileDollars = 0.046,
+            milesPerKwh = 3.2,
+            hasChargingData = true,
+            isFleetScope = false,
+            maxNetFuelSavings = 244.0,
+            maxSavingsBenchmarkId = "b_ice"
+        )
+
+        // Collapsed -> lineup max
+        val collapsed = GasComparisonDisplayFormatter.resolveSoftBurstBadge(
+            anchor = anchor,
+            evaluations = listOf(iceEval, hevEval),
+            expandedBenchmarkId = null
+        )
+        assertEquals("+$244", collapsed.valueText)
+        assertEquals("max", collapsed.subtitleText)
+        assertEquals(
+            com.example.car_logger.ui.screens.home.tabs.insights.SoftBurstTone.SAVINGS,
+            collapsed.tone
+        )
+
+        // Expanded HEV -> vs HEV
+        val expandedHev = GasComparisonDisplayFormatter.resolveSoftBurstBadge(
+            anchor = anchor,
+            evaluations = listOf(iceEval, hevEval),
+            expandedBenchmarkId = "b_hev"
+        )
+        assertEquals("+$65", expandedHev.valueText)
+        assertEquals("vs HEV", expandedHev.subtitleText)
+        assertEquals(
+            com.example.car_logger.ui.screens.home.tabs.insights.SoftBurstTone.SAVINGS,
+            expandedHev.tone
+        )
+
+        // Unknown expanded id -> fallback to lineup max
+        val missingId = GasComparisonDisplayFormatter.resolveSoftBurstBadge(
+            anchor = anchor,
+            evaluations = listOf(iceEval, hevEval),
+            expandedBenchmarkId = "deleted_id"
+        )
+        assertEquals("+$244", missingId.valueText)
+        assertEquals("max", missingId.subtitleText)
+
+        // Negative delta when expanded -> overpay tone with vs HEV
+        val negativeHev = hevEval.copy(netFuelSavings = -18.2)
+        val expandedNeg = GasComparisonDisplayFormatter.resolveSoftBurstBadge(
+            anchor = anchor.copy(maxNetFuelSavings = -8.0),
+            evaluations = listOf(iceEval.copy(netFuelSavings = -8.0), negativeHev),
+            expandedBenchmarkId = "b_hev"
+        )
+        assertEquals("-$18", expandedNeg.valueText)
+        assertEquals("vs HEV", expandedNeg.subtitleText)
+        assertEquals(
+            com.example.car_logger.ui.screens.home.tabs.insights.SoftBurstTone.OVERPAY,
+            expandedNeg.tone
+        )
+
+        // No charging logged when expanded -> neutral "—" with vs ICE
+        val expandedNoCharge = GasComparisonDisplayFormatter.resolveSoftBurstBadge(
+            anchor = anchor.copy(hasChargingData = false, chargingCost = null, maxNetFuelSavings = null),
+            evaluations = listOf(iceEval.copy(netFuelSavings = null), hevEval.copy(netFuelSavings = null)),
+            expandedBenchmarkId = "b_ice"
+        )
+        assertEquals("—", expandedNoCharge.valueText)
+        assertEquals("vs ICE", expandedNoCharge.subtitleText)
+        assertEquals(
+            com.example.car_logger.ui.screens.home.tabs.insights.SoftBurstTone.NEUTRAL,
+            expandedNoCharge.tone
+        )
+
+        // Collapsed with no charging -> neutral "—" / "No charge"
+        val collapsedNoCharge = GasComparisonDisplayFormatter.resolveSoftBurstBadge(
+            anchor = anchor.copy(hasChargingData = false, chargingCost = null, maxNetFuelSavings = null),
+            evaluations = listOf(iceEval.copy(netFuelSavings = null)),
+            expandedBenchmarkId = null
+        )
+        assertEquals("—", collapsedNoCharge.valueText)
+        assertEquals("No charge", collapsedNoCharge.subtitleText)
+        assertEquals(
+            com.example.car_logger.ui.screens.home.tabs.insights.SoftBurstTone.NEUTRAL,
+            collapsedNoCharge.tone
+        )
+    }
 }

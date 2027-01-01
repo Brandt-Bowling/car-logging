@@ -66,10 +66,23 @@ private data class BenchmarkRawTotals(
 )
 
 /**
+ * Result of solving for the break-even gasoline price ($/gal) where a comparison benchmark's
+ * cost equals the active EV's charging spend across the **Observation Window**.
+ */
+sealed interface BreakEvenResult {
+    data object NoCharging : BreakEvenResult
+    data object EvOnly : BreakEvenResult
+    data object AlwaysEv : BreakEvenResult
+    data class Price(val dollarsPerGallon: Double) : BreakEvenResult
+}
+
+/**
  * Stateless calculator producing the EV Hero Anchor Pill summary and ordered opponent
  * evaluations for the Insights Gas Comparison card.
  */
 internal object MultiBenchmarkComparisonCalculator {
+
+    const val MIN_BREAK_EVEN_GALLONS = 0.01
 
     private const val DEFAULT_ICE_NAME = "Ford Explorer 2.3L EcoBoost AWD"
     private const val DEFAULT_ICE_YEAR = 2025
@@ -78,6 +91,30 @@ internal object MultiBenchmarkComparisonCalculator {
     private const val DEFAULT_HYBRID_NAME = "Toyota RAV4 Hybrid AWD"
     private const val DEFAULT_HYBRID_YEAR = 2025
     private const val DEFAULT_HYBRID_MPG = 40f
+
+    fun computeBreakEven(
+        evChargingCost: Double?,
+        gasGallons: Double,
+        phevElecCost: Double = 0.0,
+        isPhev: Boolean = false
+    ): BreakEvenResult {
+        val safeEvCost = evChargingCost?.takeIf { it.isFinite() && it >= 0.0 }
+        val safePhevElec = phevElecCost.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+        return when {
+            safeEvCost == null -> BreakEvenResult.NoCharging
+            !gasGallons.isFinite() || gasGallons <= MIN_BREAK_EVEN_GALLONS ->
+                if (isPhev) BreakEvenResult.EvOnly else BreakEvenResult.NoCharging
+            safePhevElec > 0.0 && safeEvCost - safePhevElec <= 0.0 -> BreakEvenResult.AlwaysEv
+            else -> {
+                val price = (safeEvCost - safePhevElec) / gasGallons
+                if (price.isFinite() && price >= 0.0) {
+                    BreakEvenResult.Price(price)
+                } else {
+                    BreakEvenResult.NoCharging
+                }
+            }
+        }
+    }
 
     fun defaultLineupForCar(carId: String): List<ComparisonBenchmark> = listOf(
         ComparisonBenchmark(

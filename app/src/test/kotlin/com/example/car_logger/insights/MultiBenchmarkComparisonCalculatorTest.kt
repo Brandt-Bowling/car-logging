@@ -468,4 +468,84 @@ class MultiBenchmarkComparisonCalculatorTest {
         assertEquals(bento.weekly.netFuelSavings!!, insightsState.gasComparison.netFuelSavings!!, 0.01)
         assertEquals(2, MultiBenchmarkComparisonCalculator.defaultLineupForCar("ev1").size)
     }
+
+    @Test
+    fun computeBreakEven_coversPriceNoChargingTinyGallonsAndPhevCases() {
+        val priceResult = MultiBenchmarkComparisonCalculator.computeBreakEven(
+            evChargingCost = 22.94,
+            gasGallons = 24.30
+        )
+        assertTrue(priceResult is com.example.car_logger.data.insights.BreakEvenResult.Price)
+        assertEquals(
+            0.944,
+            (priceResult as com.example.car_logger.data.insights.BreakEvenResult.Price).dollarsPerGallon,
+            0.001
+        )
+
+        val freeChargeResult = MultiBenchmarkComparisonCalculator.computeBreakEven(
+            evChargingCost = 0.0,
+            gasGallons = 10.0
+        )
+        assertEquals(
+            com.example.car_logger.data.insights.BreakEvenResult.Price(0.0),
+            freeChargeResult
+        )
+
+        assertEquals(
+            com.example.car_logger.data.insights.BreakEvenResult.NoCharging,
+            MultiBenchmarkComparisonCalculator.computeBreakEven(
+                evChargingCost = null,
+                gasGallons = 10.0
+            )
+        )
+        assertEquals(
+            com.example.car_logger.data.insights.BreakEvenResult.NoCharging,
+            MultiBenchmarkComparisonCalculator.computeBreakEven(
+                evChargingCost = Double.NaN,
+                gasGallons = 10.0
+            )
+        )
+        assertEquals(
+            com.example.car_logger.data.insights.BreakEvenResult.NoCharging,
+            MultiBenchmarkComparisonCalculator.computeBreakEven(
+                evChargingCost = 12.0,
+                gasGallons = 0.0
+            )
+        )
+        assertEquals(
+            com.example.car_logger.data.insights.BreakEvenResult.NoCharging,
+            MultiBenchmarkComparisonCalculator.computeBreakEven(
+                evChargingCost = 12.0,
+                gasGallons = 0.01
+            )
+        )
+        assertEquals(
+            com.example.car_logger.data.insights.BreakEvenResult.EvOnly,
+            MultiBenchmarkComparisonCalculator.computeBreakEven(
+                evChargingCost = 12.0,
+                gasGallons = 0.01,
+                isPhev = true
+            )
+        )
+        assertEquals(
+            com.example.car_logger.data.insights.BreakEvenResult.AlwaysEv,
+            MultiBenchmarkComparisonCalculator.computeBreakEven(
+                evChargingCost = 12.0,
+                gasGallons = 5.0,
+                phevElecCost = 12.0,
+                isPhev = true
+            )
+        )
+        val phevResidual = MultiBenchmarkComparisonCalculator.computeBreakEven(
+            evChargingCost = 15.0,
+            gasGallons = 5.0,
+            phevElecCost = 5.0,
+            isPhev = true
+        )
+        assertEquals(
+            2.0,
+            (phevResidual as com.example.car_logger.data.insights.BreakEvenResult.Price).dollarsPerGallon,
+            0.001
+        )
+    }
 }

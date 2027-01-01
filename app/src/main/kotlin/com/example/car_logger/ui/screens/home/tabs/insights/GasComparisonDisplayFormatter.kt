@@ -1,6 +1,9 @@
 package com.example.car_logger.ui.screens.home.tabs.insights
 
+import com.example.car_logger.data.insights.BreakEvenResult
+import com.example.car_logger.data.insights.ComparisonBenchmarkEvaluation
 import com.example.car_logger.data.insights.ComparisonPowertrain
+import com.example.car_logger.data.insights.GasComparisonHeroAnchor
 import com.example.car_logger.data.insights.GasPriceResolver
 import com.example.car_logger.data.insights.VehicleGasComparisonItem
 import com.example.car_logger.data.insights.formatBaselineMpgLabel
@@ -13,6 +16,32 @@ internal enum class GasComparisonDisplayMode {
     TOTAL_COST,
     COST_PER_MILE
 }
+
+internal enum class SavingsDirection {
+    SAVINGS,
+    OVERPAY,
+    TIE,
+    UNAVAILABLE
+}
+
+internal data class RelativeSavingsDisplay(
+    val label: String,
+    val direction: SavingsDirection
+)
+
+internal enum class SoftBurstTone {
+    SAVINGS,
+    OVERPAY,
+    NEUTRAL
+}
+
+internal data class SoftBurstBadgeDisplay(
+    val targetKey: String,
+    val valueText: String,
+    val subtitleText: String,
+    val tone: SoftBurstTone,
+    val contentDescription: String
+)
 
 /**
  * Stateless display and shape-math helpers for the Insights Gas Comparison card.
@@ -77,21 +106,155 @@ internal object GasComparisonDisplayFormatter {
 
     fun formatShortBenchmarkName(displayLabel: String): String = displayLabel.trim().replace(LEADING_YEAR_REGEX, "").ifBlank { displayLabel.trim() }
 
+    private const val SOFT_BURST_MAX_KEY = "max"
+
     fun formatSoftBurstSavings(netSavings: Double?): Pair<String, String> {
         if (netSavings == null || !netSavings.isFinite()) {
             return "—" to "No charge"
         }
-        val magnitude = abs(netSavings)
-        val formatted = if (magnitude >= COMPACT_WHOLE_DOLLAR_THRESHOLD) {
-            "$${magnitude.roundToInt()}"
-        } else {
-            formatCurrency(magnitude)
-        }
+        val formatted = formatCompactDollar(abs(netSavings))
         return if (netSavings >= 0.0) {
-            "+$formatted" to "max"
+            "+$formatted" to SOFT_BURST_MAX_KEY
         } else {
             "-$formatted" to "over"
         }
+    }
+
+    fun resolveSoftBurstBadge(
+        anchor: GasComparisonHeroAnchor,
+        evaluations: List<ComparisonBenchmarkEvaluation>,
+        expandedBenchmarkId: String?
+    ): SoftBurstBadgeDisplay {
+        val expanded = expandedBenchmarkId?.let { id ->
+            evaluations.firstOrNull { it.benchmark.id == id }
+        }
+        return if (expanded != null) {
+            resolveExpandedSoftBurstBadge(expanded)
+        } else {
+            resolveMaxSoftBurstBadge(anchor.maxNetFuelSavings)
+        }
+    }
+
+    private fun resolveExpandedSoftBurstBadge(
+        expanded: ComparisonBenchmarkEvaluation
+    ): SoftBurstBadgeDisplay {
+        val badge = formatPowertrainBadge(expanded.benchmark.powertrain)
+        val savings = expanded.netFuelSavings
+        return when {
+            savings == null || !savings.isFinite() -> SoftBurstBadgeDisplay(
+                targetKey = expanded.benchmark.id,
+                valueText = "—",
+                subtitleText = "vs $badge",
+                tone = SoftBurstTone.NEUTRAL,
+                contentDescription = "No charging spend logged vs ${expanded.displayLabel}"
+            )
+            savings >= 0.0 -> {
+                val value = "+${formatCompactDollar(abs(savings))}"
+                SoftBurstBadgeDisplay(
+                    targetKey = expanded.benchmark.id,
+                    valueText = value,
+                    subtitleText = "vs $badge",
+                    tone = SoftBurstTone.SAVINGS,
+                    contentDescription = "Net fuel savings $value vs ${expanded.displayLabel}"
+                )
+            }
+            else -> {
+                val value = "-${formatCompactDollar(abs(savings))}"
+                SoftBurstBadgeDisplay(
+                    targetKey = expanded.benchmark.id,
+                    valueText = value,
+                    subtitleText = "vs $badge",
+                    tone = SoftBurstTone.OVERPAY,
+                    contentDescription = "Over gas cost by $value vs ${expanded.displayLabel}"
+                )
+            }
+        }
+    }
+
+    private fun resolveMaxSoftBurstBadge(maxSavings: Double?): SoftBurstBadgeDisplay {
+        val (valueText, subtitleText) = formatSoftBurstSavings(maxSavings)
+        return when {
+            maxSavings == null || !maxSavings.isFinite() -> SoftBurstBadgeDisplay(
+                targetKey = SOFT_BURST_MAX_KEY,
+                valueText = valueText,
+                subtitleText = subtitleText,
+                tone = SoftBurstTone.NEUTRAL,
+                contentDescription = "No charging spend logged for savings"
+            )
+            maxSavings >= 0.0 -> SoftBurstBadgeDisplay(
+                targetKey = SOFT_BURST_MAX_KEY,
+                valueText = valueText,
+                subtitleText = subtitleText,
+                tone = SoftBurstTone.SAVINGS,
+                contentDescription = "Maximum net fuel savings $valueText"
+            )
+            else -> SoftBurstBadgeDisplay(
+                targetKey = SOFT_BURST_MAX_KEY,
+                valueText = valueText,
+                subtitleText = subtitleText,
+                tone = SoftBurstTone.OVERPAY,
+                contentDescription = "Over gas cost by $valueText"
+            )
+        }
+    }
+
+    fun formatBreakEven(result: BreakEvenResult): String = when (result) {
+        BreakEvenResult.NoCharging -> "—"
+        BreakEvenResult.EvOnly -> "EV only"
+        BreakEvenResult.AlwaysEv -> "Always EV"
+        is BreakEvenResult.Price -> "$${String.format(Locale.US, "%.2f", result.dollarsPerGallon)}/gal"
+    }
+
+    fun formatGallonsSaved(gallons: Double): String {
+        if (!gallons.isFinite() || gallons < 0.0) return "—"
+        return "${String.format(Locale.US, "%.1f", gallons)} gal"
+    }
+
+    fun formatRelativeSavings(
+        evChargingCost: Double?,
+        opponentCost: Double
+    ): RelativeSavingsDisplay {
+        val validEvCost = evChargingCost?.takeIf { it.isFinite() && it >= 0.0 }
+        val validOpponentCost = opponentCost.takeIf { it.isFinite() && it > 0.0 }
+        if (validEvCost == null || validOpponentCost == null) {
+            return RelativeSavingsDisplay(label = "—", direction = SavingsDirection.UNAVAILABLE)
+        }
+        val pct = (((validOpponentCost - validEvCost) / validOpponentCost) * 100.0).roundToInt()
+        return when {
+            pct > 0 -> RelativeSavingsDisplay(label = "$pct% less", direction = SavingsDirection.SAVINGS)
+            pct < 0 -> RelativeSavingsDisplay(label = "${abs(pct)}% more", direction = SavingsDirection.OVERPAY)
+            else -> RelativeSavingsDisplay(label = "Tie (0%)", direction = SavingsDirection.TIE)
+        }
+    }
+
+    fun formatWinterSummaryCaption(
+        evaluation: ComparisonBenchmarkEvaluation,
+        winterClimateLabel: String?
+    ): String {
+        if (!evaluation.isWinterAdjusted) {
+            return "Flat EPA rated MPG"
+        }
+        val rated = formatCompactMpgValue(evaluation.ratedMpg)
+        val effective = formatCompactMpgValue(evaluation.effectiveMpg)
+        val loss = formatWinterLossPercent(evaluation.winterMpgLossPct)
+        val climate = winterClimateLabel?.trim()?.takeIf { it.isNotEmpty() }
+        return if (climate != null) {
+            "Winter: $rated → $effective MPG (-$loss) · $climate"
+        } else {
+            "Winter: $rated → $effective MPG (-$loss)"
+        }
+    }
+
+    private fun formatCompactDollar(magnitude: Double): String = if (magnitude >= COMPACT_WHOLE_DOLLAR_THRESHOLD) {
+        "$${magnitude.roundToInt()}"
+    } else {
+        formatCurrency(magnitude)
+    }
+
+    private fun formatCompactMpgValue(mpg: Float): String = if (mpg == mpg.toInt().toFloat()) {
+        mpg.toInt().toString()
+    } else {
+        String.format(Locale.US, "%.1f", mpg)
     }
 
     fun computeProportionalTrackFractions(
@@ -151,10 +314,15 @@ internal object GasComparisonDisplayFormatter {
         }
     }
 
-    fun segmentedCornerRadiiDp(index: Int, totalCount: Int, isPressed: Boolean): Pair<Float, Float> {
-        if (totalCount <= 1) return 18f to 18f
-        val top = if (index == 0 || isPressed) 18f else 4f
-        val bottom = if (index == totalCount - 1 || isPressed) 18f else 4f
+    fun segmentedCornerRadiiDp(
+        index: Int,
+        totalCount: Int,
+        isPressed: Boolean,
+        isExpanded: Boolean = false
+    ): Pair<Float, Float> {
+        if (totalCount <= 1 || isPressed || isExpanded) return 18f to 18f
+        val top = if (index == 0) 18f else 4f
+        val bottom = if (index == totalCount - 1) 18f else 4f
         return top to bottom
     }
 
