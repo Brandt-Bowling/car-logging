@@ -720,6 +720,12 @@ private fun buildInsightsActions(
         viewModel.updateVehicleComparisonWinterSettings(carId, powertrain, winterLossPct)
     },
     onUpdatePhevEvSharePct = viewModel::updatePhevEvSharePct,
+    onAddComparisonBenchmark = viewModel::addComparisonBenchmark,
+    onSwapComparisonBenchmark = viewModel::swapComparisonBenchmark,
+    onRemoveComparisonBenchmark = viewModel::removeComparisonBenchmark,
+    onApplyComparisonPresetPack = viewModel::applyComparisonPresetPack,
+    onAddComparisonArchetype = viewModel::addComparisonArchetype,
+    onResetComparisonBenchmarks = viewModel::resetComparisonBenchmarks,
     onClearVehicleComparisonVehicle = viewModel::clearVehicleComparisonVehicle,
     onOpenComparisonPicker = viewModel::openComparisonVehiclePicker,
     onSearchComparisonCatalog = viewModel::searchComparisonCatalog,

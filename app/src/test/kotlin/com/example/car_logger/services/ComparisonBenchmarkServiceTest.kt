@@ -229,4 +229,193 @@ class ComparisonBenchmarkServiceTest {
         service.updateBenchmarkEvSharePct("ev1", "default_ev1_phev", -15)
         assertEquals(0, benchmarkDao.getBenchmarksListForCar("ev1")[2].evMileSharePct)
     }
+
+    @Test
+    fun addBenchmark_appendsContiguouslyMaterializesDefaultsAndRejectsDuplicates() = runTest {
+        val carDao = RecordingCarDao(sampleEv())
+        val benchmarkDao = FakeComparisonBenchmarkDao()
+        val service = ComparisonBenchmarkService(carDao, benchmarkDao)
+
+        val civic = com.example.car_logger.data.vehicle.ComparisonVehicleSelection(
+            name = "Honda Civic 1.5L Turbo Sedan",
+            mpg = 36f,
+            year = 2025,
+            source = ComparisonVehicleSource.EPA_CATALOG,
+            powertrain = ComparisonPowertrain.GAS
+        )
+
+        val firstAdd = service.addBenchmark("ev1", civic)
+        assertEquals(BenchmarkMutationResult.UPDATED, firstAdd)
+
+        val afterAdd = benchmarkDao.getBenchmarksListForCar("ev1")
+        assertEquals(4, afterAdd.size)
+        assertEquals(listOf(0, 1, 2, 3), afterAdd.map { it.sortOrder })
+        assertEquals("Honda Civic 1.5L Turbo Sedan", afterAdd[3].name)
+        assertEquals("Ford Explorer 2.3L EcoBoost AWD", carDao.car.comparisonVehicleName)
+
+        // Duplicate with prefixed year and extra whitespace is rejected
+        val duplicateAdd = service.addBenchmark(
+            "ev1",
+            civic.copy(name = "  2025 honda civic   1.5L turbo sedan ")
+        )
+        assertEquals(BenchmarkMutationResult.DUPLICATE, duplicateAdd)
+        assertEquals(4, benchmarkDao.getBenchmarksListForCar("ev1").size)
+    }
+
+    @Test
+    fun swapBenchmark_replacesInPlaceAndMirrorsSlotZero() = runTest {
+        val carDao = RecordingCarDao(sampleEv())
+        val benchmarkDao = FakeComparisonBenchmarkDao()
+        val service = ComparisonBenchmarkService(carDao, benchmarkDao)
+
+        service.applyPresetPack("ev1", ComparisonPresetPack.THREE_TIER_MIX)
+        val initial = benchmarkDao.getBenchmarksListForCar("ev1")
+        val slotZeroId = initial[0].id
+        val slotOneId = initial[1].id
+
+        val result = service.swapBenchmark(
+            carId = "ev1",
+            targetBenchmarkId = slotZeroId,
+            selection = com.example.car_logger.data.vehicle.ComparisonVehicleSelection(
+                name = "Chevrolet Tahoe 5.3L V8 4WD",
+                mpg = 16f,
+                year = 2025,
+                source = ComparisonVehicleSource.EPA_CATALOG,
+                powertrain = ComparisonPowertrain.GAS
+            )
+        )
+        assertEquals(BenchmarkMutationResult.UPDATED, result)
+
+        val updated = benchmarkDao.getBenchmarksListForCar("ev1")
+        assertEquals(3, updated.size)
+        assertEquals(listOf(0, 1, 2), updated.map { it.sortOrder })
+        assertEquals(slotZeroId, updated[0].id)
+        assertEquals("Chevrolet Tahoe 5.3L V8 4WD", updated[0].name)
+        assertEquals(16f, updated[0].ratedMpg)
+        assertEquals(slotOneId, updated[1].id)
+        assertEquals("Chevrolet Tahoe 5.3L V8 4WD", carDao.car.comparisonVehicleName)
+        assertEquals(16f, carDao.car.comparisonVehicleMpg)
+    }
+
+    @Test
+    fun swapBenchmark_deduplicatesWhenChoosingVehicleAlreadyInAnotherSlot() = runTest {
+        val carDao = RecordingCarDao(sampleEv())
+        val benchmarkDao = FakeComparisonBenchmarkDao()
+        val service = ComparisonBenchmarkService(carDao, benchmarkDao)
+
+        service.applyPresetPack("ev1", ComparisonPresetPack.THREE_TIER_MIX)
+        val initial = benchmarkDao.getBenchmarksListForCar("ev1")
+        val slotZero = initial[0]
+        val slotOne = initial[1]
+
+        // Swap slot 0 to match slot 1 -> keeps slot 0 id/position, removes old slot 1, mirrors slot 0
+        val result = service.swapBenchmark(
+            carId = "ev1",
+            targetBenchmarkId = slotZero.id,
+            selection = com.example.car_logger.data.vehicle.ComparisonVehicleSelection(
+                name = slotOne.name,
+                mpg = slotOne.ratedMpg,
+                year = slotOne.year,
+                source = ComparisonVehicleSource.EPA_CATALOG,
+                powertrain = ComparisonPowertrain.HYBRID
+            )
+        )
+        assertEquals(BenchmarkMutationResult.UPDATED, result)
+
+        val updated = benchmarkDao.getBenchmarksListForCar("ev1")
+        assertEquals(2, updated.size)
+        assertEquals(listOf(0, 1), updated.map { it.sortOrder })
+        assertEquals(slotZero.id, updated[0].id)
+        assertEquals(slotOne.name, updated[0].name)
+        assertEquals(slotOne.name, carDao.car.comparisonVehicleName)
+        assertEquals("HYBRID", carDao.car.comparisonVehiclePowertrain)
+    }
+
+    @Test
+    fun removeBenchmark_reindexesPromotesSlotZeroAndGuardsMinimumOne() = runTest {
+        val carDao = RecordingCarDao(sampleEv())
+        val benchmarkDao = FakeComparisonBenchmarkDao()
+        val service = ComparisonBenchmarkService(carDao, benchmarkDao)
+
+        service.applyPresetPack("ev1", ComparisonPresetPack.COMMUTER)
+        val initial = benchmarkDao.getBenchmarksListForCar("ev1")
+        assertEquals(3, initial.size)
+
+        // Remove slot 0 -> slot 1 promoted to slot 0 and mirrored to car
+        assertEquals(BenchmarkMutationResult.UPDATED, service.removeBenchmark("ev1", initial[0].id))
+        val afterFirst = benchmarkDao.getBenchmarksListForCar("ev1")
+        assertEquals(2, afterFirst.size)
+        assertEquals(listOf(0, 1), afterFirst.map { it.sortOrder })
+        assertEquals("Toyota Prius FWD", afterFirst[0].name)
+        assertEquals("Toyota Prius FWD", carDao.car.comparisonVehicleName)
+
+        // Remove down to 1 -> allowed
+        assertEquals(BenchmarkMutationResult.UPDATED, service.removeBenchmark("ev1", afterFirst[1].id))
+        val single = benchmarkDao.getBenchmarksListForCar("ev1")
+        assertEquals(1, single.size)
+
+        // Remove last remaining -> blocked
+        assertEquals(BenchmarkMutationResult.MINIMUM_ONE_REQUIRED, service.removeBenchmark("ev1", single[0].id))
+        assertEquals(1, benchmarkDao.getBenchmarksListForCar("ev1").size)
+    }
+
+    @Test
+    fun applyPresetPack_andResetToDefault_replaceLineupAndMirrorSlotZero() = runTest {
+        val carDao = RecordingCarDao(sampleEv())
+        val benchmarkDao = FakeComparisonBenchmarkDao()
+        val service = ComparisonBenchmarkService(carDao, benchmarkDao)
+
+        service.applyPresetPack("ev1", ComparisonPresetPack.SUV_AND_TRUCK)
+        val suvTruck = benchmarkDao.getBenchmarksListForCar("ev1")
+        assertEquals(4, suvTruck.size)
+        assertEquals(listOf(0, 1, 2, 3), suvTruck.map { it.sortOrder })
+        assertEquals("Chevrolet Tahoe 5.3L V8 4WD", suvTruck[0].name)
+        assertEquals("Chevrolet Tahoe 5.3L V8 4WD", carDao.car.comparisonVehicleName)
+        assertEquals("PHEV", suvTruck[3].powertrain)
+        assertEquals(1.5f, suvTruck[3].electricMiPerKwh)
+
+        service.applyPresetPack("ev1", ComparisonPresetPack.COMMUTER)
+        val commuter = benchmarkDao.getBenchmarksListForCar("ev1")
+        assertEquals(3, commuter.size)
+        assertEquals("Honda Civic 1.5L Turbo Sedan", commuter[0].name)
+        assertEquals("Toyota Prius Plug-in Hybrid PHEV FWD", commuter[2].name)
+        assertEquals(3.8f, commuter[2].electricMiPerKwh)
+
+        service.resetToDefault("ev1")
+        val reset = benchmarkDao.getBenchmarksListForCar("ev1")
+        assertEquals(3, reset.size)
+        assertEquals(listOf("GAS", "HYBRID", "PHEV"), reset.map { it.powertrain })
+        assertEquals("Ford Explorer 2.3L EcoBoost AWD", reset[0].name)
+        assertEquals("Ford Explorer 2.3L EcoBoost AWD", carDao.car.comparisonVehicleName)
+    }
+
+    @Test
+    fun addArchetype_picksNextUnaddedRepresentativeAndStopsWhenExhausted() = runTest {
+        val carDao = RecordingCarDao(sampleEv())
+        val benchmarkDao = FakeComparisonBenchmarkDao()
+        val service = ComparisonBenchmarkService(carDao, benchmarkDao)
+
+        service.resetToDefault("ev1")
+        // Default already includes Explorer (GAS), RAV4 Hybrid (HYBRID), RAV4 Plug-in Hybrid (PHEV)
+        val addGas = service.addArchetype("ev1", ComparisonPowertrain.GAS)
+        assertEquals(BenchmarkMutationResult.UPDATED, addGas)
+        assertEquals("Honda Odyssey 3.5L V6 FWD", benchmarkDao.getBenchmarksListForCar("ev1").last().name)
+
+        val addHev = service.addArchetype("ev1", ComparisonPowertrain.HYBRID)
+        assertEquals(BenchmarkMutationResult.UPDATED, addHev)
+        assertEquals("Toyota Prius FWD", benchmarkDao.getBenchmarksListForCar("ev1").last().name)
+
+        val addPhev = service.addArchetype("ev1", ComparisonPowertrain.PHEV)
+        assertEquals(BenchmarkMutationResult.UPDATED, addPhev)
+        val lastPhev = benchmarkDao.getBenchmarksListForCar("ev1").last()
+        assertEquals("Toyota Prius Plug-in Hybrid PHEV FWD", lastPhev.name)
+        assertEquals(3.8f, lastPhev.electricMiPerKwh)
+
+        // Exhaust remaining PHEV candidates
+        var lastResult = BenchmarkMutationResult.UPDATED
+        repeat(10) {
+            lastResult = service.addArchetype("ev1", ComparisonPowertrain.PHEV)
+        }
+        assertEquals(BenchmarkMutationResult.NO_CANDIDATE_AVAILABLE, lastResult)
+    }
 }

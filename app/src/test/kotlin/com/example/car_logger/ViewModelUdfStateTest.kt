@@ -1078,6 +1078,156 @@ class ViewModelUdfStateTest {
     }
 
     @Test
+    fun homeViewModelManagesComparisonBenchmarkLineupActions() = kotlinx.coroutines.runBlocking {
+        val prefs = createPrefs("home_benchmark_lineup")
+        val carDao = MutableCarDao()
+        carDao.carsFlow.value = listOf(
+            CarEntity(
+                id = "ev-lineup",
+                make = "Tesla",
+                model = "Model Y",
+                year = 2025,
+                isEv = true
+            )
+        )
+        val todayStartMs = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val odometerDao = MutableOdometerLogDao().apply {
+            logsFlow.value = listOf(
+                OdometerLogEntity("l1", "ev-lineup", 5_000, todayStartMs, "TELEMETRY"),
+                OdometerLogEntity("l2", "ev-lineup", 5_150, todayStartMs + 1_000L, "TELEMETRY")
+            )
+        }
+        val benchmarkDao = FakeComparisonBenchmarkDao()
+        val vm = registerInStore("home_benchmark_lineup", HomeViewModel::class.java) {
+            createHomeViewModel(
+                prefs = prefs,
+                carDao = carDao,
+                recordDao = MutableRecordDao(),
+                odometerLogDao = odometerDao,
+                chargingSessionDao = NoOpChargingSessionDao(),
+                uriContentReader = NoOpUriContentReader(),
+                imagesFolderName = "home_benchmark_lineup_images",
+                comparisonBenchmarkDao = benchmarkDao
+            )
+        }
+
+        val carsCollector = launch(start = CoroutineStart.UNDISPATCHED) { vm.cars.collect {} }
+        val insightsCollector = launch(start = CoroutineStart.UNDISPATCHED) { vm.insightsUiState.collect {} }
+        try {
+            withTimeout(5_000) {
+                vm.insightsUiState.first { it.gasComparison.benchmarkEvaluations.size == 3 }
+            }
+
+            // Add new benchmark (materializes defaults + appends)
+            val civic = com.example.car_logger.data.vehicle.ComparisonVehicleSelection(
+                name = "Honda Civic 1.5L Turbo Sedan",
+                mpg = 36f,
+                year = 2025,
+                source = com.example.car_logger.data.vehicle.ComparisonVehicleSource.EPA_CATALOG,
+                powertrain = com.example.car_logger.data.insights.ComparisonPowertrain.GAS
+            )
+            vm.addComparisonBenchmark("ev-lineup", civic)
+            val afterAdd = withTimeout(5_000) {
+                vm.insightsUiState.first { it.gasComparison.benchmarkEvaluations.size == 4 }
+            }.gasComparison.benchmarkEvaluations
+            assertEquals("Honda Civic 1.5L Turbo Sedan", afterAdd[3].benchmark.name)
+
+            // Duplicate add is rejected and surfaces toast
+            vm.addComparisonBenchmark("ev-lineup", civic.copy(name = "2025 honda civic 1.5L turbo sedan"))
+            val dupToast = withTimeout(5_000) {
+                vm.pendingToasts.first { queue -> queue.any { it.message.contains("Already", ignoreCase = true) } }
+            }
+            vm.consumeToast(dupToast.first().id)
+            assertEquals(4, benchmarkDao.getBenchmarksListForCar("ev-lineup").size)
+
+            // Swap slot 0 to match slot 1 -> deduplicates cleanly & mirrors slot 0 onto car
+            val slot0 = afterAdd[0].benchmark
+            val slot1 = afterAdd[1].benchmark
+            vm.swapComparisonBenchmark(
+                carId = "ev-lineup",
+                targetBenchmarkId = slot0.id,
+                selection = com.example.car_logger.data.vehicle.ComparisonVehicleSelection(
+                    name = slot1.name,
+                    mpg = slot1.ratedMpg,
+                    year = slot1.year,
+                    source = slot1.source,
+                    powertrain = slot1.powertrain
+                )
+            )
+            val afterSwapDedup = withTimeout(5_000) {
+                vm.insightsUiState.first { it.gasComparison.benchmarkEvaluations.size == 3 }
+            }.gasComparison.benchmarkEvaluations
+            assertEquals(slot0.id, afterSwapDedup[0].benchmark.id)
+            assertEquals(slot1.name, afterSwapDedup[0].benchmark.name)
+            val mirroredAfterSwap = withTimeout(5_000) {
+                vm.cars.first { it.firstOrNull()?.comparisonVehicleName == slot1.name }
+            }.first()
+            assertEquals(slot1.name, mirroredAfterSwap.comparisonVehicleName)
+
+            // Apply SUV & Truck Pack preset
+            vm.applyComparisonPresetPack(
+                carId = "ev-lineup",
+                pack = com.example.car_logger.services.ComparisonPresetPack.SUV_AND_TRUCK
+            )
+            val afterPreset = withTimeout(5_000) {
+                vm.insightsUiState.first { it.gasComparison.benchmarkEvaluations.size == 4 }
+            }.gasComparison.benchmarkEvaluations
+            assertEquals("Chevrolet Tahoe 5.3L V8 4WD", afterPreset[0].benchmark.name)
+
+            // Remove down to 1 and verify min-1 guard
+            vm.removeComparisonBenchmark("ev-lineup", afterPreset[3].benchmark.id)
+            withTimeout(5_000) { vm.insightsUiState.first { it.gasComparison.benchmarkEvaluations.size == 3 } }
+            vm.removeComparisonBenchmark("ev-lineup", afterPreset[2].benchmark.id)
+            withTimeout(5_000) { vm.insightsUiState.first { it.gasComparison.benchmarkEvaluations.size == 2 } }
+            vm.removeComparisonBenchmark("ev-lineup", afterPreset[0].benchmark.id)
+            val single = withTimeout(5_000) {
+                vm.insightsUiState.first { it.gasComparison.benchmarkEvaluations.size == 1 }
+            }.gasComparison.benchmarkEvaluations
+            assertEquals("Chevrolet Silverado 1500 5.3L V8 4WD", single[0].benchmark.name)
+
+            vm.removeComparisonBenchmark("ev-lineup", single[0].benchmark.id)
+            val minOneToast = withTimeout(5_000) {
+                vm.pendingToasts.first { queue -> queue.any { it.message.contains("at least one", ignoreCase = true) } }
+            }
+            vm.consumeToast(minOneToast.first().id)
+            assertEquals(1, benchmarkDao.getBenchmarksListForCar("ev-lineup").size)
+
+            // Quick archetype add + reset to default
+            vm.addComparisonArchetype("ev-lineup", com.example.car_logger.data.insights.ComparisonPowertrain.PHEV)
+            val afterArchetype = withTimeout(5_000) {
+                vm.insightsUiState.first { it.gasComparison.benchmarkEvaluations.size == 2 }
+            }.gasComparison.benchmarkEvaluations
+            assertEquals(
+                com.example.car_logger.data.insights.ComparisonPowertrain.PHEV,
+                afterArchetype[1].benchmark.powertrain
+            )
+
+            vm.resetComparisonBenchmarks("ev-lineup")
+            val afterReset = withTimeout(5_000) {
+                vm.insightsUiState.first { state ->
+                    state.gasComparison.benchmarkEvaluations.size == 3 &&
+                        state.gasComparison.benchmarkEvaluations[0].benchmark.name == "Ford Explorer 2.3L EcoBoost AWD"
+                }
+            }.gasComparison.benchmarkEvaluations
+            assertEquals(
+                listOf(
+                    com.example.car_logger.data.insights.ComparisonPowertrain.GAS,
+                    com.example.car_logger.data.insights.ComparisonPowertrain.HYBRID,
+                    com.example.car_logger.data.insights.ComparisonPowertrain.PHEV
+                ),
+                afterReset.map { it.benchmark.powertrain }
+            )
+            val mirroredReset = withTimeout(5_000) {
+                vm.cars.first { it.firstOrNull()?.comparisonVehicleName == "Ford Explorer 2.3L EcoBoost AWD" }
+            }.first()
+            assertEquals(23f, mirroredReset.comparisonVehicleMpg)
+        } finally {
+            carsCollector.cancel()
+            insightsCollector.cancel()
+        }
+    }
+
+    @Test
     fun homeViewModelInsightsVehicleFilterSessionScopedAndPreservedAcrossTabs() = kotlinx.coroutines.runBlocking {
         val prefs = createPrefs("home_vehicle_filter")
         val carDao = MutableCarDao()

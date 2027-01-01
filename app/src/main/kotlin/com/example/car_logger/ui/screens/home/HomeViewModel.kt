@@ -763,6 +763,76 @@ class HomeViewModel(
         }
     }
 
+    fun addComparisonBenchmark(
+        carId: String,
+        selection: ComparisonVehicleSelection
+    ) {
+        viewModelScope.launch {
+            when (comparisonBenchmarkService.addBenchmark(carId, selection)) {
+                com.example.car_logger.services.BenchmarkMutationResult.DUPLICATE ->
+                    enqueueToast("Already in comparison lineup")
+                com.example.car_logger.services.BenchmarkMutationResult.INVALID_INPUT ->
+                    enqueueToast("Enter a valid vehicle name and MPG")
+                else -> Unit
+            }
+        }
+    }
+
+    fun swapComparisonBenchmark(
+        carId: String,
+        targetBenchmarkId: String,
+        selection: ComparisonVehicleSelection
+    ) {
+        viewModelScope.launch {
+            when (comparisonBenchmarkService.swapBenchmark(carId, targetBenchmarkId, selection)) {
+                com.example.car_logger.services.BenchmarkMutationResult.INVALID_INPUT ->
+                    enqueueToast("Enter a valid vehicle name and MPG")
+                else -> Unit
+            }
+        }
+    }
+
+    fun removeComparisonBenchmark(
+        carId: String,
+        targetBenchmarkId: String
+    ) {
+        viewModelScope.launch {
+            when (comparisonBenchmarkService.removeBenchmark(carId, targetBenchmarkId)) {
+                com.example.car_logger.services.BenchmarkMutationResult.MINIMUM_ONE_REQUIRED ->
+                    enqueueToast("Keep at least one comparison vehicle")
+                else -> Unit
+            }
+        }
+    }
+
+    fun applyComparisonPresetPack(
+        carId: String,
+        pack: com.example.car_logger.services.ComparisonPresetPack
+    ) {
+        viewModelScope.launch {
+            comparisonBenchmarkService.applyPresetPack(carId, pack)
+        }
+    }
+
+    fun addComparisonArchetype(
+        carId: String,
+        powertrain: ComparisonPowertrain
+    ) {
+        viewModelScope.launch {
+            when (comparisonBenchmarkService.addArchetype(carId, powertrain)) {
+                com.example.car_logger.services.BenchmarkMutationResult.NO_CANDIDATE_AVAILABLE ->
+                    enqueueToast("All preset ${powertrain.displayLabel} vehicles are already added")
+                else -> Unit
+            }
+        }
+    }
+
+    fun resetComparisonBenchmarks(carId: String) {
+        viewModelScope.launch {
+            comparisonBenchmarkService.resetToDefault(carId)
+        }
+    }
+
     fun clearVehicleComparisonVehicle(carId: String) {
         viewModelScope.launch {
             comparisonBenchmarkService.clearBenchmarks(carId)

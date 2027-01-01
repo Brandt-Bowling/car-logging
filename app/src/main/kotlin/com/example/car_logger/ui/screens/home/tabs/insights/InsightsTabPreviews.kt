@@ -540,6 +540,29 @@ private fun GasComparisonExpandedDrawerPreview() {
     }
 }
 
+@Preview(name = "Gas Comparison - Single Opponent Min-1 Guard 360dp Light", widthDp = 360, showBackground = true)
+@Preview(name = "Gas Comparison - Single Opponent Min-1 Guard 360dp Dark", widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+@Composable
+private fun GasComparisonSingleOpponentDrawerPreview() {
+    val onlyOne = sampleWinterFleetGasComparison.copy(
+        benchmarkEvaluations = listOf(sampleWinterFleetEvaluations.first())
+    )
+    CarLoggerTheme {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            GasComparisonCard(
+                gasComparison = onlyOne,
+                gasPrice = 3.87f,
+                selectedCarId = null,
+                callbacks = GasComparisonCardCallbacks(),
+                modifier = Modifier.padding(16.dp),
+                car1Id = "car_1",
+                gasPriceStateCode = "MI",
+                initialExpandedBenchmarkId = sampleWinterFleetEvaluations.first().benchmark.id
+            )
+        }
+    }
+}
+
 @Preview(name = "Gas Comparison - Single EV Light", widthDp = 360, showBackground = true)
 @Preview(name = "Gas Comparison - Single EV Dark", widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
 @Composable

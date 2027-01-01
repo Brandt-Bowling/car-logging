@@ -280,4 +280,94 @@ class ComparisonVehiclePickerHelpersTest {
             )
         )
     }
+
+    @Test
+    fun parseElectricMiPerKwhInput_validatesPositiveFiniteFloatAndBlankDefault() {
+        assertEquals(
+            com.example.car_logger.ui.screens.home.tabs.insights.ElectricEfficiencyParseResult.Empty,
+            com.example.car_logger.ui.screens.home.tabs.insights.parseElectricMiPerKwhInput("   ")
+        )
+        assertEquals(
+            com.example.car_logger.ui.screens.home.tabs.insights.ElectricEfficiencyParseResult.Valid(3.2f),
+            com.example.car_logger.ui.screens.home.tabs.insights.parseElectricMiPerKwhInput("3.2")
+        )
+        assertEquals(
+            com.example.car_logger.ui.screens.home.tabs.insights.ElectricEfficiencyParseResult.Valid(4f),
+            com.example.car_logger.ui.screens.home.tabs.insights.parseElectricMiPerKwhInput(" 4 ")
+        )
+        assertTrue(
+            com.example.car_logger.ui.screens.home.tabs.insights.parseElectricMiPerKwhInput("0")
+                is com.example.car_logger.ui.screens.home.tabs.insights.ElectricEfficiencyParseResult.Invalid
+        )
+        assertTrue(
+            com.example.car_logger.ui.screens.home.tabs.insights.parseElectricMiPerKwhInput("-2.5")
+                is com.example.car_logger.ui.screens.home.tabs.insights.ElectricEfficiencyParseResult.Invalid
+        )
+        assertTrue(
+            com.example.car_logger.ui.screens.home.tabs.insights.parseElectricMiPerKwhInput("abc")
+                is com.example.car_logger.ui.screens.home.tabs.insights.ElectricEfficiencyParseResult.Invalid
+        )
+        assertTrue(
+            com.example.car_logger.ui.screens.home.tabs.insights.parseElectricMiPerKwhInput("NaN")
+                is com.example.car_logger.ui.screens.home.tabs.insights.ElectricEfficiencyParseResult.Invalid
+        )
+        assertTrue(
+            com.example.car_logger.ui.screens.home.tabs.insights.parseElectricMiPerKwhInput("Infinity")
+                is com.example.car_logger.ui.screens.home.tabs.insights.ElectricEfficiencyParseResult.Invalid
+        )
+    }
+
+    @Test
+    fun isCatalogVehicleSelectedForTarget_distinguishesAddAndReplaceModes() {
+        val carWithEscape = baseCar(
+            name = escapeHybrid.displayName,
+            year = 2025,
+            mpg = 39f,
+            source = ComparisonVehicleSource.EPA_CATALOG.storageValue
+        )
+        val addTarget = com.example.car_logger.ui.screens.home.tabs.insights.ComparisonPickerTarget.Add(carWithEscape.id)
+        assertFalse(
+            com.example.car_logger.ui.screens.home.tabs.insights.isCatalogVehicleSelectedForTarget(
+                car = carWithEscape,
+                pickerTarget = addTarget,
+                vehicle = escapeHybrid
+            )
+        )
+
+        val rav4 = EpaCatalogVehicle(
+            year = 2025,
+            make = "Toyota",
+            model = "RAV4 Hybrid",
+            trim = "AWD",
+            combinedMpg = 40f
+        )
+        val replaceTarget = com.example.car_logger.ui.screens.home.tabs.insights.ComparisonPickerTarget.Replace(
+            carId = carWithEscape.id,
+            targetBenchmarkId = "slot_1",
+            currentBenchmark = com.example.car_logger.data.model.ComparisonBenchmark(
+                id = "slot_1",
+                carId = carWithEscape.id,
+                sortOrder = 1,
+                name = rav4.displayName,
+                year = 2025,
+                source = ComparisonVehicleSource.EPA_CATALOG,
+                powertrain = ComparisonPowertrain.HYBRID,
+                ratedMpg = 40f
+            )
+        )
+        assertTrue(
+            com.example.car_logger.ui.screens.home.tabs.insights.isCatalogVehicleSelectedForTarget(
+                car = carWithEscape,
+                pickerTarget = replaceTarget,
+                vehicle = rav4
+            )
+        )
+        assertFalse(
+            com.example.car_logger.ui.screens.home.tabs.insights.isCatalogVehicleSelectedForTarget(
+                car = carWithEscape,
+                pickerTarget = replaceTarget,
+                vehicle = escapeHybrid
+            )
+        )
+    }
 }

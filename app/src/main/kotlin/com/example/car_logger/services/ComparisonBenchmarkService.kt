@@ -7,7 +7,17 @@ import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.ComparisonBenchmarkDao
 import com.example.car_logger.data.local.entity.ComparisonBenchmarkEntity
 import com.example.car_logger.data.model.ComparisonBenchmark
+import com.example.car_logger.data.vehicle.ComparisonVehicleSelection
 import java.util.UUID
+
+enum class BenchmarkMutationResult {
+    UPDATED,
+    DUPLICATE,
+    MINIMUM_ONE_REQUIRED,
+    NOT_FOUND,
+    NO_CANDIDATE_AVAILABLE,
+    INVALID_INPUT
+}
 
 data class PrimaryBenchmarkRequest(
     val carId: String,
@@ -53,10 +63,15 @@ class ComparisonBenchmarkService(
             carId = carId,
             benchmarks = normalized.map(ComparisonBenchmarkEntity::fromModel)
         )
-        mirrorSlotZeroToCar(
+        val slotZero = normalized.firstOrNull()
+        carDao.updateComparisonVehicle(
             carId = carId,
-            slotZero = normalized.firstOrNull(),
-            sourceOverride = slotZeroSourceOverride
+            name = slotZero?.name,
+            mpg = slotZero?.ratedMpg,
+            year = slotZero?.year,
+            source = slotZero?.let { slotZeroSourceOverride ?: it.source.storageValue },
+            powertrain = slotZero?.powertrain?.storageValue,
+            winterLossPct = slotZero?.sanitizedCustomWinterLossPct
         )
     }
 
@@ -84,11 +99,124 @@ class ComparisonBenchmarkService(
             evMileSharePct = resolvedEvShare,
             customWinterLossPct = sanitizedLoss
         )
-        val updatedLineup = listOf(updatedSlotZero) + existing.drop(1)
         saveOrderedBenchmarks(
             carId = request.carId,
-            benchmarks = updatedLineup,
+            benchmarks = listOf(updatedSlotZero) + existing.drop(1),
             slotZeroSourceOverride = request.rawSource?.trim()?.takeIf { it.isNotEmpty() }
+        )
+    }
+
+    suspend fun addBenchmark(
+        carId: String,
+        selection: ComparisonVehicleSelection
+    ): BenchmarkMutationResult {
+        val trimmedName = selection.name.trim()
+        val validMpg = selection.mpg.takeIf { it.isFinite() && it > 0f }
+        return if (trimmedName.isEmpty() || validMpg == null) {
+            BenchmarkMutationResult.INVALID_INPUT
+        } else {
+            val baseLineup = ComparisonBenchmarkPresets.loadMaterializedLineup(carId, carDao, comparisonBenchmarkDao)
+            val normalizedSelection = selection.copy(name = trimmedName, mpg = validMpg)
+            if (baseLineup.any { ComparisonBenchmarkPresets.matchesIdentity(it, normalizedSelection) }) {
+                BenchmarkMutationResult.DUPLICATE
+            } else {
+                val added = ComparisonBenchmarkPresets.benchmarkFromSelection(
+                    carId = carId,
+                    id = "bench_${carId}_${UUID.randomUUID()}",
+                    sortOrder = baseLineup.size,
+                    selection = normalizedSelection
+                )
+                saveOrderedBenchmarks(carId = carId, benchmarks = baseLineup + added)
+                BenchmarkMutationResult.UPDATED
+            }
+        }
+    }
+
+    suspend fun swapBenchmark(
+        carId: String,
+        targetBenchmarkId: String,
+        selection: ComparisonVehicleSelection
+    ): BenchmarkMutationResult {
+        val trimmedName = selection.name.trim()
+        val validMpg = selection.mpg.takeIf { it.isFinite() && it > 0f }
+        return if (trimmedName.isEmpty() || validMpg == null) {
+            BenchmarkMutationResult.INVALID_INPUT
+        } else {
+            val baseLineup = ComparisonBenchmarkPresets.loadMaterializedLineup(carId, carDao, comparisonBenchmarkDao)
+            val targetIndex = baseLineup.indexOfFirst { it.id == targetBenchmarkId }
+            if (targetIndex < 0) {
+                BenchmarkMutationResult.NOT_FOUND
+            } else {
+                val existingTarget = baseLineup[targetIndex]
+                val normalizedSelection = selection.copy(name = trimmedName, mpg = validMpg)
+                val replacement = ComparisonBenchmarkPresets.benchmarkFromSelection(
+                    carId = carId,
+                    id = existingTarget.id,
+                    sortOrder = targetIndex,
+                    selection = normalizedSelection,
+                    existingMatch = existingTarget
+                )
+                // Replace target slot in place and drop any other slot matching the new identity so no duplicates remain.
+                val updatedLineup = buildList {
+                    baseLineup.forEachIndexed { index, benchmark ->
+                        when {
+                            index == targetIndex -> add(replacement)
+                            !ComparisonBenchmarkPresets.matchesIdentity(benchmark, normalizedSelection) -> add(benchmark)
+                        }
+                    }
+                }
+                saveOrderedBenchmarks(carId = carId, benchmarks = updatedLineup)
+                BenchmarkMutationResult.UPDATED
+            }
+        }
+    }
+
+    suspend fun removeBenchmark(
+        carId: String,
+        targetBenchmarkId: String
+    ): BenchmarkMutationResult {
+        val baseLineup = ComparisonBenchmarkPresets.loadMaterializedLineup(carId, carDao, comparisonBenchmarkDao)
+        return when {
+            baseLineup.none { it.id == targetBenchmarkId } -> BenchmarkMutationResult.NOT_FOUND
+            baseLineup.size <= 1 -> BenchmarkMutationResult.MINIMUM_ONE_REQUIRED
+            else -> {
+                saveOrderedBenchmarks(carId = carId, benchmarks = baseLineup.filterNot { it.id == targetBenchmarkId })
+                BenchmarkMutationResult.UPDATED
+            }
+        }
+    }
+
+    suspend fun applyPresetPack(
+        carId: String,
+        pack: ComparisonPresetPack
+    ) {
+        saveOrderedBenchmarks(
+            carId = carId,
+            benchmarks = ComparisonBenchmarkPresets.benchmarksForPack(carId, pack)
+        )
+    }
+
+    suspend fun addArchetype(
+        carId: String,
+        powertrain: ComparisonPowertrain
+    ): BenchmarkMutationResult {
+        val baseLineup = ComparisonBenchmarkPresets.loadMaterializedLineup(carId, carDao, comparisonBenchmarkDao)
+        val candidate = ComparisonBenchmarkPresets.nextArchetypeSelection(powertrain, baseLineup)
+            ?: return BenchmarkMutationResult.NO_CANDIDATE_AVAILABLE
+        val added = ComparisonBenchmarkPresets.benchmarkFromSelection(
+            carId = carId,
+            id = "bench_${carId}_${UUID.randomUUID()}",
+            sortOrder = baseLineup.size,
+            selection = candidate
+        )
+        saveOrderedBenchmarks(carId = carId, benchmarks = baseLineup + added)
+        return BenchmarkMutationResult.UPDATED
+    }
+
+    suspend fun resetToDefault(carId: String) {
+        saveOrderedBenchmarks(
+            carId = carId,
+            benchmarks = MultiBenchmarkComparisonCalculator.defaultLineupForCar(carId)
         )
     }
 
@@ -101,11 +229,11 @@ class ComparisonBenchmarkService(
         val existing = comparisonBenchmarkDao.getBenchmarksListForCar(carId).map { it.toModel() }
         val slotZero = existing.firstOrNull()
         if (slotZero != null) {
-            val updatedSlotZero = slotZero.copy(
-                powertrain = powertrain,
-                customWinterLossPct = sanitizedLoss
+            comparisonBenchmarkDao.insertBenchmark(
+                ComparisonBenchmarkEntity.fromModel(
+                    slotZero.copy(powertrain = powertrain, customWinterLossPct = sanitizedLoss)
+                )
             )
-            comparisonBenchmarkDao.insertBenchmark(ComparisonBenchmarkEntity.fromModel(updatedSlotZero))
         }
         carDao.updateComparisonWinterSettings(
             carId = carId,
@@ -123,58 +251,15 @@ class ComparisonBenchmarkService(
             ComparisonBenchmark.MIN_EV_MILE_SHARE_PCT,
             ComparisonBenchmark.MAX_EV_MILE_SHARE_PCT
         )
-        val existing = comparisonBenchmarkDao.getBenchmarksListForCar(carId).map { it.toModel() }
-        val baseLineup = if (existing.isNotEmpty()) {
-            existing
-        } else {
-            val car = carDao.getCarById(carId)?.toModel()
-            if (car != null) {
-                MultiBenchmarkComparisonCalculator.resolveLineupForAnchor(car, emptyList()).first
-            } else {
-                MultiBenchmarkComparisonCalculator.defaultLineupForCar(carId)
-            }
-        }
+        val baseLineup = ComparisonBenchmarkPresets.loadMaterializedLineup(carId, carDao, comparisonBenchmarkDao)
         if (baseLineup.none { it.id == benchmarkId }) return
-        val updatedLineup = baseLineup.map { benchmark ->
-            if (benchmark.id == benchmarkId) {
-                benchmark.copy(evMileSharePct = clampedShare)
-            } else {
-                benchmark
-            }
-        }
-        saveOrderedBenchmarks(carId = carId, benchmarks = updatedLineup)
+        saveOrderedBenchmarks(
+            carId = carId,
+            benchmarks = baseLineup.map { if (it.id == benchmarkId) it.copy(evMileSharePct = clampedShare) else it }
+        )
     }
 
     suspend fun clearBenchmarks(carId: String) {
-        comparisonBenchmarkDao.deleteBenchmarksForCar(carId)
-        mirrorSlotZeroToCar(carId = carId, slotZero = null, sourceOverride = null)
-    }
-
-    private suspend fun mirrorSlotZeroToCar(
-        carId: String,
-        slotZero: ComparisonBenchmark?,
-        sourceOverride: String?
-    ) {
-        if (slotZero == null) {
-            carDao.updateComparisonVehicle(
-                carId = carId,
-                name = null,
-                mpg = null,
-                year = null,
-                source = null,
-                powertrain = null,
-                winterLossPct = null
-            )
-        } else {
-            carDao.updateComparisonVehicle(
-                carId = carId,
-                name = slotZero.name,
-                mpg = slotZero.ratedMpg,
-                year = slotZero.year,
-                source = sourceOverride ?: slotZero.source.storageValue,
-                powertrain = slotZero.powertrain.storageValue,
-                winterLossPct = slotZero.sanitizedCustomWinterLossPct
-            )
-        }
+        saveOrderedBenchmarks(carId = carId, benchmarks = emptyList())
     }
 }

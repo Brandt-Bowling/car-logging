@@ -18,21 +18,27 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.LocalGasStation
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
@@ -90,6 +96,8 @@ import com.example.car_logger.data.insights.GasComparisonHeroAnchor
 import com.example.car_logger.data.insights.MultiBenchmarkComparisonCalculator
 import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
 import com.example.car_logger.data.insights.formatBaselineMpgLabel
+import com.example.car_logger.data.model.ComparisonBenchmark
+import com.example.car_logger.services.ComparisonPresetPack
 import com.example.car_logger.ui.components.LabelWithInfoTooltip
 import com.example.car_logger.ui.theme.AmberUrgent
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
@@ -110,7 +118,15 @@ data class GasComparisonCardCallbacks(
     val onOpenEditSheet: () -> Unit = {},
     val onOpenComparisonVehiclePicker: (carId: String) -> Unit = {},
     val onToggleWinterMpgAdjustment: (Boolean) -> Unit = {},
-    val onUpdatePhevEvSharePct: (carId: String, benchmarkId: String, evMileSharePct: Int) -> Unit = { _, _, _ -> }
+    val onUpdatePhevEvSharePct: (carId: String, benchmarkId: String, evMileSharePct: Int) -> Unit = { _, _, _ -> },
+    val onOpenAddComparisonPicker: (carId: String) -> Unit = onOpenComparisonVehiclePicker,
+    val onOpenSwapComparisonPicker: (carId: String, benchmark: ComparisonBenchmark) -> Unit = { carId, _ ->
+        onOpenComparisonVehiclePicker(carId)
+    },
+    val onRemoveComparisonBenchmark: (carId: String, benchmarkId: String) -> Unit = { _, _ -> },
+    val onApplyComparisonPresetPack: (carId: String, pack: ComparisonPresetPack) -> Unit = { _, _ -> },
+    val onAddComparisonArchetype: (carId: String, powertrain: ComparisonPowertrain) -> Unit = { _, _ -> },
+    val onResetComparisonBenchmarks: (carId: String) -> Unit = {}
 )
 
 @Composable
@@ -138,8 +154,13 @@ fun GasComparisonCard(
     val heroAnchor = gasComparison.heroAnchor
     val evaluations = gasComparison.benchmarkEvaluations
     LaunchedEffect(evaluations) {
+        val validIds = evaluations.mapTo(hashSetOf()) { it.benchmark.id }
+        if (expandedBenchmarkId != null && expandedBenchmarkId !in validIds) {
+            expandedBenchmarkId = null
+        }
         if (draftEvShareByBenchmarkId.isNotEmpty()) {
             draftEvShareByBenchmarkId = draftEvShareByBenchmarkId.filter { (id, draftVal) ->
+                if (id !in validIds) return@filter false
                 val persisted = evaluations.firstOrNull { it.benchmark.id == id }?.evMileSharePct
                 persisted != null && persisted != GasComparisonDisplayFormatter.snapEvSharePct(draftVal)
             }
@@ -164,6 +185,7 @@ fun GasComparisonCard(
             }
         }
     }
+    val anchorCarId = effectiveEvaluations.firstOrNull()?.benchmark?.carId ?: selectedCarId ?: car1Id
     val activeExpandedId = expandedBenchmarkId?.takeIf { id ->
         effectiveEvaluations.any { it.benchmark.id == id }
     }
@@ -236,7 +258,29 @@ fun GasComparisonCard(
                         onCommitEvShare = { carId, benchmarkId, snappedPct ->
                             draftEvShareByBenchmarkId = draftEvShareByBenchmarkId + (benchmarkId to snappedPct.toFloat())
                             callbacks.onUpdatePhevEvSharePct(carId, benchmarkId, snappedPct)
+                        },
+                        onSwapBenchmark = { benchmark ->
+                            callbacks.onOpenSwapComparisonPicker(benchmark.carId, benchmark)
+                        },
+                        onRemoveBenchmark = { benchmark ->
+                            callbacks.onRemoveComparisonBenchmark(benchmark.carId, benchmark.id)
                         }
+                    )
+                }
+
+                if (anchorCarId != null) {
+                    ComparisonSplitButtonFooter(
+                        currentBenchmarks = remember(effectiveEvaluations) {
+                            effectiveEvaluations.map { it.benchmark }
+                        },
+                        winterEnabled = gasComparison.winterAdjustmentEnabled,
+                        onAddComparison = { callbacks.onOpenAddComparisonPicker(anchorCarId) },
+                        onApplyPresetPack = { pack -> callbacks.onApplyComparisonPresetPack(anchorCarId, pack) },
+                        onAddArchetype = { powertrain -> callbacks.onAddComparisonArchetype(anchorCarId, powertrain) },
+                        onToggleWinter = {
+                            callbacks.onToggleWinterMpgAdjustment(!gasComparison.winterAdjustmentEnabled)
+                        },
+                        onResetToDefault = { callbacks.onResetComparisonBenchmarks(anchorCarId) }
                     )
                 }
             } else {
@@ -699,6 +743,8 @@ private fun BenchmarkLeaderboard(
     onToggleExpand: (String) -> Unit,
     onDraftEvShareChange: (String, Float) -> Unit,
     onCommitEvShare: (String, String, Int) -> Unit,
+    onSwapBenchmark: (ComparisonBenchmark) -> Unit,
+    onRemoveBenchmark: (ComparisonBenchmark) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val evTrackCost = if (displayMode == GasComparisonDisplayMode.TOTAL_COST) {
@@ -715,6 +761,7 @@ private fun BenchmarkLeaderboard(
             }
         }
     }
+    val canRemove = evaluations.size > 1
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -764,6 +811,7 @@ private fun BenchmarkLeaderboard(
                 totalCount = evaluations.size,
                 displayMode = displayMode,
                 isExpanded = eval.benchmark.id == expandedBenchmarkId,
+                canRemove = canRemove,
                 evChargingCost = anchor.chargingCost,
                 winterClimateLabel = winterClimateLabel,
                 opponentBarFraction = opponentFraction,
@@ -773,7 +821,9 @@ private fun BenchmarkLeaderboard(
                 sliderEvSharePct = sliderValue,
                 onClick = { onToggleExpand(eval.benchmark.id) },
                 onDraftEvShareChange = { onDraftEvShareChange(eval.benchmark.id, it) },
-                onCommitEvShare = { snappedPct -> onCommitEvShare(eval.benchmark.carId, eval.benchmark.id, snappedPct) }
+                onCommitEvShare = { snappedPct -> onCommitEvShare(eval.benchmark.carId, eval.benchmark.id, snappedPct) },
+                onSwap = { onSwapBenchmark(eval.benchmark) },
+                onRemove = { onRemoveBenchmark(eval.benchmark) }
             )
         }
     }
@@ -786,6 +836,7 @@ private fun BenchmarkOpponentRow(
     totalCount: Int,
     displayMode: GasComparisonDisplayMode,
     isExpanded: Boolean,
+    canRemove: Boolean,
     evChargingCost: Double?,
     winterClimateLabel: String?,
     opponentBarFraction: Float,
@@ -796,6 +847,8 @@ private fun BenchmarkOpponentRow(
     onClick: () -> Unit,
     onDraftEvShareChange: (Float) -> Unit,
     onCommitEvShare: (Int) -> Unit,
+    onSwap: () -> Unit,
+    onRemove: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val interactionSource = remember(evaluation.benchmark.id) { MutableInteractionSource() }
@@ -1045,8 +1098,11 @@ private fun BenchmarkOpponentRow(
                     evChargingCost = evChargingCost,
                     winterClimateLabel = winterClimateLabel,
                     sliderEvSharePct = sliderEvSharePct,
+                    canRemove = canRemove,
                     onDraftEvShareChange = onDraftEvShareChange,
-                    onCommitEvShare = onCommitEvShare
+                    onCommitEvShare = onCommitEvShare,
+                    onSwap = onSwap,
+                    onRemove = onRemove
                 )
             }
         }
@@ -1059,8 +1115,11 @@ private fun BenchmarkExpandedDrawer(
     evChargingCost: Double?,
     winterClimateLabel: String?,
     sliderEvSharePct: Float,
+    canRemove: Boolean,
     onDraftEvShareChange: (Float) -> Unit,
     onCommitEvShare: (Int) -> Unit,
+    onSwap: () -> Unit,
+    onRemove: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isPhev = evaluation.benchmark.powertrain == ComparisonPowertrain.PHEV
@@ -1172,6 +1231,67 @@ private fun BenchmarkExpandedDrawer(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FilledTonalButton(
+                onClick = onSwap,
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .height(34.dp)
+                    .expressiveBounceClick(pressedScale = 0.96f)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SwapHoriz,
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = "Swap",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+
+            FilledTonalButton(
+                onClick = onRemove,
+                enabled = canRemove,
+                shape = CircleShape,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .height(34.dp)
+                    .semantics {
+                        if (!canRemove) {
+                            contentDescription = "Cannot remove the last comparison vehicle"
+                        }
+                    }
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = "Remove",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
     }
 }
