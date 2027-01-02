@@ -2,13 +2,10 @@
 
 ## Workspace & Verification
 
-- **Worktree setup**: `.git/hooks/post-checkout` automatically copies gitignored `app/google-services.json` and `local.properties` into new worktrees. If either is missing and Gradle fails, run `./scripts/setup_worktree.sh`.
-- **GitHub CLI (`gh`)**: Installed at `/opt/homebrew/bin/gh`.
-- **Verification**: Run `./gradlew check assembleDebug` (unit tests, Android/Compose lint via `app/lint.xml`, Detekt static analysis via `config/detekt/detekt.yml`, Spotless/ktlint formatting via `.editorconfig`, architecture gates via `scripts/check_architecture_gates.sh`, and debug APK build) before opening or merging a PR. Run `./gradlew spotlessApply` to auto-format Kotlin and Gradle files.
-
-## Standards & Guardrails
-
-- **Automated checks**: Structural invariants live in `scripts/check_architecture_gates.sh`, Compose/Lifecycle lint errors live in `app/lint.xml`, Kotlin static analysis lives in `config/detekt/detekt.yml` (with baseline in `config/detekt/baseline.xml`), and formatting runs via Spotless/ktlint (`.editorconfig`) — all run under `./gradlew check`.
+- **Worktree setup**: Run `./scripts/setup_worktree.sh` right after `git worktree add` to copy gitignored `app/google-services.json` and `local.properties` (enable automatic setup once with `git config core.hooksPath githooks`).
+- **Fast inner loop**: While iterating, run `./gradlew spotlessApply :app:detektDebug checkArchitectureGates` plus targeted `./gradlew :app:testDebugUnitTest --tests <Class>`.
+- **Full verification**: Run `./gradlew check assembleDebug` (unit tests, Android/Compose lint via `app/lint.xml`, Detekt via `config/detekt/detekt.yml` and `config/detekt/baseline.xml`, Spotless/ktlint via `.editorconfig`, architecture gates via `scripts/check_architecture_gates.sh`, and debug APK build) before opening or merging a PR.
+- **Compose visual QA**: For UI/layout changes, render `@Preview` PNGs headlessly via `android preview render` (see the `android-cli` skill) to inspect `360dp` Light/Dark layout before opening a PR.
 - **Code review standards**: Read `CODING_STANDARDS.md` during review for architecture, Compose ergonomics, and modularity judgement calls.
 
 ## Agent skills

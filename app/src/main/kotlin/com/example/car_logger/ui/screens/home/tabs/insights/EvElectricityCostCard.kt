@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,16 +37,21 @@ import com.example.car_logger.ui.screens.home.tabs.insights.electricity.VenueCon
 import com.example.car_logger.ui.theme.ExpressiveThemeTokens
 import com.example.car_logger.ui.theme.expressiveBounceClick
 
+@Immutable
+data class EvElectricityScope(
+    val selectedCarId: String?,
+    val car1Id: String?,
+    val car1Name: String,
+    val car2Id: String?,
+    val car2Name: String
+)
+
 @Composable
 fun EvElectricityCostCard(
     data: ElectricityCostData,
     selectedVenue: ChargingVenue,
     onSelectVenue: (ChargingVenue) -> Unit,
-    selectedCarId: String?,
-    car1Id: String?,
-    car1Name: String,
-    car2Id: String?,
-    car2Name: String,
+    scope: EvElectricityScope,
     isParsingFile: Boolean,
     billCount: Int,
     sessionCount: Int,
@@ -107,11 +113,11 @@ fun EvElectricityCostCard(
                         workContainerColor = workContainerColor,
                         workContentColor = workContentColor,
                         data = data,
-                        selectedCarId = selectedCarId,
-                        car1Id = car1Id,
-                        car1Name = car1Name,
-                        car2Id = car2Id,
-                        car2Name = car2Name,
+                        selectedCarId = scope.selectedCarId,
+                        car1Id = scope.car1Id,
+                        car1Name = scope.car1Name,
+                        car2Id = scope.car2Id,
+                        car2Name = scope.car2Name,
                         callbacks = callbacks
                     )
                 }

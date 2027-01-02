@@ -87,7 +87,8 @@ class VehicleDetailsViewModel(
     internal val vehicleImageRepository: VehicleImageRepository,
     internal val localReceiptAttachmentRepository: LocalReceiptAttachmentRepository,
     internal val geminiAiService: GeminiAiService,
-    internal val driveReceiptSyncUseCase: DriveReceiptSyncUseCase
+    internal val driveReceiptSyncUseCase: DriveReceiptSyncUseCase,
+    private val nowMsProvider: () -> Long = System::currentTimeMillis
 ) : ViewModel() {
 
     private val chargingActionService = ChargingSessionActionService(chargingSessionDao)
@@ -248,6 +249,7 @@ class VehicleDetailsViewModel(
             baselineMpg = pricing.baselineMpg,
             defaultElectricityRate = pricing.defaultElectricityRate,
             useCustomElectricityRate = pricing.useCustomElectricityRate,
+            nowMs = nowMsProvider(),
             gasPriceSnapshots = snapshots,
             useCustomGasPrice = pricing.useCustomGasPrice,
             gasPriceStateCode = pricing.gasPriceStateCode,
@@ -393,7 +395,7 @@ class VehicleDetailsViewModel(
             carDao.updateOdometer(carId, newOdometer)
             try {
                 val latest = odometerLogDao.getLatestLogForCar(carId)
-                val now = System.currentTimeMillis()
+                val now = nowMsProvider()
                 if (latest == null) {
                     if (prevOdo != null && prevOdo > 0 && prevOdo < newOdometer) {
                         odometerLogDao.insertLog(

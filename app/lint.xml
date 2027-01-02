@@ -21,4 +21,6 @@
     <issue id="ComposeNaming" severity="error" />
     <issue id="ComposePreviewPublic" severity="error" />
     <issue id="ComposeM2Api" severity="error" />
+    <issue id="ComposeModifierWithoutDefault" severity="error" />
+    <issue id="ComposeSlotReused" severity="error" />
 </lint>

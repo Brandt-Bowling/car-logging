@@ -776,7 +776,7 @@ class ViewModelUdfStateTest {
                 404 to "{}"
             }
         }
-        val fixedClockMs = LocalDate.now().atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val fixedClockMs = FIXED_TEST_DATE.atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val gasSyncService = GasPriceSyncService(
             preferencesManager = prefs,
             gasPriceSnapshotDao = snapshotDao,
@@ -862,7 +862,7 @@ class ViewModelUdfStateTest {
             CarEntity(id = "car-1", make = "Tesla", model = "Model 3", year = 2024, isEv = true)
         )
         val snapshotDao = GasPriceSyncServiceTest.FakeGasPriceSnapshotDao()
-        val today = LocalDate.now()
+        val today = FIXED_TEST_DATE
         snapshotDao.upsertSnapshot(
             GasPriceSnapshotEntity(
                 dateIso = today.toString(),
@@ -913,7 +913,8 @@ class ViewModelUdfStateTest {
                     recordDao = recordDao,
                     carDao = carDao,
                     odometerLogDao = odometerLogDao
-                )
+                ),
+                nowMsProvider = { FIXED_TEST_NOW_MS }
             )
         }
 
@@ -1025,7 +1026,7 @@ class ViewModelUdfStateTest {
             CarEntity(id = "car-1", make = "Tesla", model = "Model 3", year = 2024, odometer = 10_120, isEv = true),
             CarEntity(id = "car-2", make = "Chevrolet", model = "Bolt EUV", year = 2023, odometer = 5_080, isEv = true)
         )
-        val weekStart = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val weekStart = FIXED_TEST_DATE.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val zoneId = ZoneId.systemDefault()
         val morningMs = weekStart.atTime(10, 0).atZone(zoneId).toInstant().toEpochMilli()
         val eveningMs = weekStart.atTime(18, 0).atZone(zoneId).toInstant().toEpochMilli()
@@ -1143,7 +1144,7 @@ class ViewModelUdfStateTest {
             CarEntity(id = "car-2", make = "Chevrolet", model = "Bolt EUV", year = 2023, odometer = 5_080, isEv = true)
         )
 
-        val today = LocalDate.now()
+        val today = FIXED_TEST_DATE
         val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val prevWeekDay = weekStart.minusDays(4)
         val prevMonthDay = today.withDayOfMonth(1).minusDays(10)
@@ -1334,7 +1335,7 @@ class ViewModelUdfStateTest {
             CarEntity(id = "ev-1", make = "Tesla", model = "Model 3", year = 2024, odometer = 10_000, isEv = true)
         )
 
-        val today = LocalDate.now()
+        val today = FIXED_TEST_DATE
         val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val prevWeekDay = weekStart.minusDays(4)
         val prevYearDay = today.withDayOfYear(1).minusDays(5)
@@ -1487,7 +1488,8 @@ class ViewModelUdfStateTest {
         localReceiptAttachmentRepository: LocalReceiptAttachmentRepository = LocalReceiptAttachmentRepository(
             receiptsDir = tempFolder.newFolder("${imagesFolderName}_receipts"),
             uriContentReader = uriContentReader
-        )
+        ),
+        nowMsProvider: () -> Long = { FIXED_TEST_NOW_MS }
     ): HomeViewModel = HomeViewModel(
         carDao = carDao,
         recordDao = recordDao,
@@ -1509,7 +1511,8 @@ class ViewModelUdfStateTest {
         uriContentReader = uriContentReader,
         comparisonVehicleCatalog = comparisonVehicleCatalog,
         gasPriceSyncService = gasPriceSyncService,
-        syncSchedulerController = syncSchedulerController
+        syncSchedulerController = syncSchedulerController,
+        nowMsProvider = nowMsProvider
     )
 
     private class RecordingGasScheduler : SyncSchedulerController {
@@ -1745,5 +1748,14 @@ class ViewModelUdfStateTest {
         override suspend fun insertFillUps(fillUps: List<FuelFillUpEntity>) = Unit
         override suspend fun deleteFillUpById(id: String) = Unit
         override suspend fun deleteAllFillUps() = Unit
+    }
+
+    private companion object {
+        val FIXED_TEST_DATE: LocalDate = LocalDate.of(2026, 6, 17)
+        val FIXED_TEST_NOW_MS: Long = FIXED_TEST_DATE
+            .atTime(14, 0)
+            .atZone(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
     }
 }

@@ -102,7 +102,8 @@ class HomeViewModel(
     private val uriContentReader: UriContentReader,
     private val comparisonVehicleCatalog: ComparisonVehicleCatalog,
     internal val gasPriceSyncService: GasPriceSyncService,
-    private val syncSchedulerController: SyncSchedulerController
+    private val syncSchedulerController: SyncSchedulerController,
+    private val nowMsProvider: () -> Long = System::currentTimeMillis
 ) : ViewModel() {
 
     private var initialTelemetryChecked = false
@@ -366,6 +367,7 @@ class HomeViewModel(
             gasPrice = pricing.gasPrice,
             baselineMpg = pricing.baselineMpg,
             periodOffset = offset,
+            nowMs = nowMsProvider(),
             utilityBills = bills,
             chargingSessions = sessions,
             defaultElectricityRate = pricing.defaultElectricityRate,
@@ -788,7 +790,7 @@ class HomeViewModel(
                         id = UUID.randomUUID().toString(),
                         carId = car.id,
                         odometer = odo,
-                        timestamp = System.currentTimeMillis(),
+                        timestamp = nowMsProvider(),
                         source = "INITIAL"
                     )
                 )

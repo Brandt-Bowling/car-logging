@@ -33,6 +33,7 @@ import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonVehiclePic
 import com.example.car_logger.ui.screens.home.tabs.insights.DrivingActivityCard
 import com.example.car_logger.ui.screens.home.tabs.insights.ElectricityCostCardCallbacks
 import com.example.car_logger.ui.screens.home.tabs.insights.EvElectricityCostCard
+import com.example.car_logger.ui.screens.home.tabs.insights.EvElectricityScope
 import com.example.car_logger.ui.screens.home.tabs.insights.FleetShareCard
 import com.example.car_logger.ui.screens.home.tabs.insights.FuelEconomyInsightsCard
 import com.example.car_logger.ui.screens.home.tabs.insights.GasComparisonCard
@@ -47,7 +48,9 @@ import com.example.car_logger.ui.screens.home.tabs.insights.LocalGasPriceSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.ManageElectricityCallbacks
 import com.example.car_logger.ui.screens.home.tabs.insights.ManageElectricityDataSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.NoVehiclesInsightsEmptyState
+import com.example.car_logger.ui.screens.home.tabs.insights.PeriodChargingLogsCallbacks
 import com.example.car_logger.ui.screens.home.tabs.insights.PeriodChargingLogsSheet
+import com.example.car_logger.ui.screens.home.tabs.insights.PeriodChargingLogsWindow
 import com.example.car_logger.ui.screens.home.tabs.insights.UtilityBillDetailSheet
 import com.example.car_logger.ui.screens.home.tabs.insights.WaitingForMileageCard
 
@@ -323,11 +326,13 @@ private fun ElectricityCostSection(
         data = state.electricityCost,
         selectedVenue = importState.selectedVenue,
         onSelectVenue = actions.onSelectVenue,
-        selectedCarId = state.selectedCarId,
-        car1Id = state.car1Id,
-        car1Name = state.car1Name,
-        car2Id = state.car2Id,
-        car2Name = state.car2Name,
+        scope = EvElectricityScope(
+            selectedCarId = state.selectedCarId,
+            car1Id = state.car1Id,
+            car1Name = state.car1Name,
+            car2Id = state.car2Id,
+            car2Name = state.car2Name
+        ),
         isParsingFile = importState.isParsingElectricityFile,
         billCount = state.utilityBills.size,
         sessionCount = state.chargingSessions.size,
@@ -512,23 +517,27 @@ private fun InsightsElectricitySheetsHost(
             PeriodChargingLogsSheet(
                 venue = sheet.venue,
                 data = state.electricityCost,
-                granularity = state.granularity,
-                periodText = periodText,
-                canGoPrevious = state.canGoPrevious,
-                canGoNext = state.canGoNext,
+                window = PeriodChargingLogsWindow(
+                    granularity = state.granularity,
+                    periodText = periodText,
+                    canGoPrevious = state.canGoPrevious,
+                    canGoNext = state.canGoNext
+                ),
                 selectedCarId = state.selectedCarId,
                 cars = activeCars,
-                onPreviousPeriod = actions.onPreviousPeriod,
-                onNextPeriod = actions.onNextPeriod,
-                onDeleteSession = actions.onDeleteChargingSession,
-                onReassignSession = actions.onReassignChargingSession,
-                onUpdateSessionCost = actions.onUpdateChargingSessionCost,
-                onOpenAddCharger = {
-                    sheetsCallbacks.onDismissElectricitySheet()
-                    actions.onOpenManualChargerUsageSheet()
-                },
-                onOpenAllHistory = sheetsCallbacks.onOpenManageAllSessions,
-                onDismiss = sheetsCallbacks.onDismissElectricitySheet
+                callbacks = PeriodChargingLogsCallbacks(
+                    onPreviousPeriod = actions.onPreviousPeriod,
+                    onNextPeriod = actions.onNextPeriod,
+                    onDeleteSession = actions.onDeleteChargingSession,
+                    onReassignSession = actions.onReassignChargingSession,
+                    onUpdateSessionCost = actions.onUpdateChargingSessionCost,
+                    onOpenAddCharger = {
+                        sheetsCallbacks.onDismissElectricitySheet()
+                        actions.onOpenManualChargerUsageSheet()
+                    },
+                    onOpenAllHistory = sheetsCallbacks.onOpenManageAllSessions,
+                    onDismiss = sheetsCallbacks.onDismissElectricitySheet
+                )
             )
         }
         is InsightsElectricitySheet.BillDetail -> {

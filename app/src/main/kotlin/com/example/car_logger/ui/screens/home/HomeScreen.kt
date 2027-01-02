@@ -357,10 +357,12 @@ fun HomeScreen(
                 cars = cars,
                 showArchivedOnly = showArchivedOnly,
                 showMileageSplitCard = outerStripState.headerState.showMileageSplitCard,
-                insightsUiState = insightsUiState,
-                insightsImportState = insightsImportState,
-                comparisonPickerState = comparisonPickerState,
-                insightsActions = insightsActions,
+                insights = HomeTabInsightsBundle(
+                    uiState = insightsUiState,
+                    importState = insightsImportState,
+                    comparisonPickerState = comparisonPickerState,
+                    actions = insightsActions
+                ),
                 garageActions = garageActions,
                 activityState = HomeTabActivityState(
                     feed = activityFeed,
@@ -587,16 +589,21 @@ private fun HomeTopBar(
     )
 }
 
+@Immutable
+private data class HomeTabInsightsBundle(
+    val uiState: InsightsUiState,
+    val importState: InsightsElectricityImportState,
+    val comparisonPickerState: ComparisonVehiclePickerUiState,
+    val actions: InsightsActions
+)
+
 @Composable
 private fun HomeTabContent(
     currentTab: GarageNavigationTab,
     cars: List<Car>,
     showArchivedOnly: Boolean,
     showMileageSplitCard: Boolean,
-    insightsUiState: InsightsUiState,
-    insightsImportState: InsightsElectricityImportState,
-    comparisonPickerState: ComparisonVehiclePickerUiState,
-    insightsActions: InsightsActions,
+    insights: HomeTabInsightsBundle,
     garageActions: HomeGarageActions,
     activityState: HomeTabActivityState,
     cardBoundsRegistry: VehicleCardBoundsRegistry?,
@@ -645,12 +652,12 @@ private fun HomeTabContent(
                 actions = activityState.actions
             )
             GarageNavigationTab.INSIGHTS -> InsightsTab(
-                state = insightsUiState,
+                state = insights.uiState,
                 cars = cars,
-                actions = insightsActions,
+                actions = insights.actions,
                 showMileageSplitCard = showMileageSplitCard,
-                importState = insightsImportState,
-                comparisonPickerState = comparisonPickerState
+                importState = insights.importState,
+                comparisonPickerState = insights.comparisonPickerState
             )
             GarageNavigationTab.SETTINGS -> settingsContent()
         }

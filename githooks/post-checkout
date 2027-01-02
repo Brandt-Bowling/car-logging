@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+WORKTREE_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+if [[ -x "$WORKTREE_ROOT/scripts/setup_worktree.sh" ]]; then
+  "$WORKTREE_ROOT/scripts/setup_worktree.sh"
+fi
