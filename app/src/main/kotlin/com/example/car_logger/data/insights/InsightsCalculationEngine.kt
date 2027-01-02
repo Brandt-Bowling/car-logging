@@ -6,6 +6,7 @@ import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.OdometerLogEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.data.model.ComparisonBenchmark
 import java.time.Instant
 import java.time.LocalDate
 import java.time.Year
@@ -38,7 +39,8 @@ object InsightsCalculationEngine {
         useCustomGasPrice: Boolean = false,
         gasPriceStateCode: String? = null,
         fuelFillUps: List<FuelFillUpEntity> = emptyList(),
-        winterMpgAdjustmentEnabled: Boolean = false
+        winterMpgAdjustmentEnabled: Boolean = false,
+        comparisonBenchmarks: List<ComparisonBenchmark> = emptyList()
     ): InsightsUiState {
         val activeCars = resolveActiveCars(cars)
         val fuelFillUpModels = fuelFillUps.map { it.toModel() }.sortedByDescending { it.timestampMs }
@@ -171,7 +173,8 @@ object InsightsCalculationEngine {
             logsByCarId = logsByCarId,
             fallbackBaselineMpg = effectiveMpg,
             today = now,
-            electricityCost = electricityCost
+            electricityCost = electricityCost,
+            comparisonBenchmarks = comparisonBenchmarks
         )
         val fuelInsights = FuelMetricsCalculator.computeFuelInsights(
             cars = activeCars,
@@ -356,13 +359,25 @@ object InsightsCalculationEngine {
         logsByCarId: Map<String, List<OdometerLogEntity>>,
         fallbackBaselineMpg: Float,
         today: LocalDate,
-        electricityCost: ElectricityCostData
+        electricityCost: ElectricityCostData,
+        comparisonBenchmarks: List<ComparisonBenchmark>
     ): Pair<GasComparisonData, GasPricePeriodMetadata> {
-        val carsInScope = if (context.selectedCarId != null) {
+        val rawCarsInScope = if (context.selectedCarId != null) {
             context.sortedCars.filter { it.id == context.selectedCarId }
         } else {
             context.sortedCars
         }
+        val carsInScope = MultiBenchmarkComparisonCalculator.overlaySlotZeroBenchmarks(
+            carsInScope = rawCarsInScope,
+            comparisonBenchmarks = comparisonBenchmarks
+        )
+        val anchorCars = MultiBenchmarkComparisonCalculator.resolveAnchorCars(
+            carsInScope = carsInScope,
+            selectedCarId = context.selectedCarId,
+            electricityCost = electricityCost
+        )
+        val anchorCarIds = anchorCars.map { it.id }.toSet()
+
         val validSnapshots = GasPriceResolver.validSnapshots(input.gasPriceSnapshots)
         val defaultPeriodPrice = GasPriceResolver.resolvePriceForDate(
             date = today,
@@ -371,74 +386,28 @@ object InsightsCalculationEngine {
             useCustomGasPrice = input.useCustomGasPrice
         ).pricePerGallon
 
-        val carExactMiles = mutableMapOf<String, Double>()
-        val carExactGallons = mutableMapOf<String, Double>()
-        val carExactGasCost = mutableMapOf<String, Double>()
-        val carWeightedPriceSum = mutableMapOf<String, Double>()
-        var totalExactMiles = 0.0
-        var totalWeightedPriceSum = 0.0
-        val matchedStateCodes = linkedSetOf<String>()
-        val useDailySnapshots = !input.useCustomGasPrice && validSnapshots.isNotEmpty()
-        val runDailyLoop = context.intervals.isNotEmpty() && (useDailySnapshots || input.winterMpgAdjustmentEnabled)
-
-        if (runDailyLoop) {
-            val windowStartDay = Instant.ofEpochMilli(context.intervals.first().startMs).atZone(zoneId).toLocalDate()
-            val windowEndDay = Instant.ofEpochMilli(context.intervals.last().endMs).atZone(zoneId).toLocalDate()
-            var day = windowStartDay
-            while (!day.isAfter(windowEndDay)) {
-                val dayStartMs = day.atStartOfDay(zoneId).toInstant().toEpochMilli()
-                val dayEndMs = day.atTime(23, 59, 59, 999_000_000).atZone(zoneId).toInstant().toEpochMilli()
-                val dayResolved = if (useDailySnapshots) {
-                    GasPriceResolver.resolvePriceForDate(
-                        date = day,
-                        snapshots = validSnapshots,
-                        fallbackGasPrice = input.gasPrice,
-                        useCustomGasPrice = false
-                    )
-                } else {
-                    null
-                }
-                val dayPrice = dayResolved?.pricePerGallon ?: defaultPeriodPrice
-
-                for (car in carsInScope) {
-                    val logs = logsByCarId[car.id].orEmpty()
-                    if (logs.size < 2) continue
-                    val milesOnDay = InsightsDateIntervals.calculateExactMilesInWindow(
-                        logs = logs,
-                        windowStartMs = dayStartMs,
-                        windowEndMs = dayEndMs,
-                        zoneId = zoneId
-                    )
-                    if (milesOnDay > 0.0) {
-                        val ratedMpg = car.effectiveBaselineMpg(fallbackBaselineMpg)
-                        val dayMpg = WinterMpgDegradationCalculator.effectiveMpgForDate(
-                            ratedMpg = ratedMpg,
-                            date = day,
-                            config = WinterDegradationConfig(
-                                powertrain = car.effectiveComparisonPowertrain,
-                                stateCode = input.gasPriceStateCode,
-                                customPeakLossPct = car.effectiveCustomWinterLossPct,
-                                enabled = input.winterMpgAdjustmentEnabled
-                            )
-                        )
-                        val dayGallons = milesOnDay / dayMpg
-                        val dayCost = dayGallons * dayPrice
-                        carExactMiles[car.id] = (carExactMiles[car.id] ?: 0.0) + milesOnDay
-                        carExactGallons[car.id] = (carExactGallons[car.id] ?: 0.0) + dayGallons
-                        carExactGasCost[car.id] = (carExactGasCost[car.id] ?: 0.0) + dayCost
-                        carWeightedPriceSum[car.id] = (carWeightedPriceSum[car.id] ?: 0.0) + (milesOnDay * dayPrice)
-                        totalExactMiles += milesOnDay
-                        totalWeightedPriceSum += milesOnDay * dayPrice
-                        dayResolved?.snapshot?.stateCode
-                            ?.trim()
-                            ?.uppercase(Locale.US)
-                            ?.takeIf { it.isNotEmpty() }
-                            ?.let(matchedStateCodes::add)
-                    }
-                }
-                day = day.plusDays(1)
-            }
-        }
+        val accum = accumulateDailyGasUsage(
+            intervals = context.intervals,
+            queryCtx = DailyGasQueryContext(
+                input = input,
+                carsInScope = carsInScope,
+                anchorCarIds = anchorCarIds,
+                logsByCarId = logsByCarId,
+                fallbackBaselineMpg = fallbackBaselineMpg,
+                validSnapshots = validSnapshots,
+                defaultPeriodPrice = defaultPeriodPrice,
+                useDailySnapshots = !input.useCustomGasPrice && validSnapshots.isNotEmpty(),
+                zoneId = zoneId
+            )
+        )
+        val carExactMiles = accum.carExactMiles
+        val carExactGallons = accum.carExactGallons
+        val carExactGasCost = accum.carExactGasCost
+        val carWeightedPriceSum = accum.carWeightedPriceSum
+        val dailySlicesForAnchor = accum.dailySlicesForAnchor
+        val totalExactMiles = accum.totalExactMiles
+        val totalWeightedPriceSum = accum.totalWeightedPriceSum
+        val matchedStateCodes = accum.matchedStateCodes
 
         val overallEffectivePrice = if (totalExactMiles > 0.0) {
             totalWeightedPriceSum / totalExactMiles
@@ -525,12 +494,11 @@ object InsightsCalculationEngine {
                 gasCost = (gallons * carEffectiveGasPrice * 100.0).roundToInt() / 100.0
             }
 
-            val rawLossPct = if (!input.winterMpgAdjustmentEnabled || ratedMpg <= 0f) {
-                0f
-            } else {
-                (((ratedMpg - effectiveMpg) / ratedMpg) * 100f).coerceIn(0f, 99f)
-            }
-            val winterLossPct = if (rawLossPct < 0.05f) 0f else rawLossPct
+            val winterLossPct = WinterMpgDegradationCalculator.resolveWinterLossPct(
+                enabled = input.winterMpgAdjustmentEnabled,
+                ratedMpg = ratedMpg,
+                effectiveMpg = effectiveMpg
+            )
 
             val assignedDisplay = car.effectiveComparisonVehicleDisplay
             val carElec = electricityCost.perCarMetrics[car.id]
@@ -557,31 +525,58 @@ object InsightsCalculationEngine {
             )
         }
 
-        val itemById = items.associateBy { it.carId }
+        val multiBenchmark = MultiBenchmarkComparisonCalculator.compute(
+            MultiBenchmarkInput(
+                carsInScope = carsInScope,
+                selectedCarId = context.selectedCarId,
+                car1Id = context.car1?.id,
+                car2Id = context.car2?.id,
+                milesByCarId = context.milesByCarId,
+                exactMilesByCarId = carExactMiles,
+                dailySlicesForAnchor = dailySlicesForAnchor,
+                electricityCost = electricityCost,
+                windowStartDay = windowStartDay,
+                effectiveRangeEndDay = effectiveRangeEndDay,
+                overallEffectiveGasPrice = overallEffectivePrice,
+                winterMpgAdjustmentEnabled = input.winterMpgAdjustmentEnabled,
+                gasPriceStateCode = input.gasPriceStateCode,
+                savedBenchmarks = comparisonBenchmarks,
+                defaultElectricityRate = input.rateConfig.defaultElectricityRate
+            )
+        )
+
+        val alignedItems = alignItemsWithPrimarySlotZero(
+            items = items,
+            carsInScope = carsInScope,
+            anchorCars = anchorCars,
+            primarySlotZeroEval = multiBenchmark.benchmarkEvaluations.firstOrNull()
+        )
+
+        val itemById = alignedItems.associateBy { it.carId }
         val car1Item = context.car1?.id?.let { itemById[it] }
         val car2Item = context.car2?.id?.let { itemById[it] }
         val car1Gallons = car1Item?.gasGallons ?: 0.0
         val car2Gallons = car2Item?.gasGallons ?: 0.0
         val car1GasCost = car1Item?.gasEquivalentCost ?: 0.0
         val car2GasCost = car2Item?.gasEquivalentCost ?: 0.0
-        val totalGallons = items.sumOf { it.gasGallons }
-        val totalGasCost = (items.sumOf { it.gasEquivalentCost } * 100.0).roundToInt() / 100.0
+        val totalGallons = alignedItems.sumOf { it.gasGallons }
+        val totalGasCost = (alignedItems.sumOf { it.gasEquivalentCost } * 100.0).roundToInt() / 100.0
         val netFuelSavings = FuelSavingsCalculator.computeNetFuelSavings(
-            vehicleItems = items,
+            vehicleItems = alignedItems,
             electricityCost = electricityCost
         )
-        val totalMilesForAvg = items.sumOf { it.miles }
+        val totalMilesForAvg = alignedItems.sumOf { it.miles }
         val activeItemsForAggregate = if (totalMilesForAvg > 0) {
-            items.filter { it.miles > 0 }
+            alignedItems.filter { it.miles > 0 }
         } else {
-            items
+            alignedItems
         }
         val averageWinterLossPct = when {
-            !input.winterMpgAdjustmentEnabled || items.isEmpty() -> 0f
+            !input.winterMpgAdjustmentEnabled || alignedItems.isEmpty() -> 0f
             totalMilesForAvg > 0 -> {
-                (items.sumOf { it.winterMpgLossPct.toDouble() * it.miles } / totalMilesForAvg.toDouble()).toFloat()
+                (alignedItems.sumOf { it.winterMpgLossPct.toDouble() * it.miles } / totalMilesForAvg.toDouble()).toFloat()
             }
-            else -> items.map { it.winterMpgLossPct }.average().toFloat()
+            else -> alignedItems.map { it.winterMpgLossPct }.average().toFloat()
         }
         val isWinterAdjustmentActive = input.winterMpgAdjustmentEnabled &&
             activeItemsForAggregate.any { it.isWinterAdjusted }
@@ -598,12 +593,15 @@ object InsightsCalculationEngine {
             car2Gallons = car2Gallons,
             electricityTotalCost = electricityCost.combinedTotalCost,
             netFuelSavings = netFuelSavings,
-            vehicleItems = items,
+            vehicleItems = alignedItems,
             winterAdjustmentEnabled = input.winterMpgAdjustmentEnabled,
             isWinterAdjustmentActive = isWinterAdjustmentActive,
             winterClimateLabel = winterClimateLabel,
             winterClimateTier = winterClimateTier,
-            averageWinterLossPct = averageWinterLossPct
+            averageWinterLossPct = averageWinterLossPct,
+            heroAnchor = multiBenchmark.heroAnchor,
+            benchmarkEvaluations = multiBenchmark.benchmarkEvaluations,
+            effectiveGasPrice = overallEffectivePrice
         ) to gasMetadata
     }
 
@@ -634,4 +632,141 @@ object InsightsCalculationEngine {
         nowMs: Long = System.currentTimeMillis(),
         zoneId: ZoneId = this.zoneId
     ): Pair<Long, Long> = InsightsDateIntervals.resolvePeriodBounds(granularity, periodOffset, nowMs, zoneId)
+}
+
+private class DailyGasAccumulator {
+    val carExactMiles = mutableMapOf<String, Double>()
+    val carExactGallons = mutableMapOf<String, Double>()
+    val carExactGasCost = mutableMapOf<String, Double>()
+    val carWeightedPriceSum = mutableMapOf<String, Double>()
+    val dailySlicesForAnchor = mutableListOf<DailyComparisonSlice>()
+    var totalExactMiles = 0.0
+    var totalWeightedPriceSum = 0.0
+    val matchedStateCodes = linkedSetOf<String>()
+}
+
+private data class DailyGasQueryContext(
+    val input: InsightsCalculationInput,
+    val carsInScope: List<Car>,
+    val anchorCarIds: Set<String>,
+    val logsByCarId: Map<String, List<OdometerLogEntity>>,
+    val fallbackBaselineMpg: Float,
+    val validSnapshots: List<GasPriceSnapshotEntity>,
+    val defaultPeriodPrice: Double,
+    val useDailySnapshots: Boolean,
+    val zoneId: ZoneId
+)
+
+private fun accumulateDailyGasUsage(
+    intervals: List<DateInterval>,
+    queryCtx: DailyGasQueryContext
+): DailyGasAccumulator {
+    val accum = DailyGasAccumulator()
+    val runDailyLoop = intervals.isNotEmpty() && (queryCtx.useDailySnapshots || queryCtx.input.winterMpgAdjustmentEnabled)
+    if (!runDailyLoop) return accum
+
+    val windowStartDay = Instant.ofEpochMilli(intervals.first().startMs).atZone(queryCtx.zoneId).toLocalDate()
+    val windowEndDay = Instant.ofEpochMilli(intervals.last().endMs).atZone(queryCtx.zoneId).toLocalDate()
+    var day = windowStartDay
+    while (!day.isAfter(windowEndDay)) {
+        processSingleDayGasUsage(day, queryCtx, accum)
+        day = day.plusDays(1)
+    }
+    return accum
+}
+
+private fun processSingleDayGasUsage(
+    day: LocalDate,
+    queryCtx: DailyGasQueryContext,
+    accum: DailyGasAccumulator
+) {
+    val dayStartMs = day.atStartOfDay(queryCtx.zoneId).toInstant().toEpochMilli()
+    val dayEndMs = day.atTime(23, 59, 59, 999_000_000).atZone(queryCtx.zoneId).toInstant().toEpochMilli()
+    val dayResolved = if (queryCtx.useDailySnapshots) {
+        GasPriceResolver.resolvePriceForDate(
+            date = day,
+            snapshots = queryCtx.validSnapshots,
+            fallbackGasPrice = queryCtx.input.gasPrice,
+            useCustomGasPrice = false
+        )
+    } else {
+        null
+    }
+    val dayPrice = dayResolved?.pricePerGallon ?: queryCtx.defaultPeriodPrice
+    val matchedState = dayResolved?.snapshot?.stateCode?.trim()?.uppercase(Locale.US)?.takeIf { it.isNotEmpty() }
+    var anchorMilesOnDay = 0.0
+
+    for (car in queryCtx.carsInScope) {
+        val milesOnDay = MultiBenchmarkComparisonCalculator.computeDayCarMiles(
+            car = car,
+            logsByCarId = queryCtx.logsByCarId,
+            dayStartMs = dayStartMs,
+            dayEndMs = dayEndMs,
+            zoneId = queryCtx.zoneId
+        )
+        if (milesOnDay <= 0.0) continue
+        if (car.id in queryCtx.anchorCarIds) {
+            anchorMilesOnDay += milesOnDay
+        }
+        val ratedMpg = car.effectiveBaselineMpg(queryCtx.fallbackBaselineMpg)
+        val dayMpg = WinterMpgDegradationCalculator.effectiveMpgForDate(
+            ratedMpg = ratedMpg,
+            date = day,
+            config = WinterDegradationConfig(
+                powertrain = car.effectiveComparisonPowertrain,
+                stateCode = queryCtx.input.gasPriceStateCode,
+                customPeakLossPct = car.effectiveCustomWinterLossPct,
+                enabled = queryCtx.input.winterMpgAdjustmentEnabled
+            )
+        )
+        val dayGallons = milesOnDay / dayMpg
+        accum.carExactMiles[car.id] = (accum.carExactMiles[car.id] ?: 0.0) + milesOnDay
+        accum.carExactGallons[car.id] = (accum.carExactGallons[car.id] ?: 0.0) + dayGallons
+        accum.carExactGasCost[car.id] = (accum.carExactGasCost[car.id] ?: 0.0) + (dayGallons * dayPrice)
+        accum.carWeightedPriceSum[car.id] = (accum.carWeightedPriceSum[car.id] ?: 0.0) + (milesOnDay * dayPrice)
+        accum.totalExactMiles += milesOnDay
+        accum.totalWeightedPriceSum += milesOnDay * dayPrice
+        matchedState?.let(accum.matchedStateCodes::add)
+    }
+
+    if (anchorMilesOnDay > 0.0) {
+        accum.dailySlicesForAnchor.add(
+            DailyComparisonSlice(date = day, miles = anchorMilesOnDay, gasPricePerGallon = dayPrice)
+        )
+    }
+}
+
+private fun alignItemsWithPrimarySlotZero(
+    items: List<VehicleGasComparisonItem>,
+    carsInScope: List<Car>,
+    anchorCars: List<Car>,
+    primarySlotZeroEval: ComparisonBenchmarkEvaluation?
+): List<VehicleGasComparisonItem> {
+    val targetEval = primarySlotZeroEval?.takeIf { eval ->
+        anchorCars.size == 1 && eval.benchmark.powertrain == ComparisonPowertrain.PHEV
+    }
+    val targetCar = targetEval?.let { eval ->
+        carsInScope.firstOrNull { it.id == eval.benchmark.carId }
+    }
+    val shouldOverride = targetEval != null && targetCar != null && (
+        !targetEval.isDefaultGenerated ||
+            targetCar.effectiveComparisonPowertrain == ComparisonPowertrain.PHEV
+        )
+    return if (!shouldOverride) {
+        items
+    } else {
+        items.map { item ->
+            if (item.carId == targetEval.benchmark.carId) {
+                item.copy(
+                    effectiveBaselineMpg = targetEval.effectiveMpg,
+                    gasEquivalentCost = targetEval.gasEquivalentCost,
+                    gasGallons = targetEval.gasGallons,
+                    winterMpgLossPct = targetEval.winterMpgLossPct,
+                    comparisonPowertrain = ComparisonPowertrain.PHEV
+                )
+            } else {
+                item
+            }
+        }
+    }
 }

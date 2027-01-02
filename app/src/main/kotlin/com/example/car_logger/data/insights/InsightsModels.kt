@@ -5,6 +5,7 @@ import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
+import com.example.car_logger.data.model.ComparisonBenchmark
 import com.example.car_logger.data.model.FuelFillUp
 import java.util.Locale
 
@@ -73,6 +74,57 @@ data class VehicleGasComparisonItem(
 }
 
 @Immutable
+data class FleetShareSegment(
+    val carId: String,
+    val carName: String,
+    val miles: Int,
+    val shareFraction: Float,
+    val accentSlot: Int
+)
+
+@Immutable
+data class GasComparisonHeroAnchor(
+    val title: String,
+    val miles: Int,
+    val chargingCost: Double?,
+    val chargingKwh: Double,
+    val costPerMileDollars: Double?,
+    val milesPerKwh: Double?,
+    val hasChargingData: Boolean,
+    val isFleetScope: Boolean,
+    val fleetSegments: List<FleetShareSegment> = emptyList(),
+    val maxNetFuelSavings: Double? = null,
+    val maxSavingsBenchmarkId: String? = null
+)
+
+@Immutable
+data class PhevEvaluationBreakdown(
+    val electricCost: Double,
+    val gasCost: Double,
+    val effectiveElectricMiPerKwh: Float,
+    val evMileSharePct: Int,
+    val fullElectricCost: Double = electricCost,
+    val fullGasCost: Double = gasCost,
+    val fullGasGallons: Double = 0.0
+)
+
+@Immutable
+data class ComparisonBenchmarkEvaluation(
+    val benchmark: ComparisonBenchmark,
+    val displayLabel: String,
+    val effectiveMpg: Float,
+    val ratedMpg: Float,
+    val winterMpgLossPct: Float,
+    val isWinterAdjusted: Boolean,
+    val gasEquivalentCost: Double,
+    val gasGallons: Double,
+    val costPerMileDollars: Double?,
+    val netFuelSavings: Double?,
+    val isDefaultGenerated: Boolean = false,
+    val phevBreakdown: PhevEvaluationBreakdown? = null
+)
+
+@Immutable
 data class GasComparisonData(
     val totalCost: Double,
     val totalGallons: Double,
@@ -88,7 +140,10 @@ data class GasComparisonData(
     val isWinterAdjustmentActive: Boolean = false,
     val winterClimateLabel: String? = null,
     val winterClimateTier: WinterClimateTier = WinterClimateTier.SEVERE,
-    val averageWinterLossPct: Float = 0f
+    val averageWinterLossPct: Float = 0f,
+    val heroAnchor: GasComparisonHeroAnchor? = null,
+    val benchmarkEvaluations: List<ComparisonBenchmarkEvaluation> = emptyList(),
+    val effectiveGasPrice: Double = 0.0
 ) {
     companion object {
         fun empty(
@@ -109,11 +164,13 @@ data class GasComparisonData(
     }
 }
 
-internal fun formatBaselineMpgLabel(mpg: Float): String = if (mpg == mpg.toInt().toFloat()) {
-    "${mpg.toInt()} MPG"
+internal fun formatCompactMpgValue(value: Float): String = if (value == value.toInt().toFloat()) {
+    value.toInt().toString()
 } else {
-    "${String.format(Locale.US, "%.1f", mpg)} MPG"
+    String.format(Locale.US, "%.1f", value)
 }
+
+internal fun formatBaselineMpgLabel(mpg: Float): String = "${formatCompactMpgValue(mpg)} MPG"
 
 data class PeriodChargingLogItem(
     val session: ChargingSessionEntity,

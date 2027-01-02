@@ -544,4 +544,53 @@ class VehicleInsightsBentoCalculatorTest {
         assertEquals(expectedInsightsYtd.gasComparison.totalCost, ytd.gasEquivalentCost, 0.001)
         assertEquals(expectedInsightsYtd.gasComparison.netFuelSavings ?: Double.NaN, ytd.netFuelSavings ?: Double.NaN, 0.001)
     }
+
+    @Test
+    fun compute_overridesStaleCarLabelAndPowertrainWithExplicitSlotZeroBenchmark() {
+        val nov15NightMs = LocalDate.of(2026, 11, 15).atTime(23, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val nov18Ms = LocalDate.of(2026, 11, 18).atTime(23, 59, 59, 999_000_000).atZone(zoneId).toInstant().toEpochMilli()
+        val staleCar = model3.copy(
+            comparisonVehicleName = "Stale Gas Sedan",
+            comparisonVehicleMpg = 22.0f,
+            comparisonVehicleYear = 2018,
+            comparisonVehicleSource = "CUSTOM",
+            comparisonVehiclePowertrain = "GAS"
+        )
+        val slotZeroPhev = com.example.car_logger.data.model.ComparisonBenchmark(
+            id = "b_slot0",
+            carId = staleCar.id,
+            sortOrder = 0,
+            name = "Toyota RAV4 Plug-in Hybrid PHEV AWD",
+            year = 2025,
+            source = com.example.car_logger.data.vehicle.ComparisonVehicleSource.EPA_CATALOG,
+            powertrain = com.example.car_logger.data.insights.ComparisonPowertrain.PHEV,
+            ratedMpg = 38.0f,
+            electricMiPerKwh = 2.7f,
+            evMileSharePct = 65
+        )
+        val logs = listOf(
+            OdometerLogEntity("l1", staleCar.id, 19700, nov15NightMs, "TESLA_FLEET"),
+            OdometerLogEntity("l2", staleCar.id, 20000, nov18Ms, "TESLA_FLEET")
+        )
+
+        val bento = VehicleInsightsBentoCalculator.compute(
+            targetCar = staleCar,
+            allCars = listOf(staleCar),
+            allLogs = logs,
+            records = emptyList(),
+            costHistory = VehicleCostHistory(0.0, null, emptyList(), 0.0),
+            utilityBills = emptyList(),
+            chargingSessions = emptyList(),
+            gasPrice = 3.65f,
+            baselineMpg = 28.0f,
+            defaultElectricityRate = 0.16f,
+            useCustomElectricityRate = false,
+            nowMs = nov18Ms,
+            comparisonBenchmarks = listOf(slotZeroPhev)
+        )
+
+        val weekly = bento.metricsFor(InsightsTimeGranularity.WEEKLY)
+        assertEquals("2025 Toyota RAV4 Plug-in Hybrid PHEV AWD", weekly.comparisonVehicleLabel)
+        assertEquals(com.example.car_logger.data.insights.ComparisonPowertrain.PHEV, weekly.comparisonPowertrain)
+    }
 }

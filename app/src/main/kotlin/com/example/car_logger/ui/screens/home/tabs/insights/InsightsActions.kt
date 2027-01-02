@@ -6,13 +6,30 @@ import com.example.car_logger.data.insights.ChargingVenue
 import com.example.car_logger.data.insights.ComparisonPowertrain
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
 import com.example.car_logger.data.local.entity.UtilityBillEntity
+import com.example.car_logger.data.model.ComparisonBenchmark
 import com.example.car_logger.data.vehicle.ComparisonVehicleSelection
 import com.example.car_logger.data.vehicle.EpaCatalogVehicle
+import com.example.car_logger.services.ComparisonPresetPack
 import com.example.car_logger.services.FuelEconomyMenuOption
 import com.example.car_logger.services.FuelEconomyVehicleDetail
 import com.example.car_logger.services.ParsedChargerImportResult
 import com.example.car_logger.services.ParsedUtilityBillDraft
 import com.example.car_logger.services.UtilityBillSaveRequest
+
+@Immutable
+sealed interface ComparisonPickerTarget {
+    val carId: String
+
+    @Immutable
+    data class Add(override val carId: String) : ComparisonPickerTarget
+
+    @Immutable
+    data class Replace(
+        override val carId: String,
+        val targetBenchmarkId: String,
+        val currentBenchmark: ComparisonBenchmark
+    ) : ComparisonPickerTarget
+}
 
 @Immutable
 data class ComparisonVehiclePickerUiState(
@@ -133,6 +150,17 @@ data class InsightsActions(
         powertrain: ComparisonPowertrain,
         winterLossPct: Float?
     ) -> Unit = { _, _, _ -> },
+    val onUpdatePhevEvSharePct: (carId: String, benchmarkId: String, evMileSharePct: Int) -> Unit = { _, _, _ -> },
+    val onAddComparisonBenchmark: (carId: String, selection: ComparisonVehicleSelection) -> Unit = { _, _ -> },
+    val onSwapComparisonBenchmark: (
+        carId: String,
+        targetBenchmarkId: String,
+        selection: ComparisonVehicleSelection
+    ) -> Unit = { _, _, _ -> },
+    val onRemoveComparisonBenchmark: (carId: String, targetBenchmarkId: String) -> Unit = { _, _ -> },
+    val onApplyComparisonPresetPack: (carId: String, pack: ComparisonPresetPack) -> Unit = { _, _ -> },
+    val onAddComparisonArchetype: (carId: String, powertrain: ComparisonPowertrain) -> Unit = { _, _ -> },
+    val onResetComparisonBenchmarks: (carId: String) -> Unit = {},
     val onClearVehicleComparisonVehicle: (carId: String) -> Unit = {},
     val onOpenComparisonPicker: () -> Unit = {},
     val onSearchComparisonCatalog: (String) -> Unit = {},

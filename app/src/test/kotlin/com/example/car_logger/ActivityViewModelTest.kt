@@ -172,6 +172,7 @@ class ActivityViewModelTest {
                 chargingSessionDao = chargingDao,
                 gasPriceSnapshotDao = snapshotDao,
                 fuelFillUpDao = fuelDao,
+                comparisonBenchmarkDao = StubComparisonBenchmarkDao(),
                 preferencesManager = prefs,
                 odometerSyncService = OdometerSyncService(prefs, carDao, odometerLogDao, chargingDao),
                 vehicleImageRepository = VehicleImageRepository(tempFolder.newFolder("h_img"), reader, carDao),

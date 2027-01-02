@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.car_logger.data.insights.ComparisonPowertrain
 import com.example.car_logger.data.insights.CustomWinterLossParseResult
 import com.example.car_logger.data.insights.WinterDegradationConfig
@@ -308,28 +309,21 @@ internal fun PowertrainToggleRow(
         val entries = ComparisonPowertrain.entries
         entries.forEachIndexed { index, powertrain ->
             val selected = powertrain == selectedPowertrain
-            val shape = if (index == 0) {
-                RoundedCornerShape(
-                    topStart = 20.dp,
-                    bottomStart = 20.dp,
-                    topEnd = if (selected) 20.dp else 6.dp,
-                    bottomEnd = if (selected) 20.dp else 6.dp
-                )
-            } else {
-                RoundedCornerShape(
-                    topStart = if (selected) 20.dp else 6.dp,
-                    bottomStart = if (selected) 20.dp else 6.dp,
-                    topEnd = 20.dp,
-                    bottomEnd = 20.dp
-                )
-            }
+            val isFirst = index == 0
+            val isLast = index == entries.lastIndex
+            val shape = RoundedCornerShape(
+                topStart = if (isFirst || selected) 20.dp else 6.dp,
+                bottomStart = if (isFirst || selected) 20.dp else 6.dp,
+                topEnd = if (isLast || selected) 20.dp else 6.dp,
+                bottomEnd = if (isLast || selected) 20.dp else 6.dp
+            )
             val peakPct = WinterMpgDegradationCalculator.resolvePeakLossPct(
                 WinterDegradationConfig(powertrain = powertrain, stateCode = gasPriceStateCode)
             )
             val label = if (peakPct >= WinterMpgDegradationCalculator.ACTIVE_LOSS_DISPLAY_THRESHOLD_PCT) {
-                "${powertrain.displayLabel} (-${WinterMpgDegradationCalculator.formatEditableLossPct(peakPct)}%)"
+                "${powertrain.displayLabel} -${WinterMpgDegradationCalculator.formatEditableLossPct(peakPct)}%"
             } else {
-                "${powertrain.displayLabel} (0%)"
+                "${powertrain.displayLabel} 0%"
             }
             Surface(
                 shape = shape,
@@ -351,15 +345,19 @@ internal fun PowertrainToggleRow(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                        .padding(horizontal = 4.dp, vertical = 9.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp
+                        ),
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

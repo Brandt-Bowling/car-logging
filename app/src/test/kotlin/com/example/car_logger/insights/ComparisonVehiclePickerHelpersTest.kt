@@ -1,16 +1,21 @@
 package com.example.car_logger.insights
 
 import com.example.car_logger.data.insights.ComparisonPowertrain
+import com.example.car_logger.data.insights.ElectricEfficiencyParseResult
+import com.example.car_logger.data.insights.EvMileShareParseResult
 import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
 import com.example.car_logger.data.model.Car
+import com.example.car_logger.data.model.ComparisonBenchmark
 import com.example.car_logger.data.vehicle.ComparisonVehicleSource
 import com.example.car_logger.data.vehicle.EpaCatalogVehicle
+import com.example.car_logger.ui.screens.home.tabs.insights.ComparisonPickerTarget
 import com.example.car_logger.ui.screens.home.tabs.insights.comparisonSourceBadgeLabel
 import com.example.car_logger.ui.screens.home.tabs.insights.formatEditableMpg
 import com.example.car_logger.ui.screens.home.tabs.insights.formatEpaCatalogSubtitle
 import com.example.car_logger.ui.screens.home.tabs.insights.formatJanPreviewMpg
 import com.example.car_logger.ui.screens.home.tabs.insights.formatWinterSettingsSummary
 import com.example.car_logger.ui.screens.home.tabs.insights.isCatalogVehicleSelected
+import com.example.car_logger.ui.screens.home.tabs.insights.isCatalogVehicleSelectedForTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -239,6 +244,174 @@ class ComparisonVehiclePickerHelpersTest {
                 vehicle = gasCar,
                 gasPriceStateCode = "MI",
                 winterAdjustmentEnabled = true
+            )
+        )
+        val rav4Phev = EpaCatalogVehicle(
+            year = 2025,
+            make = "Toyota",
+            model = "RAV4 Plug-in Hybrid",
+            trim = "PHEV AWD",
+            combinedMpg = 38f
+        )
+        assertEquals(
+            "PHEV AWD · -20% winter",
+            formatEpaCatalogSubtitle(
+                vehicle = rav4Phev,
+                gasPriceStateCode = "MI",
+                winterAdjustmentEnabled = true
+            )
+        )
+        val wrangler4xe = EpaCatalogVehicle(
+            year = 2025,
+            make = "Jeep",
+            model = "Wrangler 4xe",
+            trim = "4WD",
+            combinedMpg = 20f
+        )
+        assertEquals(
+            "4WD · PHEV (-20% winter)",
+            formatEpaCatalogSubtitle(
+                vehicle = wrangler4xe,
+                gasPriceStateCode = "MI",
+                winterAdjustmentEnabled = true
+            )
+        )
+        assertEquals(
+            "4WD · PHEV",
+            formatEpaCatalogSubtitle(
+                vehicle = wrangler4xe,
+                gasPriceStateCode = "FL",
+                winterAdjustmentEnabled = true
+            )
+        )
+    }
+
+    @Test
+    fun parseElectricMiPerKwhInput_validatesPositiveFiniteFloatAndBlankDefault() {
+        assertEquals(
+            ElectricEfficiencyParseResult.Empty,
+            WinterMpgDegradationCalculator.parseElectricMiPerKwhInput("   ")
+        )
+        assertEquals(
+            ElectricEfficiencyParseResult.Valid(3.2f),
+            WinterMpgDegradationCalculator.parseElectricMiPerKwhInput("3.2")
+        )
+        assertEquals(
+            ElectricEfficiencyParseResult.Valid(4f),
+            WinterMpgDegradationCalculator.parseElectricMiPerKwhInput(" 4 ")
+        )
+        assertTrue(
+            WinterMpgDegradationCalculator.parseElectricMiPerKwhInput("0")
+                is ElectricEfficiencyParseResult.Invalid
+        )
+        assertTrue(
+            WinterMpgDegradationCalculator.parseElectricMiPerKwhInput("-2.5")
+                is ElectricEfficiencyParseResult.Invalid
+        )
+        assertTrue(
+            WinterMpgDegradationCalculator.parseElectricMiPerKwhInput("abc")
+                is ElectricEfficiencyParseResult.Invalid
+        )
+        assertTrue(
+            WinterMpgDegradationCalculator.parseElectricMiPerKwhInput("NaN")
+                is ElectricEfficiencyParseResult.Invalid
+        )
+        assertTrue(
+            WinterMpgDegradationCalculator.parseElectricMiPerKwhInput("Infinity")
+                is ElectricEfficiencyParseResult.Invalid
+        )
+    }
+
+    @Test
+    fun parseEvMileSharePctInput_validatesIntegerBoundsAndBlankDefault() {
+        assertEquals(
+            EvMileShareParseResult.Empty,
+            WinterMpgDegradationCalculator.parseEvMileSharePctInput("")
+        )
+        assertEquals(
+            EvMileShareParseResult.Empty,
+            WinterMpgDegradationCalculator.parseEvMileSharePctInput("   ")
+        )
+        assertEquals(
+            EvMileShareParseResult.Valid(0),
+            WinterMpgDegradationCalculator.parseEvMileSharePctInput("0")
+        )
+        assertEquals(
+            EvMileShareParseResult.Valid(65),
+            WinterMpgDegradationCalculator.parseEvMileSharePctInput(" 65 ")
+        )
+        assertEquals(
+            EvMileShareParseResult.Valid(100),
+            WinterMpgDegradationCalculator.parseEvMileSharePctInput("100")
+        )
+        assertTrue(
+            WinterMpgDegradationCalculator.parseEvMileSharePctInput("-1")
+                is EvMileShareParseResult.Invalid
+        )
+        assertTrue(
+            WinterMpgDegradationCalculator.parseEvMileSharePctInput("101")
+                is EvMileShareParseResult.Invalid
+        )
+        assertTrue(
+            WinterMpgDegradationCalculator.parseEvMileSharePctInput("50.5")
+                is EvMileShareParseResult.Invalid
+        )
+        assertTrue(
+            WinterMpgDegradationCalculator.parseEvMileSharePctInput("abc")
+                is EvMileShareParseResult.Invalid
+        )
+    }
+
+    @Test
+    fun isCatalogVehicleSelectedForTarget_distinguishesAddAndReplaceModes() {
+        val carWithEscape = baseCar(
+            name = escapeHybrid.displayName,
+            year = 2025,
+            mpg = 39f,
+            source = ComparisonVehicleSource.EPA_CATALOG.storageValue
+        )
+        val addTarget = ComparisonPickerTarget.Add(carWithEscape.id)
+        assertFalse(
+            isCatalogVehicleSelectedForTarget(
+                car = carWithEscape,
+                pickerTarget = addTarget,
+                vehicle = escapeHybrid
+            )
+        )
+
+        val rav4 = EpaCatalogVehicle(
+            year = 2025,
+            make = "Toyota",
+            model = "RAV4 Hybrid",
+            trim = "AWD",
+            combinedMpg = 40f
+        )
+        val replaceTarget = ComparisonPickerTarget.Replace(
+            carId = carWithEscape.id,
+            targetBenchmarkId = "slot_1",
+            currentBenchmark = ComparisonBenchmark(
+                id = "slot_1",
+                carId = carWithEscape.id,
+                sortOrder = 1,
+                name = rav4.displayName,
+                year = 2025,
+                source = ComparisonVehicleSource.EPA_CATALOG,
+                powertrain = ComparisonPowertrain.HYBRID,
+                ratedMpg = 40f
+            )
+        )
+        assertTrue(
+            isCatalogVehicleSelectedForTarget(
+                car = carWithEscape,
+                pickerTarget = replaceTarget,
+                vehicle = rav4
+            )
+        )
+        assertFalse(
+            isCatalogVehicleSelectedForTarget(
+                car = carWithEscape,
+                pickerTarget = replaceTarget,
+                vehicle = escapeHybrid
             )
         )
     }

@@ -33,6 +33,7 @@ import com.example.car_logger.data.insights.GasPriceResolver
 import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
 import com.example.car_logger.data.insights.formatBaselineMpgLabel
+import com.example.car_logger.data.model.ComparisonBenchmark
 import com.example.car_logger.ui.screens.vehicledetails.components.VehicleBentoPeriodMetrics
 import com.example.car_logger.ui.theme.AmberUrgent
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
@@ -160,8 +161,11 @@ internal fun SavedVsGasDrawerContent(
     }
     val sourceSuffix = if (sourceParts.isNotEmpty()) " (${sourceParts.joinToString(" · ")})" else ""
     val priceStr = "$${String.format(Locale.US, "%.2f", metrics.effectiveGasPrice)}/gal"
-    val subtitle = if (!metrics.comparisonVehicleLabel.isNullOrBlank()) {
-        "vs. ${metrics.comparisonVehicleLabel} ($effectiveMpgLabel) @ $priceStr$sourceSuffix"
+    val shortComparisonLabel = metrics.comparisonVehicleLabel
+        ?.takeIf { it.isNotBlank() }
+        ?.let(ComparisonBenchmark::formatShortDisplayName)
+    val subtitle = if (!shortComparisonLabel.isNullOrBlank()) {
+        "vs. $shortComparisonLabel ($effectiveMpgLabel) @ $priceStr$sourceSuffix"
     } else {
         "vs. $effectiveMpgLabel fallback @ $priceStr$sourceSuffix"
     }

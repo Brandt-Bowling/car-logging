@@ -18,12 +18,12 @@ import com.example.car_logger.data.insights.InsightsTimeGranularity
 import com.example.car_logger.data.insights.InsightsUiState
 import com.example.car_logger.data.insights.ScheduledServiceCalculator
 import com.example.car_logger.data.insights.ScheduledServiceItem
-import com.example.car_logger.data.insights.WinterMpgDegradationCalculator
 import com.example.car_logger.data.local.LocalReceiptAttachmentRepository
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.UriContentReader
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.ChargingSessionDao
+import com.example.car_logger.data.local.dao.ComparisonBenchmarkDao
 import com.example.car_logger.data.local.dao.FuelFillUpDao
 import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.dao.MaintenanceRecordDao
@@ -32,6 +32,8 @@ import com.example.car_logger.data.local.dao.TireDao
 import com.example.car_logger.data.local.dao.UtilityBillDao
 import com.example.car_logger.data.local.entity.CarEntity
 import com.example.car_logger.data.local.entity.ChargingSessionEntity
+import com.example.car_logger.data.local.entity.ComparisonBenchmarkEntity
+import com.example.car_logger.data.local.entity.FuelFillUpEntity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.MaintenanceRecordEntity
 import com.example.car_logger.data.local.entity.OdometerLogEntity
@@ -44,7 +46,10 @@ import com.example.car_logger.data.model.Tire
 import com.example.car_logger.data.vehicle.ComparisonVehicleCatalog
 import com.example.car_logger.data.vehicle.ComparisonVehicleSelection
 import com.example.car_logger.data.vehicle.VehicleImageRepository
+import com.example.car_logger.services.BenchmarkMutationResult
 import com.example.car_logger.services.ChargingSessionActionService
+import com.example.car_logger.services.ComparisonBenchmarkService
+import com.example.car_logger.services.ComparisonPresetPack
 import com.example.car_logger.services.FuelEconomyMenuOption
 import com.example.car_logger.services.FuelFillUpPersistenceService
 import com.example.car_logger.services.GasPriceSyncService
@@ -52,6 +57,7 @@ import com.example.car_logger.services.GeminiAiService
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.services.ParsedChargerImportResult
 import com.example.car_logger.services.ParsedFuelReceiptDraft
+import com.example.car_logger.services.PrimaryBenchmarkRequest
 import com.example.car_logger.services.SyncSchedulerController
 import com.example.car_logger.services.UtilityBillSaveRequest
 import com.example.car_logger.ui.components.GarageNavigationTab
@@ -94,6 +100,7 @@ class HomeViewModel(
     internal val chargingSessionDao: ChargingSessionDao,
     internal val gasPriceSnapshotDao: GasPriceSnapshotDao,
     internal val fuelFillUpDao: FuelFillUpDao,
+    private val comparisonBenchmarkDao: ComparisonBenchmarkDao,
     internal val preferencesManager: PreferencesManager,
     internal val odometerSyncService: OdometerSyncService,
     internal val vehicleImageRepository: VehicleImageRepository,
@@ -103,6 +110,7 @@ class HomeViewModel(
     private val comparisonVehicleCatalog: ComparisonVehicleCatalog,
     internal val gasPriceSyncService: GasPriceSyncService,
     private val syncSchedulerController: SyncSchedulerController,
+    private val runInTransaction: suspend (suspend () -> Unit) -> Unit = { it() },
     private val nowMsProvider: () -> Long = System::currentTimeMillis
 ) : ViewModel() {
 
@@ -114,6 +122,11 @@ class HomeViewModel(
         localReceiptAttachmentRepository = localReceiptAttachmentRepository
     )
     private val chargingActionService = ChargingSessionActionService(chargingSessionDao)
+    private val comparisonBenchmarkService = ComparisonBenchmarkService(
+        carDao = carDao,
+        comparisonBenchmarkDao = comparisonBenchmarkDao,
+        runInTransaction = runInTransaction
+    )
 
     private val nextToastId = AtomicLong(1L)
     private val _pendingToasts = MutableStateFlow<List<HomeToastMessage>>(emptyList())
@@ -336,6 +349,13 @@ class HomeViewModel(
         )
     }
 
+    private data class InsightsDataTables(
+        val bills: List<UtilityBillEntity>,
+        val sessions: List<ChargingSessionEntity>,
+        val fillUps: List<FuelFillUpEntity>,
+        val benchmarks: List<ComparisonBenchmarkEntity>
+    )
+
     val insightsUiState: StateFlow<InsightsUiState> = combine(
         cars,
         odometerLogDao.getAllLogs(),
@@ -356,9 +376,10 @@ class HomeViewModel(
             utilityBillDao.getAllBills(),
             chargingSessionDao.getAllSessions(),
             fuelFillUpDao.getAllFillUps(),
-            ::Triple
+            comparisonBenchmarkDao.getAllBenchmarks(),
+            ::InsightsDataTables
         )
-    ) { carList, logs, (gran, selectedCar, offset), (pricing, gasState), (bills, sessions, fillUps) ->
+    ) { carList, logs, (gran, selectedCar, offset), (pricing, gasState), tables ->
         InsightsCalculationEngine.computeUiState(
             cars = carList,
             allLogs = logs,
@@ -368,15 +389,16 @@ class HomeViewModel(
             baselineMpg = pricing.baselineMpg,
             periodOffset = offset,
             nowMs = nowMsProvider(),
-            utilityBills = bills,
-            chargingSessions = sessions,
+            utilityBills = tables.bills,
+            chargingSessions = tables.sessions,
             defaultElectricityRate = pricing.defaultElectricityRate,
             useCustomElectricityRate = pricing.useCustomElectricityRate,
             gasPriceSnapshots = gasState.snapshots,
             useCustomGasPrice = gasState.useCustomGasPrice,
             gasPriceStateCode = gasState.stateCode,
-            fuelFillUps = fillUps,
-            winterMpgAdjustmentEnabled = pricing.winterMpgAdjustmentEnabled
+            fuelFillUps = tables.fillUps,
+            winterMpgAdjustmentEnabled = pricing.winterMpgAdjustmentEnabled,
+            comparisonBenchmarks = tables.benchmarks.map { it.toModel() }
         ).copy(
             lastGasPriceSyncTimeMs = gasState.lastSyncTimeMs.takeIf { it > 0L },
             lastGasPriceSyncStatus = gasState.lastSyncStatus,
@@ -669,40 +691,23 @@ class HomeViewModel(
         selection: ComparisonVehicleSelection
     ) {
         updateVehicleComparisonVehicle(
-            carId = carId,
-            name = selection.name,
-            mpg = selection.mpg,
-            year = selection.year,
-            source = selection.source.storageValue,
-            powertrain = selection.powertrain.storageValue,
-            winterLossPct = selection.winterLossPct
+            PrimaryBenchmarkRequest(
+                carId = carId,
+                name = selection.name,
+                mpg = selection.mpg,
+                year = selection.year,
+                rawSource = selection.source.storageValue,
+                powertrain = selection.powertrain,
+                winterLossPct = selection.winterLossPct,
+                electricMiPerKwh = selection.electricMiPerKwh,
+                evMileSharePct = selection.evMileSharePct
+            )
         )
     }
 
-    fun updateVehicleComparisonVehicle(
-        carId: String,
-        name: String,
-        mpg: Float,
-        year: Int?,
-        source: String,
-        powertrain: String? = ComparisonPowertrain.inferFromText(name).storageValue,
-        winterLossPct: Float? = null
-    ) {
-        val trimmedName = name.trim().takeIf { it.isNotEmpty() } ?: return
-        val clampedMpg = mpg.takeIf { it > 0f } ?: return
-        val sanitizedPowertrain = ComparisonPowertrain.fromStorageValue(powertrain)?.storageValue
-            ?: ComparisonPowertrain.inferFromText(trimmedName).storageValue
-        val sanitizedWinterLoss = WinterMpgDegradationCalculator.sanitizeCustomWinterLossPct(winterLossPct)
+    fun updateVehicleComparisonVehicle(request: PrimaryBenchmarkRequest) {
         viewModelScope.launch {
-            carDao.updateComparisonVehicle(
-                carId = carId,
-                name = trimmedName,
-                mpg = clampedMpg,
-                year = year,
-                source = source.trim().takeIf { it.isNotEmpty() },
-                powertrain = sanitizedPowertrain,
-                winterLossPct = sanitizedWinterLoss
-            )
+            comparisonBenchmarkService.setPrimaryBenchmark(request)
         }
     }
 
@@ -711,27 +716,102 @@ class HomeViewModel(
         powertrain: ComparisonPowertrain,
         winterLossPct: Float?
     ) {
-        val sanitizedLoss = WinterMpgDegradationCalculator.sanitizeCustomWinterLossPct(winterLossPct)
         viewModelScope.launch {
-            carDao.updateComparisonWinterSettings(
+            comparisonBenchmarkService.updatePrimaryWinterSettings(
                 carId = carId,
-                powertrain = powertrain.storageValue,
-                winterLossPct = sanitizedLoss
+                powertrain = powertrain,
+                winterLossPct = winterLossPct
             )
+        }
+    }
+
+    fun updatePhevEvSharePct(
+        carId: String,
+        benchmarkId: String,
+        evMileSharePct: Int
+    ) {
+        viewModelScope.launch {
+            comparisonBenchmarkService.updateBenchmarkEvSharePct(
+                carId = carId,
+                benchmarkId = benchmarkId,
+                evMileSharePct = evMileSharePct
+            )
+        }
+    }
+
+    fun addComparisonBenchmark(
+        carId: String,
+        selection: ComparisonVehicleSelection
+    ) {
+        viewModelScope.launch {
+            when (comparisonBenchmarkService.addBenchmark(carId, selection)) {
+                BenchmarkMutationResult.DUPLICATE ->
+                    enqueueToast("Already in comparison lineup")
+                BenchmarkMutationResult.INVALID_INPUT ->
+                    enqueueToast("Enter a valid vehicle name and MPG")
+                else -> Unit
+            }
+        }
+    }
+
+    fun swapComparisonBenchmark(
+        carId: String,
+        targetBenchmarkId: String,
+        selection: ComparisonVehicleSelection
+    ) {
+        viewModelScope.launch {
+            when (comparisonBenchmarkService.swapBenchmark(carId, targetBenchmarkId, selection)) {
+                BenchmarkMutationResult.INVALID_INPUT ->
+                    enqueueToast("Enter a valid vehicle name and MPG")
+                else -> Unit
+            }
+        }
+    }
+
+    fun removeComparisonBenchmark(
+        carId: String,
+        targetBenchmarkId: String
+    ) {
+        viewModelScope.launch {
+            when (comparisonBenchmarkService.removeBenchmark(carId, targetBenchmarkId)) {
+                BenchmarkMutationResult.MINIMUM_ONE_REQUIRED ->
+                    enqueueToast("Keep at least one comparison vehicle")
+                else -> Unit
+            }
+        }
+    }
+
+    fun applyComparisonPresetPack(
+        carId: String,
+        pack: ComparisonPresetPack
+    ) {
+        viewModelScope.launch {
+            comparisonBenchmarkService.applyPresetPack(carId, pack)
+        }
+    }
+
+    fun addComparisonArchetype(
+        carId: String,
+        powertrain: ComparisonPowertrain
+    ) {
+        viewModelScope.launch {
+            when (comparisonBenchmarkService.addArchetype(carId, powertrain)) {
+                BenchmarkMutationResult.NO_CANDIDATE_AVAILABLE ->
+                    enqueueToast("All preset ${powertrain.displayLabel} vehicles are already added")
+                else -> Unit
+            }
+        }
+    }
+
+    fun resetComparisonBenchmarks(carId: String) {
+        viewModelScope.launch {
+            comparisonBenchmarkService.resetToDefault(carId)
         }
     }
 
     fun clearVehicleComparisonVehicle(carId: String) {
         viewModelScope.launch {
-            carDao.updateComparisonVehicle(
-                carId = carId,
-                name = null,
-                mpg = null,
-                year = null,
-                source = null,
-                powertrain = null,
-                winterLossPct = null
-            )
+            comparisonBenchmarkService.clearBenchmarks(carId)
         }
     }
 

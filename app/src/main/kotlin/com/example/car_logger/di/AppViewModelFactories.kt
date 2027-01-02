@@ -2,6 +2,7 @@ package com.example.car_logger.di
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.room.withTransaction
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.ui.screens.addcar.AddCarViewModel
 import com.example.car_logger.ui.screens.home.HomeViewModel
@@ -23,6 +24,7 @@ object AppViewModelFactories {
                     chargingSessionDao = container.chargingSessionDao,
                     gasPriceSnapshotDao = container.gasPriceSnapshotDao,
                     fuelFillUpDao = container.fuelFillUpDao,
+                    comparisonBenchmarkDao = container.comparisonBenchmarkDao,
                     preferencesManager = container.preferencesManager,
                     odometerSyncService = container.odometerSyncService,
                     vehicleImageRepository = container.vehicleImageRepository,
@@ -31,7 +33,8 @@ object AppViewModelFactories {
                     uriContentReader = container.uriContentReader,
                     comparisonVehicleCatalog = container.comparisonVehicleCatalog,
                     gasPriceSyncService = container.gasPriceSyncService,
-                    syncSchedulerController = container.syncSchedulerController
+                    syncSchedulerController = container.syncSchedulerController,
+                    runInTransaction = { block -> container.database.withTransaction { block() } }
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
@@ -64,7 +67,8 @@ object AppViewModelFactories {
                     vehicleImageRepository = container.vehicleImageRepository,
                     localReceiptAttachmentRepository = container.localReceiptAttachmentRepository,
                     geminiAiService = container.geminiAiService,
-                    driveReceiptSyncUseCase = container.driveReceiptSyncUseCase
+                    driveReceiptSyncUseCase = container.driveReceiptSyncUseCase,
+                    comparisonBenchmarkDao = container.comparisonBenchmarkDao
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

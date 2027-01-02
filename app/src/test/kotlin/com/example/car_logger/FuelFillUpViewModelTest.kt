@@ -453,6 +453,7 @@ class FuelFillUpViewModelTest {
                 chargingSessionDao = chargingDao,
                 gasPriceSnapshotDao = snapshotDao,
                 fuelFillUpDao = fuelFillUpDao,
+                comparisonBenchmarkDao = StubComparisonBenchmarkDao(),
                 preferencesManager = prefs,
                 odometerSyncService = OdometerSyncService(prefs, carDao, odometerLogDao, chargingDao),
                 vehicleImageRepository = VehicleImageRepository(

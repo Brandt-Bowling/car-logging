@@ -20,6 +20,7 @@ import com.example.car_logger.data.local.LocalReceiptAttachmentRepository
 import com.example.car_logger.data.local.PreferencesManager
 import com.example.car_logger.data.local.dao.CarDao
 import com.example.car_logger.data.local.dao.ChargingSessionDao
+import com.example.car_logger.data.local.dao.ComparisonBenchmarkDao
 import com.example.car_logger.data.local.dao.FuelFillUpDao
 import com.example.car_logger.data.local.dao.GasPriceSnapshotDao
 import com.example.car_logger.data.local.dao.GloveboxDao
@@ -88,6 +89,7 @@ class VehicleDetailsViewModel(
     internal val localReceiptAttachmentRepository: LocalReceiptAttachmentRepository,
     internal val geminiAiService: GeminiAiService,
     internal val driveReceiptSyncUseCase: DriveReceiptSyncUseCase,
+    private val comparisonBenchmarkDao: ComparisonBenchmarkDao? = null,
     private val nowMsProvider: () -> Long = System::currentTimeMillis
 ) : ViewModel() {
 
@@ -208,8 +210,10 @@ class VehicleDetailsViewModel(
             utilityBillDao.getAllBills(),
             chargingSessionDao.getAllSessions(),
             gasPriceSnapshotDao.getAllSnapshots(),
-            ::Triple
-        ),
+            comparisonBenchmarkDao?.getAllBenchmarks() ?: kotlinx.coroutines.flow.flowOf(emptyList())
+        ) { bills, sessions, snapshots, benchmarks ->
+            Pair(Triple(bills, sessions, snapshots), benchmarks)
+        },
         combine(
             combine(
                 preferencesManager.gasPriceFlow,
@@ -236,7 +240,8 @@ class VehicleDetailsViewModel(
                 gasPriceStateCode = stateCode
             )
         }
-    ) { (targetCar, garageCars, allLogs), (carRecords, carCostHistory), (bills, sessions, snapshots), pricing ->
+    ) { (targetCar, garageCars, allLogs), (carRecords, carCostHistory), (utilityTriple, benchmarks), pricing ->
+        val (bills, sessions, snapshots) = utilityTriple
         VehicleInsightsBentoCalculator.compute(
             targetCar = targetCar,
             allCars = garageCars,
@@ -253,7 +258,8 @@ class VehicleDetailsViewModel(
             gasPriceSnapshots = snapshots,
             useCustomGasPrice = pricing.useCustomGasPrice,
             gasPriceStateCode = pricing.gasPriceStateCode,
-            winterMpgAdjustmentEnabled = pricing.winterMpgAdjustmentEnabled
+            winterMpgAdjustmentEnabled = pricing.winterMpgAdjustmentEnabled,
+            comparisonBenchmarks = benchmarks.map { it.toModel() }
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VehicleInsightsBentoState())
 

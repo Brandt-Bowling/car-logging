@@ -517,6 +517,7 @@ class SmartDocumentScanTest {
                 chargingSessionDao = chargingDao,
                 gasPriceSnapshotDao = snapshotDao,
                 fuelFillUpDao = NoOpFuelFillUpDao(),
+                comparisonBenchmarkDao = StubComparisonBenchmarkDao(),
                 preferencesManager = prefs,
                 odometerSyncService = OdometerSyncService(prefs, carDao, odometerLogDao, chargingDao),
                 vehicleImageRepository = VehicleImageRepository(

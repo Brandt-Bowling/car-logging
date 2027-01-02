@@ -5,6 +5,7 @@ import com.example.car_logger.data.backup.BackupPreferences
 import com.example.car_logger.data.backup.BackupSummary
 import com.example.car_logger.data.backup.CarBackup
 import com.example.car_logger.data.backup.ChargingSessionBackup
+import com.example.car_logger.data.backup.ComparisonBenchmarkBackup
 import com.example.car_logger.data.backup.FuelFillUpBackup
 import com.example.car_logger.data.backup.GarageBackupManager
 import com.example.car_logger.data.backup.GarageBackupPayload
@@ -21,6 +22,7 @@ import com.example.car_logger.data.local.dao.MaintenanceRecordDao
 import com.example.car_logger.data.local.dao.TireDao
 import com.example.car_logger.data.local.dao.UtilityBillDao
 import com.example.car_logger.data.local.entity.CarEntity
+import com.example.car_logger.data.local.entity.ComparisonBenchmarkEntity
 import com.example.car_logger.data.local.entity.FuelFillUpEntity
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.data.local.entity.GloveboxEntity
@@ -789,6 +791,602 @@ class GarageBackupAndMockDataTest {
         }
     }
 
+    @Test
+    fun `export and restore round-trips ordered multi-vehicle comparison benchmarks and mirrors slot zero`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val sourceDb = createFakeBackupDb()
+            sourceDb.carDao.insertCar(
+                CarEntity(
+                    id = "ev_1",
+                    make = "Tesla",
+                    model = "Model Y",
+                    year = 2024,
+                    isEv = true,
+                    comparisonVehicleName = "Stale Legacy Name",
+                    comparisonVehicleMpg = 19.0f,
+                    comparisonVehicleYear = 2019,
+                    comparisonVehicleSource = "CUSTOM",
+                    comparisonVehiclePowertrain = "GAS",
+                    comparisonVehicleWinterLossPct = 5.0f
+                )
+            )
+            sourceDb.carDao.insertCar(
+                CarEntity(
+                    id = "ev_2",
+                    make = "Chevrolet",
+                    model = "Blazer EV",
+                    year = 2025,
+                    isEv = true
+                )
+            )
+            sourceDb.comparisonBenchmarkDao.insertBenchmarks(
+                listOf(
+                    ComparisonBenchmarkEntity(
+                        id = "b_ev1_2",
+                        carId = "ev_1",
+                        sortOrder = 2,
+                        name = "Toyota RAV4 Prime",
+                        year = 2025,
+                        source = "FUELECONOMY_LIVE",
+                        powertrain = "PHEV",
+                        ratedMpg = 38.0f,
+                        electricMiPerKwh = 2.75f,
+                        evMileSharePct = 70,
+                        customWinterLossPct = 22.5f
+                    ),
+                    ComparisonBenchmarkEntity(
+                        id = "b_ev1_0",
+                        carId = "ev_1",
+                        sortOrder = 0,
+                        name = "Ford Explorer EcoBoost",
+                        year = 2024,
+                        source = "EPA_CATALOG",
+                        powertrain = "GAS",
+                        ratedMpg = 23.0f,
+                        electricMiPerKwh = null,
+                        evMileSharePct = 65,
+                        customWinterLossPct = 14.0f
+                    ),
+                    ComparisonBenchmarkEntity(
+                        id = "b_ev1_1",
+                        carId = "ev_1",
+                        sortOrder = 1,
+                        name = "Honda CR-V Hybrid",
+                        year = 2025,
+                        source = "EPA_CATALOG",
+                        powertrain = "HYBRID",
+                        ratedMpg = 37.0f,
+                        electricMiPerKwh = null,
+                        evMileSharePct = 65,
+                        customWinterLossPct = null
+                    ),
+                    ComparisonBenchmarkEntity(
+                        id = "b_ev2_0",
+                        carId = "ev_2",
+                        sortOrder = 0,
+                        name = "Chevrolet Tahoe 5.3L",
+                        year = 2025,
+                        source = "CUSTOM",
+                        powertrain = "GAS",
+                        ratedMpg = 16.5f,
+                        electricMiPerKwh = null,
+                        evMileSharePct = 65,
+                        customWinterLossPct = 10.0f
+                    )
+                )
+            )
+            val sourcePrefs = createPrefs(scope, "src_bench_${System.nanoTime()}")
+
+            val payload = GarageBackupManager.createPayload(sourceDb.daos, sourcePrefs)
+            assertEquals(2, GarageBackupManager.CURRENT_SCHEMA_VERSION)
+            assertEquals(2, payload.schemaVersion)
+            assertEquals(
+                listOf("b_ev1_0", "b_ev1_1", "b_ev1_2", "b_ev2_0"),
+                payload.comparisonBenchmarks.map { it.id }
+            )
+
+            // Slot 0 must be mirrored onto CarBackup.comparisonVehicle* even when car entity was stale.
+            val exportedEv1 = payload.cars.first { it.id == "ev_1" }
+            assertEquals("Ford Explorer EcoBoost", exportedEv1.comparisonVehicleName)
+            assertEquals(23.0f, exportedEv1.comparisonVehicleMpg)
+            assertEquals(2024, exportedEv1.comparisonVehicleYear)
+            assertEquals("EPA_CATALOG", exportedEv1.comparisonVehicleSource)
+            assertEquals("GAS", exportedEv1.comparisonVehiclePowertrain)
+            assertEquals(14.0f, exportedEv1.comparisonVehicleWinterLossPct)
+
+            val exportedEv2 = payload.cars.first { it.id == "ev_2" }
+            assertEquals("Chevrolet Tahoe 5.3L", exportedEv2.comparisonVehicleName)
+            assertEquals(16.5f, exportedEv2.comparisonVehicleMpg)
+            assertEquals(2025, exportedEv2.comparisonVehicleYear)
+            assertEquals("CUSTOM", exportedEv2.comparisonVehicleSource)
+            assertEquals("GAS", exportedEv2.comparisonVehiclePowertrain)
+            assertEquals(10.0f, exportedEv2.comparisonVehicleWinterLossPct)
+
+            val encoded = GarageBackupManager.encodeToJson(payload)
+            assertTrue(encoded.contains("\"schemaVersion\": 2"))
+            val decoded = GarageBackupManager.decodeFromJson(encoded)
+            assertEquals(payload.comparisonBenchmarks, decoded.comparisonBenchmarks)
+
+            val targetDb = createFakeBackupDb()
+            targetDb.comparisonBenchmarkDao.insertBenchmark(
+                ComparisonBenchmarkEntity(
+                    id = "stale_bench",
+                    carId = "old_car",
+                    sortOrder = 0,
+                    name = "Stale Benchmark",
+                    source = "CUSTOM",
+                    powertrain = "GAS",
+                    ratedMpg = 20.0f
+                )
+            )
+            val targetPrefs = createPrefs(scope, "dst_bench_${System.nanoTime()}")
+
+            val summary = GarageBackupManager.restorePayload(targetDb.daos, targetPrefs, decoded)
+
+            assertEquals(1, targetDb.transactionCount)
+            assertEquals(4, summary.comparisonBenchmarkCount)
+
+            val restoredAll = targetDb.comparisonBenchmarkDao.getAllBenchmarksList()
+            assertEquals(listOf("b_ev1_0", "b_ev1_1", "b_ev1_2", "b_ev2_0"), restoredAll.map { it.id })
+            val restoredPhev = restoredAll.first { it.id == "b_ev1_2" }
+            assertEquals("PHEV", restoredPhev.powertrain)
+            assertEquals("FUELECONOMY_LIVE", restoredPhev.source)
+            assertEquals(38.0f, restoredPhev.ratedMpg, 0.001f)
+            assertEquals(2.75f, restoredPhev.electricMiPerKwh!!, 0.001f)
+            assertEquals(70, restoredPhev.evMileSharePct)
+            assertEquals(22.5f, restoredPhev.customWinterLossPct!!, 0.001f)
+            val restoredHybrid = restoredAll.first { it.id == "b_ev1_1" }
+            assertEquals("HYBRID", restoredHybrid.powertrain)
+            assertNull(restoredHybrid.electricMiPerKwh)
+            assertNull(restoredHybrid.customWinterLossPct)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `sanitizePayload cleans invalid comparison benchmarks normalizes enums bounds and sortOrder`() {
+        val payload = GarageBackupPayload(
+            exportedAtMs = 1000L,
+            cars = listOf(
+                CarBackup(id = "car_1", make = "Tesla", model = "Model Y", year = 2024, isEv = true),
+                CarBackup(id = "car_2", make = "Rivian", model = "R1S", year = 2025, isEv = true)
+            ),
+            comparisonBenchmarks = listOf(
+                // Dropped rows
+                ComparisonBenchmarkBackup(id = "  ", carId = "car_1", name = "Blank Id", ratedMpg = 25f),
+                ComparisonBenchmarkBackup(id = "orphan", carId = "missing_car", name = "Orphan", ratedMpg = 25f),
+                ComparisonBenchmarkBackup(id = "mpg_zero", carId = "car_1", name = "Zero MPG", ratedMpg = 0f),
+                ComparisonBenchmarkBackup(id = "mpg_neg", carId = "car_1", name = "Neg MPG", ratedMpg = -12f),
+                ComparisonBenchmarkBackup(id = "mpg_nan", carId = "car_1", name = "NaN MPG", ratedMpg = Float.NaN),
+                ComparisonBenchmarkBackup(id = "mpg_pos_inf", carId = "car_1", name = "PosInf MPG", ratedMpg = Float.POSITIVE_INFINITY),
+                ComparisonBenchmarkBackup(id = "mpg_neg_inf", carId = "car_1", name = "NegInf MPG", ratedMpg = Float.NEGATIVE_INFINITY),
+                // Valid rows with sanitization needs (intentionally out-of-order sortOrder)
+                ComparisonBenchmarkBackup(
+                    id = " b_c1_phev ",
+                    carId = "car_1",
+                    sortOrder = 10,
+                    name = " Toyota RAV4 Prime ",
+                    year = 0,
+                    source = "EPA",
+                    powertrain = "phev",
+                    ratedMpg = 38.0f,
+                    electricMiPerKwh = 2.8f,
+                    evMileSharePct = 140,
+                    customWinterLossPct = 95f
+                ),
+                ComparisonBenchmarkBackup(
+                    id = "b_c1_hybrid",
+                    carId = "car_1",
+                    sortOrder = -5,
+                    name = "Honda CR-V Hybrid",
+                    year = -2020,
+                    source = "fueleconomy_live",
+                    powertrain = "Hybrid",
+                    ratedMpg = 40.0f,
+                    electricMiPerKwh = Float.NaN,
+                    evMileSharePct = -15,
+                    customWinterLossPct = -10f
+                ),
+                ComparisonBenchmarkBackup(
+                    id = "b_c1_invalid_pt",
+                    carId = "car_1",
+                    sortOrder = 3,
+                    name = "Honda Civic",
+                    year = 2024,
+                    source = "UNKNOWN_SOURCE",
+                    powertrain = "HYDROGEN",
+                    ratedMpg = 36.0f,
+                    electricMiPerKwh = Float.POSITIVE_INFINITY,
+                    evMileSharePct = 50,
+                    customWinterLossPct = Float.NaN
+                ),
+                // Duplicate ID across cars: first wins on car_1, duplicate on car_2 is dropped
+                ComparisonBenchmarkBackup(
+                    id = "b_c1_invalid_pt",
+                    carId = "car_2",
+                    sortOrder = 0,
+                    name = "Duplicate ID Row",
+                    source = "CUSTOM",
+                    powertrain = "GAS",
+                    ratedMpg = 22.0f
+                ),
+                // car_2 valid rows: blank name + "null" name + bad electric eff + inf winter loss + inferred PHEV
+                ComparisonBenchmarkBackup(
+                    id = "b_c2_blank_name",
+                    carId = "car_2",
+                    sortOrder = 7,
+                    name = "   ",
+                    source = "   ",
+                    powertrain = "HYDROGEN",
+                    ratedMpg = 28.0f,
+                    electricMiPerKwh = 0f,
+                    evMileSharePct = 65,
+                    customWinterLossPct = Float.POSITIVE_INFINITY
+                ),
+                ComparisonBenchmarkBackup(
+                    id = "b_c2_null_name",
+                    carId = "car_2",
+                    sortOrder = 4,
+                    name = "null",
+                    source = "CUSTOM",
+                    powertrain = "",
+                    ratedMpg = 27.5f,
+                    electricMiPerKwh = -2.5f,
+                    evMileSharePct = 65,
+                    customWinterLossPct = Float.NEGATIVE_INFINITY
+                ),
+                ComparisonBenchmarkBackup(
+                    id = "b_c2_infer_phev",
+                    carId = "car_2",
+                    sortOrder = 9,
+                    name = "Jeep Wrangler 4xe",
+                    source = "EPA_CATALOG",
+                    powertrain = "HYDROGEN",
+                    ratedMpg = 20.0f,
+                    electricMiPerKwh = Float.NEGATIVE_INFINITY,
+                    evMileSharePct = 35,
+                    customWinterLossPct = 25f
+                )
+            )
+        )
+
+        val sanitized = GarageBackupManager.sanitizePayload(payload)
+        assertEquals(
+            listOf("b_c1_hybrid", "b_c1_invalid_pt", "b_c1_phev", "b_c2_null_name", "b_c2_blank_name", "b_c2_infer_phev"),
+            sanitized.comparisonBenchmarks.map { it.id }
+        )
+
+        val c1 = sanitized.comparisonBenchmarks.filter { it.carId == "car_1" }
+        assertEquals(listOf(0, 1, 2), c1.map { it.sortOrder })
+
+        assertEquals("HYBRID", c1[0].powertrain)
+        assertEquals("FUELECONOMY_LIVE", c1[0].source)
+        assertNull(c1[0].year)
+        assertNull(c1[0].electricMiPerKwh)
+        assertEquals(0, c1[0].evMileSharePct)
+        assertEquals(0f, c1[0].customWinterLossPct!!, 0.001f)
+
+        assertEquals("GAS", c1[1].powertrain)
+        assertEquals("CUSTOM", c1[1].source)
+        assertEquals(2024, c1[1].year)
+        assertNull(c1[1].electricMiPerKwh)
+        assertEquals(50, c1[1].evMileSharePct)
+        assertNull(c1[1].customWinterLossPct)
+
+        assertEquals("Toyota RAV4 Prime", c1[2].name)
+        assertEquals("PHEV", c1[2].powertrain)
+        assertEquals("EPA_CATALOG", c1[2].source)
+        assertNull(c1[2].year)
+        assertEquals(2.8f, c1[2].electricMiPerKwh!!, 0.001f)
+        assertEquals(100, c1[2].evMileSharePct)
+        assertEquals(60f, c1[2].customWinterLossPct!!, 0.001f)
+
+        val c2 = sanitized.comparisonBenchmarks.filter { it.carId == "car_2" }
+        assertEquals(listOf(0, 1, 2), c2.map { it.sortOrder })
+
+        assertEquals("27.5 MPG", c2[0].name)
+        assertEquals("GAS", c2[0].powertrain)
+        assertNull(c2[0].electricMiPerKwh)
+        assertNull(c2[0].customWinterLossPct)
+
+        assertEquals("28 MPG", c2[1].name)
+        assertEquals("CUSTOM", c2[1].source)
+        assertEquals("GAS", c2[1].powertrain)
+        assertNull(c2[1].electricMiPerKwh)
+        assertNull(c2[1].customWinterLossPct)
+
+        assertEquals("PHEV", c2[2].powertrain)
+        assertNull(c2[2].electricMiPerKwh)
+        assertEquals(35, c2[2].evMileSharePct)
+        assertEquals(25f, c2[2].customWinterLossPct!!, 0.001f)
+    }
+
+    @Test
+    fun `restorePayload mirrors explicit slot zero benchmark onto restored CarEntity`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val payload = GarageBackupPayload(
+                exportedAtMs = 2000L,
+                cars = listOf(
+                    CarBackup(
+                        id = "ev_mirror",
+                        make = "Tesla",
+                        model = "Model 3",
+                        year = 2024,
+                        isEv = true,
+                        comparisonVehicleName = "Stale Car Name",
+                        comparisonVehicleMpg = 19.0f,
+                        comparisonVehicleYear = 2018,
+                        comparisonVehicleSource = "CUSTOM",
+                        comparisonVehiclePowertrain = "GAS",
+                        comparisonVehicleWinterLossPct = 5.0f
+                    )
+                ),
+                comparisonBenchmarks = listOf(
+                    ComparisonBenchmarkBackup(
+                        id = "b_slot0",
+                        carId = "ev_mirror",
+                        sortOrder = 0,
+                        name = "Toyota RAV4 Plug-in Hybrid PHEV AWD",
+                        year = 2025,
+                        source = "EPA_CATALOG",
+                        powertrain = "PHEV",
+                        ratedMpg = 38.0f,
+                        electricMiPerKwh = 2.7f,
+                        evMileSharePct = 65,
+                        customWinterLossPct = 18.0f
+                    )
+                )
+            )
+            val targetDb = createFakeBackupDb()
+            val targetPrefs = createPrefs(scope, "dst_mirror_${System.nanoTime()}")
+            GarageBackupManager.restorePayload(targetDb.daos, targetPrefs, payload)
+
+            val restoredCar = targetDb.carDao.getCarById("ev_mirror")!!
+            assertEquals("Toyota RAV4 Plug-in Hybrid PHEV AWD", restoredCar.comparisonVehicleName)
+            assertEquals(38.0f, restoredCar.comparisonVehicleMpg!!, 0.001f)
+            assertEquals(2025, restoredCar.comparisonVehicleYear)
+            assertEquals("EPA_CATALOG", restoredCar.comparisonVehicleSource)
+            assertEquals("PHEV", restoredCar.comparisonVehiclePowertrain)
+            assertEquals(18.0f, restoredCar.comparisonVehicleWinterLossPct!!, 0.001f)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `ComparisonBenchmarkBackup toEntity nulls electricMiPerKwh for non-PHEV powertrains`() {
+        val gasBackup = ComparisonBenchmarkBackup(
+            id = "b_gas",
+            carId = "car_1",
+            sortOrder = 0,
+            name = "Honda Civic",
+            year = 2025,
+            source = "EPA_CATALOG",
+            powertrain = "GAS",
+            ratedMpg = 36.0f,
+            electricMiPerKwh = 3.2f
+        )
+        assertNull(gasBackup.toEntity().electricMiPerKwh)
+
+        val hybridBackup = gasBackup.copy(id = "b_hev", powertrain = "HYBRID")
+        assertNull(hybridBackup.toEntity().electricMiPerKwh)
+
+        val phevBackup = gasBackup.copy(id = "b_phev", powertrain = "PHEV")
+        assertEquals(3.2f, phevBackup.toEntity().electricMiPerKwh!!, 0.001f)
+    }
+
+    @Test
+    fun `sanitizePayload infers missing powertrain and defaults missing evMileSharePct from JSON`() {
+        val rawJson = """
+            {
+              "schemaVersion": 2,
+              "exportedAtMs": 1750000000000,
+              "cars": [
+                { "id": "car_1", "make": "Tesla", "model": "Model 3", "year": 2024, "isEv": true }
+              ],
+              "comparisonBenchmarks": [
+                {
+                  "id": "b_json_1",
+                  "carId": "car_1",
+                  "name": "2025 Toyota RAV4 Hybrid",
+                  "ratedMpg": 40.0
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val decoded = GarageBackupManager.decodeFromJson(rawJson)
+        val sanitized = GarageBackupManager.sanitizePayload(decoded)
+        val benchmark = sanitized.comparisonBenchmarks.single()
+        assertEquals("HYBRID", benchmark.powertrain)
+        assertEquals("CUSTOM", benchmark.source)
+        assertEquals(65, benchmark.evMileSharePct)
+        assertEquals(0, benchmark.sortOrder)
+    }
+
+    @Test
+    fun `clearAllData clears comparison benchmarks table`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val db = createFakeBackupDb()
+            db.carDao.insertCar(CarEntity(id = "ev_1", make = "Tesla", model = "Model 3", year = 2024, isEv = true))
+            db.comparisonBenchmarkDao.insertBenchmark(
+                ComparisonBenchmarkEntity(
+                    id = "b1",
+                    carId = "ev_1",
+                    sortOrder = 0,
+                    name = "Honda Civic",
+                    source = "EPA_CATALOG",
+                    powertrain = "GAS",
+                    ratedMpg = 36f
+                )
+            )
+            val prefs = createPrefs(scope, "clear_bench_${System.nanoTime()}")
+
+            GarageBackupManager.clearAllData(db.daos, prefs)
+
+            assertTrue(db.comparisonBenchmarkDao.getAllBenchmarksList().isEmpty())
+            assertTrue(db.carDao.getAllCarsList().isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `legacy v12 backup without comparisonBenchmarks synthesizes slot zero from car comparison fields`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val legacyJson = """
+                {
+                  "schemaVersion": 1,
+                  "exportedAtMs": 1750000000000,
+                  "cars": [
+                    {
+                      "id": "car_phev",
+                      "make": "Tesla",
+                      "model": "Model Y",
+                      "year": 2024,
+                      "isEv": true,
+                      "comparisonVehicleName": "2022 Toyota RAV4 Prime",
+                      "comparisonVehicleMpg": 38.0,
+                      "comparisonVehicleYear": 2022,
+                      "comparisonVehicleSource": "EPA",
+                      "comparisonVehicleWinterLossPct": 90.0
+                    },
+                    {
+                      "id": "car_blank_name",
+                      "make": "Rivian",
+                      "model": "R1S",
+                      "year": 2025,
+                      "isEv": true,
+                      "comparisonVehicleName": "   ",
+                      "comparisonVehicleMpg": 27.5,
+                      "comparisonVehicleSource": "CUSTOM",
+                      "comparisonVehiclePowertrain": "GAS"
+                    },
+                    {
+                      "id": "car_zero_mpg",
+                      "make": "Lucid",
+                      "model": "Air",
+                      "year": 2024,
+                      "isEv": true,
+                      "comparisonVehicleName": "Honda Civic",
+                      "comparisonVehicleMpg": 0.0
+                    },
+                    {
+                      "id": "car_none",
+                      "make": "Chevrolet",
+                      "model": "Bolt EV",
+                      "year": 2023,
+                      "isEv": true
+                    }
+                  ]
+                }
+            """.trimIndent()
+
+            val decoded = GarageBackupManager.decodeFromJson(legacyJson)
+            assertTrue(decoded.comparisonBenchmarks.isEmpty())
+
+            val targetDb = createFakeBackupDb()
+            val targetPrefs = createPrefs(scope, "legacy_v12_bench_${System.nanoTime()}")
+            val summary = GarageBackupManager.restorePayload(targetDb.daos, targetPrefs, decoded)
+
+            assertEquals(4, summary.carCount)
+            assertEquals(2, summary.comparisonBenchmarkCount)
+
+            val restored = targetDb.comparisonBenchmarkDao.getAllBenchmarksList()
+            assertEquals(
+                listOf("migrated_car_blank_name_0", "migrated_car_phev_0"),
+                restored.map { it.id }
+            )
+
+            val phev = restored.first { it.id == "migrated_car_phev_0" }
+            assertEquals("car_phev", phev.carId)
+            assertEquals(0, phev.sortOrder)
+            assertEquals("2022 Toyota RAV4 Prime", phev.name)
+            assertEquals(2022, phev.year)
+            assertEquals("EPA_CATALOG", phev.source)
+            assertEquals("PHEV", phev.powertrain)
+            assertEquals(38.0f, phev.ratedMpg, 0.001f)
+            assertNull(phev.electricMiPerKwh)
+            assertEquals(65, phev.evMileSharePct)
+            assertEquals(60.0f, phev.customWinterLossPct!!, 0.001f)
+
+            val blankName = restored.first { it.id == "migrated_car_blank_name_0" }
+            assertEquals("car_blank_name", blankName.carId)
+            assertEquals(0, blankName.sortOrder)
+            assertEquals("27.5 MPG", blankName.name)
+            assertNull(blankName.year)
+            assertEquals("CUSTOM", blankName.source)
+            assertEquals("GAS", blankName.powertrain)
+            assertEquals(27.5f, blankName.ratedMpg, 0.001f)
+            assertNull(blankName.electricMiPerKwh)
+            assertEquals(65, blankName.evMileSharePct)
+            assertNull(blankName.customWinterLossPct)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `sanitizePayload synthesizes legacy slot zero only for cars without explicit comparison benchmarks`() {
+        val payload = GarageBackupPayload(
+            exportedAtMs = 1000L,
+            cars = listOf(
+                CarBackup(
+                    id = "car_explicit",
+                    make = "Tesla",
+                    model = "Model 3",
+                    year = 2024,
+                    isEv = true,
+                    comparisonVehicleName = "Legacy Fallback",
+                    comparisonVehicleMpg = 25.0f,
+                    comparisonVehicleSource = "EPA"
+                ),
+                CarBackup(
+                    id = "car_legacy_only",
+                    make = "Hyundai",
+                    model = "Ioniq 5",
+                    year = 2025,
+                    isEv = true,
+                    comparisonVehicleName = "Toyota Camry Hybrid",
+                    comparisonVehicleMpg = 51.0f,
+                    comparisonVehicleYear = 2025,
+                    comparisonVehicleSource = "EPA",
+                    comparisonVehiclePowertrain = "hybrid",
+                    comparisonVehicleWinterLossPct = 22.0f
+                )
+            ),
+            comparisonBenchmarks = listOf(
+                ComparisonBenchmarkBackup(
+                    id = "b_explicit",
+                    carId = "car_explicit",
+                    sortOrder = 0,
+                    name = "Honda Civic",
+                    source = "EPA_CATALOG",
+                    powertrain = "GAS",
+                    ratedMpg = 36.0f
+                )
+            )
+        )
+
+        val sanitized = GarageBackupManager.sanitizePayload(payload)
+        assertEquals(
+            listOf("b_explicit", "migrated_car_legacy_only_0"),
+            sanitized.comparisonBenchmarks.map { it.id }
+        )
+        val synthesized = sanitized.comparisonBenchmarks.first { it.carId == "car_legacy_only" }
+        assertEquals("EPA_CATALOG", synthesized.source)
+        assertEquals("HYBRID", synthesized.powertrain)
+        assertEquals(51.0f, synthesized.ratedMpg, 0.001f)
+        assertEquals(22.0f, synthesized.customWinterLossPct!!, 0.001f)
+        assertEquals(65, synthesized.evMileSharePct)
+        assertNull(synthesized.electricMiPerKwh)
+    }
+
     private fun createPrefs(scope: CoroutineScope, folderName: String): PreferencesManager {
         val dataStore = PreferenceDataStoreFactory.create(
             scope = scope,
@@ -807,6 +1405,7 @@ class GarageBackupAndMockDataTest {
         val chargingSessionDao = TelemetryTestFixtures.FakeChargingSessionDao()
         val gasPriceSnapshotDao = GasPriceSyncServiceTest.FakeGasPriceSnapshotDao()
         val fuelFillUpDao = FakeFuelFillUpDao()
+        val comparisonBenchmarkDao = FakeComparisonBenchmarkDao()
         var transactionCount = 0
 
         val daos = GarageBackupManager.BackupDaos(
@@ -822,7 +1421,8 @@ class GarageBackupAndMockDataTest {
                 transactionCount++
                 block()
             },
-            fuelFillUpDao = fuelFillUpDao
+            fuelFillUpDao = fuelFillUpDao,
+            comparisonBenchmarkDao = comparisonBenchmarkDao
         )
     }
 

@@ -37,7 +37,8 @@ data class FuelEconomyVehicleDetail(
     val transmission: String? = null,
     val drive: String? = null,
     val vehicleClass: String? = null,
-    val atvType: String? = null
+    val atvType: String? = null,
+    val electricMiPerKwh: Float? = null
 ) {
     val displayName: String
         get() = listOfNotNull(
@@ -138,8 +139,12 @@ class FuelEconomyApiClient(
             allowNotFound = true
         ) ?: return null
 
-        val combinedMpg = obj.stringOrNull("comb08")?.toFloatOrNull()?.takeIf { it > 0f }
+        val combinedMpg = obj.stringOrNull("comb08")?.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f }
             ?: return null
+        val electricMiPerKwh = obj.stringOrNull("combE")
+            ?.toFloatOrNull()
+            ?.takeIf { it.isFinite() && it > 0f }
+            ?.let { combE -> (100f / combE).takeIf { it.isFinite() && it > 0f } }
         val year = obj.stringOrNull("year")?.toIntOrNull() ?: 0
         val make = obj.stringOrNull("make").orEmpty().trim()
         val model = obj.stringOrNull("model").orEmpty().trim()
@@ -154,7 +159,8 @@ class FuelEconomyApiClient(
             transmission = obj.stringOrNull("trany")?.takeIf { it.isNotEmpty() },
             drive = obj.stringOrNull("drive")?.takeIf { it.isNotEmpty() },
             vehicleClass = obj.stringOrNull("VClass")?.takeIf { it.isNotEmpty() },
-            atvType = obj.stringOrNull("atvType")?.takeIf { it.isNotEmpty() }
+            atvType = obj.stringOrNull("atvType")?.takeIf { it.isNotEmpty() },
+            electricMiPerKwh = electricMiPerKwh
         )
     }
 
