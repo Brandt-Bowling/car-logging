@@ -178,6 +178,137 @@ if agents_md.exists():
                     f"[Gate 8] AGENTS.md:{line_no} references untracked path '{ref}'. Commit it or update AGENTS.md."
                 )
 
+# Gate 15: Ban wall-clock calendar calls in unit tests (inject a fixed clock/date instead)
+test_files = sorted(pathlib.Path("app/src/test/kotlin").rglob("*.kt"))
+wall_clock_test_re = re.compile(r"\b(?:LocalDate|LocalDateTime|YearMonth)\.now\(")
+for path in test_files:
+    rel = path.as_posix()
+    text = path.read_text(encoding="utf-8")
+    scan_pattern(
+        "Gate 15",
+        wall_clock_test_re,
+        rel,
+        text,
+        lambda m: f"calls {m.group(0)} in a test. Use a fixed LocalDate/LocalDateTime/YearMonth and inject a clock instead.",
+    )
+
+# Gate 16: Cap non-@Preview @Composable parameter counts at 12
+def strip_kotlin_comments_and_strings(source: str) -> str:
+    out: list[str] = []
+    i = 0
+    n = len(source)
+    while i < n:
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < n else ""
+        if ch == "/" and nxt == "/":
+            i += 2
+            while i < n and source[i] != "\n":
+                i += 1
+        elif ch == "/" and nxt == "*":
+            depth = 1
+            i += 2
+            while i < n and depth > 0:
+                c2 = source[i]
+                n2 = source[i + 1] if i + 1 < n else ""
+                if c2 == "/" and n2 == "*":
+                    depth += 1
+                    i += 2
+                elif c2 == "*" and n2 == "/":
+                    depth -= 1
+                    i += 2
+                else:
+                    if c2 == "\n":
+                        out.append("\n")
+                    i += 1
+        elif source.startswith('"""', i):
+            i += 3
+            while i < n and not source.startswith('"""', i):
+                if source[i] == "\n":
+                    out.append("\n")
+                i += 1
+            i += 3
+        elif ch == '"':
+            i += 1
+            while i < n and source[i] != '"':
+                if source[i] == "\\" and i + 1 < n:
+                    i += 2
+                else:
+                    i += 1
+            i += 1
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+def count_top_level_params(inner: str) -> int:
+    stripped = inner.strip()
+    if not stripped:
+        return 0
+    d_paren = d_angle = d_brace = 0
+    count = 1
+    i = 0
+    n = len(stripped)
+    while i < n:
+        ch = stripped[i]
+        nxt = stripped[i + 1] if i + 1 < n else ""
+        if ch == "-" and nxt == ">":
+            i += 2
+            continue
+        if ch == "(":
+            d_paren += 1
+        elif ch == ")":
+            d_paren -= 1
+        elif ch == "<":
+            d_angle += 1
+        elif ch == ">":
+            d_angle = max(0, d_angle - 1)
+        elif ch == "{":
+            d_brace += 1
+        elif ch == "}":
+            d_brace -= 1
+        elif ch == "," and d_paren == 0 and d_angle == 0 and d_brace == 0:
+            count += 1
+        i += 1
+    return count
+
+MAX_COMPOSABLE_PARAMS = 12
+composable_fun_re = re.compile(
+    r"^\s*(?:(?:private|internal|public)\s+)?fun\s+([A-Z][A-Za-z0-9_]*)\s*\("
+)
+for path in main_files:
+    rel = path.as_posix()
+    cleaned = strip_kotlin_comments_and_strings(path.read_text(encoding="utf-8"))
+    lines = cleaned.splitlines()
+    for idx, line in enumerate(lines):
+        m = composable_fun_re.match(line)
+        if not m:
+            continue
+        window = "\n".join(lines[max(0, idx - 8):idx + 1])
+        if "@Composable" not in window or "@Preview" in window:
+            continue
+        fname = m.group(1)
+        rest = "\n".join(lines[idx:])
+        open_idx = rest.find("(")
+        depth = 0
+        close_idx = -1
+        for pos in range(open_idx, len(rest)):
+            c = rest[pos]
+            if c == "(":
+                depth += 1
+            elif c == ")":
+                depth -= 1
+                if depth == 0:
+                    close_idx = pos
+                    break
+        if close_idx == -1:
+            continue
+        param_count = count_top_level_params(rest[open_idx + 1:close_idx])
+        if param_count > MAX_COMPOSABLE_PARAMS:
+            failures.append(
+                f"[Gate 16] {rel}:{idx + 1} @Composable {fname} has {param_count} parameters "
+                f"(max {MAX_COMPOSABLE_PARAMS}). Group cohesive state or callbacks into an @Immutable holder."
+            )
+
 if failures:
     print(f"\nArchitecture gate check FAILED ({len(failures)} violation(s)):", file=sys.stderr)
     for err in failures:

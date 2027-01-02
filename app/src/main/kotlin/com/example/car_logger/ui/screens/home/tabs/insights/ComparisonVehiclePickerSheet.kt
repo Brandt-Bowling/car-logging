@@ -74,7 +74,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -105,6 +104,7 @@ import com.example.car_logger.data.vehicle.ComparisonVehicleSelection
 import com.example.car_logger.data.vehicle.ComparisonVehicleSource
 import com.example.car_logger.data.vehicle.EpaCatalogVehicle
 import com.example.car_logger.services.FuelEconomyVehicleDetail
+import com.example.car_logger.ui.components.rememberAppModalSheetState
 import com.example.car_logger.ui.theme.CarLoggerTheme
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
 import com.example.car_logger.ui.theme.expressiveBounceClick
@@ -131,7 +131,7 @@ fun ComparisonVehiclePickerSheet(
     gasPriceStateCode: String? = null,
     winterAdjustmentEnabled: Boolean = true
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberAppModalSheetState(skipPartiallyExpanded = true)
     val topInset = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
     val topClearance = maxOf(topInset + 8.dp, 72.dp)
 

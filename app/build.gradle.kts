@@ -159,6 +159,13 @@ tasks.named("check").configure {
     dependsOn("detektDebug")
 }
 
+// Ensure newly exported Room schema JSONs exist before unit-test resource packaging reads app/schemas.
+tasks.matching { it.name.endsWith("UnitTestJavaRes") }.configureEach {
+    mustRunAfter(
+        tasks.matching { it.name == "copyRoomSchemas" || it.name.startsWith("ksp") }
+    )
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

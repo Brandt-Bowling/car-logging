@@ -47,7 +47,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -66,6 +65,7 @@ import coil3.compose.AsyncImage
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.ui.components.VehicleCardBoundsRegistry
+import com.example.car_logger.ui.components.rememberAppModalSheetState
 import com.example.car_logger.ui.screens.dialogs.TireRotationIntervalDialog
 import com.example.car_logger.ui.screens.dialogs.VehiclePhotoCustomizerSheet
 import com.example.car_logger.ui.theme.AmberUrgent
@@ -93,7 +93,7 @@ fun GarageTab(
     var carToDelete by remember { mutableStateOf<Car?>(null) }
     var carForRotationInterval by remember { mutableStateOf<Car?>(null) }
     var carForPhotoCustomizer by remember { mutableStateOf<Car?>(null) }
-    val photoSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val photoSheetState = rememberAppModalSheetState(skipPartiallyExpanded = true)
 
     if (carForPhotoCustomizer != null) {
         val car = carForPhotoCustomizer!!

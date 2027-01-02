@@ -28,7 +28,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -41,6 +40,7 @@ import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.ParsedChargerImportResult
 import com.example.car_logger.ui.components.InfoTooltipIcon
 import com.example.car_logger.ui.components.LabelWithInfoTooltip
+import com.example.car_logger.ui.components.rememberAppModalSheetState
 import com.example.car_logger.ui.screens.home.tabs.insights.review.ChargerImportReviewContent
 import com.example.car_logger.ui.screens.home.tabs.insights.review.ChargerManualEntryContent
 import com.example.car_logger.ui.screens.home.tabs.insights.review.ChargerUsageReviewState
@@ -65,7 +65,7 @@ fun ChargerUsageReviewSheet(
     onUndoLastUpload: () -> Unit = {},
     onUndoAndRetagLastUpload: () -> Unit = {}
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberAppModalSheetState(skipPartiallyExpanded = true)
     val state = rememberChargerUsageReviewState(
         initialImport = initialImport,
         cars = cars,

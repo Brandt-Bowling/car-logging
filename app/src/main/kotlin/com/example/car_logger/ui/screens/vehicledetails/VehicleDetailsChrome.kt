@@ -254,6 +254,21 @@ internal fun VehicleDetailsBodyContent(
     }
 }
 
+@Immutable
+internal data class VehicleDetailsScaffoldCallbacks(
+    val onToolbarExpandedChange: (Boolean) -> Unit,
+    val onNavigateBack: () -> Unit,
+    val onEditNameClick: () -> Unit,
+    val onWakeConfirmRequired: () -> Unit,
+    val onDirectSyncClick: () -> Unit,
+    val onToggleArchive: () -> Unit,
+    val onListFolders: suspend (parentId: String?, searchName: String?) -> List<DriveFileItem>,
+    val onSelectDriveFolder: (folderId: String, folderName: String) -> Unit,
+    val onDismissFolderPicker: () -> Unit,
+    val onSubViewSelected: (VehicleSubView) -> Unit,
+    val onOpenAddRecordDialog: (String) -> Unit
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun VehicleDetailsScaffold(
@@ -264,26 +279,16 @@ internal fun VehicleDetailsScaffold(
     folderPickerOpen: Boolean,
     folderPickerSheetState: SheetState,
     isToolbarExpanded: Boolean,
-    onToolbarExpandedChange: (Boolean) -> Unit,
-    onNavigateBack: () -> Unit,
-    onEditNameClick: () -> Unit,
-    onWakeConfirmRequired: () -> Unit,
-    onDirectSyncClick: () -> Unit,
-    onToggleArchive: () -> Unit,
-    onListFolders: suspend (parentId: String?, searchName: String?) -> List<DriveFileItem>,
-    onSelectDriveFolder: (folderId: String, folderName: String) -> Unit,
-    onDismissFolderPicker: () -> Unit,
-    onSubViewSelected: (VehicleSubView) -> Unit,
-    onOpenAddRecordDialog: (String) -> Unit,
+    scaffoldCallbacks: VehicleDetailsScaffoldCallbacks,
     modifier: Modifier = Modifier
 ) {
     val pagerState = rememberPagerState(
         initialPage = bodyState.currentSubView.ordinal,
         pageCount = { VehicleSubView.entries.size }
     )
-    val latestOnSubViewSelected by rememberUpdatedState(onSubViewSelected)
+    val latestOnSubViewSelected by rememberUpdatedState(scaffoldCallbacks.onSubViewSelected)
     val latestCurrentSubView by rememberUpdatedState(bodyState.currentSubView)
-    val latestOnToolbarExpandedChange by rememberUpdatedState(onToolbarExpandedChange)
+    val latestOnToolbarExpandedChange by rememberUpdatedState(scaffoldCallbacks.onToolbarExpandedChange)
 
     LaunchedEffect(bodyState.currentSubView) {
         val targetPage = bodyState.currentSubView.ordinal
@@ -313,9 +318,9 @@ internal fun VehicleDetailsScaffold(
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (available.y < -4f) {
-                    onToolbarExpandedChange(false)
+                    scaffoldCallbacks.onToolbarExpandedChange(false)
                 } else if (available.y > 4f) {
-                    onToolbarExpandedChange(true)
+                    scaffoldCallbacks.onToolbarExpandedChange(true)
                 }
                 return Offset.Zero
             }
@@ -331,11 +336,11 @@ internal fun VehicleDetailsScaffold(
                 carItem = bodyState.carItem,
                 isSyncingOdometer = isSyncingOdometer,
                 cooldownHours = cooldownHours,
-                onNavigateBack = onNavigateBack,
-                onEditNameClick = onEditNameClick,
-                onWakeConfirmRequired = onWakeConfirmRequired,
-                onDirectSyncClick = onDirectSyncClick,
-                onToggleArchive = onToggleArchive
+                onNavigateBack = scaffoldCallbacks.onNavigateBack,
+                onEditNameClick = scaffoldCallbacks.onEditNameClick,
+                onWakeConfirmRequired = scaffoldCallbacks.onWakeConfirmRequired,
+                onDirectSyncClick = scaffoldCallbacks.onDirectSyncClick,
+                onToggleArchive = scaffoldCallbacks.onToggleArchive
             )
         }
     ) { innerPadding ->
@@ -348,20 +353,20 @@ internal fun VehicleDetailsScaffold(
             if (folderPickerOpen) {
                 DriveFolderPickerSheet(
                     sheetState = folderPickerSheetState,
-                    onListFolders = onListFolders,
-                    onFolderSelected = onSelectDriveFolder,
-                    onDismissRequest = onDismissFolderPicker
+                    onListFolders = scaffoldCallbacks.onListFolders,
+                    onFolderSelected = scaffoldCallbacks.onSelectDriveFolder,
+                    onDismissRequest = scaffoldCallbacks.onDismissFolderPicker
                 )
             }
             VehicleFloatingToolbar(
                 currentSubView = bodyState.currentSubView,
-                onSubViewSelected = onSubViewSelected,
+                onSubViewSelected = scaffoldCallbacks.onSubViewSelected,
                 onFabClick = {
                     val activeSubView = VehicleSubView.entries[pagerState.currentPage]
                     if (activeSubView == VehicleSubView.VEHICLE) {
-                        onOpenAddRecordDialog(bodyState.carItem.id)
+                        scaffoldCallbacks.onOpenAddRecordDialog(bodyState.carItem.id)
                     } else {
-                        onSubViewSelected(VehicleSubView.GLOVEBOX)
+                        scaffoldCallbacks.onSubViewSelected(VehicleSubView.GLOVEBOX)
                     }
                 },
                 modifier = Modifier.align(Alignment.BottomCenter),

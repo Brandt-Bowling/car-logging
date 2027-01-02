@@ -35,8 +35,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,32 +60,43 @@ import com.example.car_logger.ui.components.charging.ReassignChargingVenueDialog
 import com.example.car_logger.ui.components.charging.chargingVenueUiStyle
 import com.example.car_logger.ui.components.charging.formatChargingKwh
 import com.example.car_logger.ui.components.charging.formatChargingSessionTimestamp
+import com.example.car_logger.ui.components.rememberAppModalSheetState
 import com.example.car_logger.ui.theme.ExpressiveThemeTokens
 import com.example.car_logger.ui.theme.expressiveBounceClick
 import java.util.Locale
+
+@Immutable
+data class PeriodChargingLogsWindow(
+    val granularity: InsightsTimeGranularity,
+    val periodText: String,
+    val canGoPrevious: Boolean,
+    val canGoNext: Boolean
+)
+
+@Immutable
+data class PeriodChargingLogsCallbacks(
+    val onPreviousPeriod: () -> Unit,
+    val onNextPeriod: () -> Unit,
+    val onDeleteSession: (String) -> Unit,
+    val onReassignSession: (String, ChargingVenue) -> Unit = { _, _ -> },
+    val onUpdateSessionCost: (String, Double) -> Unit = { _, _ -> },
+    val onOpenAddCharger: () -> Unit,
+    val onOpenAllHistory: () -> Unit,
+    val onDismiss: () -> Unit
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PeriodChargingLogsSheet(
     venue: ChargingVenue,
     data: ElectricityCostData,
-    granularity: InsightsTimeGranularity,
-    periodText: String,
-    canGoPrevious: Boolean,
-    canGoNext: Boolean,
+    window: PeriodChargingLogsWindow,
     selectedCarId: String?,
     cars: List<Car>,
-    onPreviousPeriod: () -> Unit,
-    onNextPeriod: () -> Unit,
-    onDeleteSession: (String) -> Unit,
-    onReassignSession: (String, ChargingVenue) -> Unit = { _, _ -> },
-    onUpdateSessionCost: (String, Double) -> Unit = { _, _ -> },
-    onOpenAddCharger: () -> Unit,
-    onOpenAllHistory: () -> Unit,
-    onDismiss: () -> Unit,
+    callbacks: PeriodChargingLogsCallbacks,
     modifier: Modifier = Modifier
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val sheetState = rememberAppModalSheetState(skipPartiallyExpanded = false)
     val topInset = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
     val topClearance = maxOf(topInset + 8.dp, 72.dp)
     val workAccentColor = ExpressiveThemeTokens.savingsAccent
@@ -143,7 +154,7 @@ fun PeriodChargingLogsSheet(
         EditChargingCostDialog(
             session = target,
             onSave = { cost ->
-                onUpdateSessionCost(target.id, cost)
+                callbacks.onUpdateSessionCost(target.id, cost)
                 sessionPendingCostEdit = null
             },
             onDismiss = { sessionPendingCostEdit = null }
@@ -154,7 +165,7 @@ fun PeriodChargingLogsSheet(
         ReassignChargingVenueDialog(
             session = target,
             onReassign = { newVenue ->
-                onReassignSession(target.id, newVenue)
+                callbacks.onReassignSession(target.id, newVenue)
                 sessionPendingReassign = null
             },
             onDismiss = { sessionPendingReassign = null }
@@ -162,7 +173,7 @@ fun PeriodChargingLogsSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = callbacks.onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -226,8 +237,8 @@ fun PeriodChargingLogsSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
-                        onClick = onPreviousPeriod,
-                        enabled = canGoPrevious
+                        onClick = callbacks.onPreviousPeriod,
+                        enabled = window.canGoPrevious
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ChevronLeft,
@@ -239,7 +250,7 @@ fun PeriodChargingLogsSheet(
                         color = MaterialTheme.colorScheme.surfaceContainer
                     ) {
                         Text(
-                            text = "${granularity.label} · $periodText",
+                            text = "${window.granularity.label} · ${window.periodText}",
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -248,8 +259,8 @@ fun PeriodChargingLogsSheet(
                         )
                     }
                     IconButton(
-                        onClick = onNextPeriod,
-                        enabled = canGoNext
+                        onClick = callbacks.onNextPeriod,
+                        enabled = window.canGoNext
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ChevronRight,
@@ -346,7 +357,7 @@ fun PeriodChargingLogsSheet(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "No ${venue.shortLabel.lowercase(Locale.US)} charging in $periodText",
+                            text = "No ${venue.shortLabel.lowercase(Locale.US)} charging in ${window.periodText}",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -360,7 +371,7 @@ fun PeriodChargingLogsSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         FilledTonalButton(
-                            onClick = onOpenAddCharger,
+                            onClick = callbacks.onOpenAddCharger,
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.expressiveBounceClick()
                         ) {
@@ -388,7 +399,7 @@ fun PeriodChargingLogsSheet(
                                 null
                             },
                             onReassign = { sessionPendingReassign = item.session },
-                            onDelete = { onDeleteSession(item.session.id) }
+                            onDelete = { callbacks.onDeleteSession(item.session.id) }
                         )
                     }
                 }
@@ -401,7 +412,7 @@ fun PeriodChargingLogsSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedButton(
-                    onClick = onOpenAllHistory,
+                    onClick = callbacks.onOpenAllHistory,
                     shape = RoundedCornerShape(24.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -421,7 +432,7 @@ fun PeriodChargingLogsSheet(
                 }
 
                 Button(
-                    onClick = onDismiss,
+                    onClick = callbacks.onDismiss,
                     shape = RoundedCornerShape(24.dp),
                     modifier = Modifier
                         .weight(1f)

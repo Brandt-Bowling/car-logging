@@ -31,7 +31,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +47,7 @@ import com.example.car_logger.data.activity.CarActivityItem
 import com.example.car_logger.data.insights.ChargingVenue
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.Tire
+import com.example.car_logger.ui.components.rememberAppModalSheetState
 import com.example.car_logger.ui.theme.expressiveBounceClick
 
 @Immutable
@@ -131,7 +131,7 @@ internal fun ActivityDetailBottomSheetShell(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberAppModalSheetState(skipPartiallyExpanded = true)
     val topInset = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
     val topClearance = maxOf(topInset + 8.dp, 72.dp)
 
