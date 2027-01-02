@@ -60,7 +60,6 @@ internal object GasComparisonDisplayFormatter {
     private const val COMPACT_WHOLE_DOLLAR_THRESHOLD = 10.0
     private const val EV_SHARE_STEP_PCT = 5
     private const val SOFT_BURST_MAX_KEY = "max"
-    private val LEADING_YEAR_REGEX = Regex("^\\d{4}\\s+")
     private val STATE_CODE_REGEX = Regex("^[A-Z]{2}$")
 
     fun formatGasPriceChipValue(gasPrice: Float): String = "$${String.format(Locale.US, "%.2f", gasPrice)}/gal"
@@ -168,7 +167,7 @@ internal object GasComparisonDisplayFormatter {
         ComparisonPowertrain.PHEV -> "PHEV"
     }
 
-    fun formatShortBenchmarkName(displayLabel: String): String = displayLabel.trim().replace(LEADING_YEAR_REGEX, "").ifBlank { displayLabel.trim() }
+    fun formatShortBenchmarkName(displayLabel: String): String = ComparisonBenchmark.formatShortDisplayName(displayLabel)
 
     fun formatSoftBurstSavings(netSavings: Double?): Pair<String, String> {
         if (netSavings == null || !netSavings.isFinite()) {
@@ -216,6 +215,7 @@ internal object GasComparisonDisplayFormatter {
         }
         return if (expanded != null) {
             val badge = formatPowertrainBadge(expanded.benchmark.powertrain)
+            val shortLabel = formatShortBenchmarkName(expanded.displayLabel)
             buildSoftBurstBadge(
                 targetKey = expanded.benchmark.id,
                 savings = expanded.netFuelSavings,
@@ -223,9 +223,9 @@ internal object GasComparisonDisplayFormatter {
                     positiveSubtitle = "vs $badge",
                     negativeSubtitle = "vs $badge",
                     neutralSubtitle = "vs $badge",
-                    positiveDescription = { value -> "Net fuel savings $value vs ${expanded.displayLabel}" },
-                    negativeDescription = { value -> "Over gas cost by $value vs ${expanded.displayLabel}" },
-                    neutralDescription = "No charging spend logged vs ${expanded.displayLabel}"
+                    positiveDescription = { value -> "Net fuel savings $value vs $shortLabel" },
+                    negativeDescription = { value -> "Over gas cost by $value vs $shortLabel" },
+                    neutralDescription = "No charging spend logged vs $shortLabel"
                 )
             )
         } else {

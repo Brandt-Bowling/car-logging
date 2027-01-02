@@ -416,7 +416,9 @@ private fun CurrentBaselineHeroCard(
     val source = replacedBenchmark?.source ?: ComparisonVehicleSource.fromStorageValue(car.comparisonVehicleSource)
     val effectiveMpg = replacedBenchmark?.ratedMpg ?: car.effectiveBaselineMpg(fallbackBaselineMpg)
     val powertrain = replacedBenchmark?.powertrain ?: car.effectiveComparisonPowertrain
-    val vehicleLabel = replacedBenchmark?.displayName ?: car.effectiveComparisonVehicleDisplay ?: "Garage fallback"
+    val vehicleLabel = replacedBenchmark?.shortDisplayName
+        ?: car.effectiveComparisonVehicleDisplay?.let(ComparisonBenchmark::formatShortDisplayName)
+        ?: "Garage fallback"
     val showResetButton = hasAssignedVehicle && replacedBenchmark == null
     val containerColor by animateColorAsState(
         targetValue = if (hasAssignedVehicle) {

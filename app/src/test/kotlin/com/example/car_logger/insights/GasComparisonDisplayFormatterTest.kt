@@ -226,7 +226,7 @@ class GasComparisonDisplayFormatterTest {
         assertEquals("HEV", GasComparisonDisplayFormatter.formatPowertrainBadge(ComparisonPowertrain.HYBRID))
 
         assertEquals(
-            "Ford Explorer 2.3L EcoBoost AWD",
+            "2025 Ford Explorer",
             GasComparisonDisplayFormatter.formatShortBenchmarkName("2025 Ford Explorer 2.3L EcoBoost AWD")
         )
         assertEquals(
@@ -788,5 +788,57 @@ class GasComparisonDisplayFormatterTest {
         assertEquals("+$48", burst.valueText)
         assertEquals("vs PHEV", burst.subtitleText)
         assertEquals(SoftBurstTone.SAVINGS, burst.tone)
+        assertEquals("Net fuel savings +$48 vs 2025 Toyota RAV4 Plug-in Hybrid", burst.contentDescription)
+    }
+
+    @Test
+    fun formatShortBenchmarkName_keepsYearMakeModelAndStripsSpecs() {
+        val cases = listOf(
+            // Engine displacement + trim/drivetrain stripping
+            "2025 Ford Explorer 2.3L EcoBoost AWD" to "2025 Ford Explorer",
+            "2025 Chevrolet Silverado 1500 5.3L V8 4WD" to "2025 Chevrolet Silverado 1500",
+            "2025 Ford F-150 3.5L PowerBoost Hybrid 4WD" to "2025 Ford F-150",
+            "2025 Honda Civic 1.5L Turbo Sedan" to "2025 Honda Civic",
+            "2025 Subaru Outback 2.4L Turbo XT AWD" to "2025 Subaru Outback",
+            // Hybrid / PHEV / body-style / BMW / Lexus trims
+            "2025 Toyota RAV4 Hybrid AWD" to "2025 Toyota RAV4 Hybrid",
+            "2025 Toyota RAV4 Plug-in Hybrid PHEV AWD" to "2025 Toyota RAV4 Plug-in Hybrid",
+            "2025 Ford Escape HEV FWD" to "2025 Ford Escape",
+            "2025 Ford Escape FWD HEV" to "2025 Ford Escape",
+            "2025 Toyota RAV4 AWD Hybrid" to "2025 Toyota RAV4 Hybrid",
+            "2025 Toyota Camry Hybrid LE FWD" to "2025 Toyota Camry Hybrid",
+            "2025 Jeep Wrangler 4xe PHEV 4WD" to "2025 Jeep Wrangler 4xe",
+            "2025 BMW X3 xDrive30i AWD" to "2025 BMW X3",
+            "2025 BMW 330i Sedan" to "2025 BMW 330i",
+            "2025 Lexus ES 300h Hybrid" to "2025 Lexus ES 300h",
+            "2025 Lexus NX 350h Hybrid AWD" to "2025 Lexus NX 350h",
+            // Yearless Quick Add labels
+            "Honda Odyssey 3.5L V6 FWD" to "Honda Odyssey",
+            "Toyota Prius FWD" to "Toyota Prius",
+            // Custom & edge cases preserved
+            "My Commuter" to "My Commuter",
+            "2022 BMW 330i" to "2022 BMW 330i",
+            "2025 Lexus LS 500" to "2025 Lexus LS 500",
+            "2025 2.0L" to "2025 2.0L",
+            "28 MPG fallback" to "28 MPG fallback",
+            "   " to ""
+        )
+        cases.forEach { (input, expected) ->
+            assertEquals("input='$input'", expected, GasComparisonDisplayFormatter.formatShortBenchmarkName(input))
+            assertEquals("model input='$input'", expected, ComparisonBenchmark.formatShortDisplayName(input))
+        }
+
+        val benchmark = ComparisonBenchmark(
+            id = "b_short",
+            carId = "car-1",
+            sortOrder = 0,
+            name = "Ford Explorer 2.3L EcoBoost AWD",
+            year = 2025,
+            source = ComparisonVehicleSource.EPA_CATALOG,
+            powertrain = ComparisonPowertrain.GAS,
+            ratedMpg = 23f
+        )
+        assertEquals("2025 Ford Explorer 2.3L EcoBoost AWD", benchmark.displayName)
+        assertEquals("2025 Ford Explorer", benchmark.shortDisplayName)
     }
 }
