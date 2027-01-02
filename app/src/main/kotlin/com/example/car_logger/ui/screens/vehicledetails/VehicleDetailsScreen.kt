@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,6 +27,7 @@ import com.example.car_logger.services.OdometerSyncService
 import com.example.car_logger.ui.components.activity.ActivityFilterCallbacks
 import com.example.car_logger.ui.components.activity.ActivityFilterState
 import com.example.car_logger.ui.components.activity.ActivityMutationActions
+import com.example.car_logger.ui.components.rememberAppModalSheetState
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,8 +56,8 @@ fun VehicleDetailsScreen(
     val isSyncingOdometer by viewModel.isSyncingOdometer.collectAsStateWithLifecycle()
     val cooldownHours by viewModel.cooldownHoursFlow.collectAsStateWithLifecycle()
     var dialogState by remember { mutableStateOf(VehicleDialogFlags()) }
-    val folderPickerSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val photoSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val folderPickerSheetState = rememberAppModalSheetState(skipPartiallyExpanded = true)
+    val photoSheetState = rememberAppModalSheetState(skipPartiallyExpanded = true)
     var isToolbarExpanded by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(currentSubView) { isToolbarExpanded = true }
 
@@ -184,28 +184,30 @@ fun VehicleDetailsScreen(
         folderPickerOpen = dialogState.folderPicker,
         folderPickerSheetState = folderPickerSheetState,
         isToolbarExpanded = isToolbarExpanded,
-        onToolbarExpandedChange = { isToolbarExpanded = it },
-        onNavigateBack = onNavigateBack,
-        onEditNameClick = { dialogState = dialogState.copy(editVehicleName = true) },
-        onWakeConfirmRequired = { dialogState = dialogState.copy(wakeConfirm = true) },
-        onDirectSyncClick = { runOdometerSync(false) },
-        onToggleArchive = viewModel::toggleArchive,
-        onListFolders = viewModel::listDriveFolders,
-        onSelectDriveFolder = { folderId, folderName ->
-            coroutineScope.launch {
-                viewModel.updateDriveFolder(folderId, folderName)
-                folderPickerSheetState.hide()
-                dialogState = dialogState.copy(folderPicker = false)
-            }
-        },
-        onDismissFolderPicker = {
-            coroutineScope.launch {
-                folderPickerSheetState.hide()
-                dialogState = dialogState.copy(folderPicker = false)
-            }
-        },
-        onSubViewSelected = viewModel::setSubView,
-        onOpenAddRecordDialog = onOpenAddRecordDialog,
+        scaffoldCallbacks = VehicleDetailsScaffoldCallbacks(
+            onToolbarExpandedChange = { isToolbarExpanded = it },
+            onNavigateBack = onNavigateBack,
+            onEditNameClick = { dialogState = dialogState.copy(editVehicleName = true) },
+            onWakeConfirmRequired = { dialogState = dialogState.copy(wakeConfirm = true) },
+            onDirectSyncClick = { runOdometerSync(false) },
+            onToggleArchive = viewModel::toggleArchive,
+            onListFolders = viewModel::listDriveFolders,
+            onSelectDriveFolder = { folderId, folderName ->
+                coroutineScope.launch {
+                    viewModel.updateDriveFolder(folderId, folderName)
+                    folderPickerSheetState.hide()
+                    dialogState = dialogState.copy(folderPicker = false)
+                }
+            },
+            onDismissFolderPicker = {
+                coroutineScope.launch {
+                    folderPickerSheetState.hide()
+                    dialogState = dialogState.copy(folderPicker = false)
+                }
+            },
+            onSubViewSelected = viewModel::setSubView,
+            onOpenAddRecordDialog = onOpenAddRecordDialog
+        ),
         modifier = modifier
     )
 }

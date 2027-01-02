@@ -18,14 +18,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.HealthAndSafety
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
@@ -151,7 +151,7 @@ fun GloveboxTab(
         item {
             DocumentCard(
                 title = "Owner's manual",
-                icon = Icons.Filled.MenuBook,
+                icon = Icons.AutoMirrored.Filled.MenuBook,
                 documentUri = glovebox?.manualUrl,
                 onUploadClick = { manPicker.launch(arrayOf("application/pdf")) },
                 onViewClick = { openDoc(glovebox?.manualUrl) }
@@ -300,7 +300,7 @@ private fun DriveSyncGloveboxCard(
                     Spacer(modifier = Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(onClick = onOpenFolderPicker) {
-                            Icon(Icons.Filled.DriveFileMove, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Choose folder")
                         }
@@ -383,7 +383,7 @@ fun DocumentCard(
 
             if (isPresent) {
                 IconButton(onClick = onViewClick) {
-                    Icon(Icons.Filled.OpenInNew, contentDescription = "View", tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "View", tint = MaterialTheme.colorScheme.primary)
                 }
             }
             IconButton(onClick = onUploadClick) {

@@ -36,7 +36,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +48,7 @@ import com.example.car_logger.data.local.entity.UtilityBillEntity
 import com.example.car_logger.services.ParsedUtilityBillDraft
 import com.example.car_logger.services.UtilityBillSource
 import com.example.car_logger.ui.components.LabelWithInfoTooltip
+import com.example.car_logger.ui.components.rememberAppModalSheetState
 import com.example.car_logger.ui.screens.home.tabs.insights.UtilityBillSheetMode
 import com.example.car_logger.ui.theme.AmberUrgent
 import com.example.car_logger.ui.theme.expressiveBounceClick
@@ -60,7 +60,7 @@ fun UtilityBillModalBottomSheet(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberAppModalSheetState(skipPartiallyExpanded = true)
     val topInset = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
     val topClearance = maxOf(topInset + 8.dp, 72.dp)
 

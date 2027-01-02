@@ -43,7 +43,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +61,7 @@ import com.example.car_logger.data.model.Car
 import com.example.car_logger.services.ElectricityImportParser
 import com.example.car_logger.ui.components.LabelWithInfoTooltip
 import com.example.car_logger.ui.components.charging.ReassignChargingVenueDialog
+import com.example.car_logger.ui.components.rememberAppModalSheetState
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
 import com.example.car_logger.ui.theme.expressiveBounceClick
 import java.util.Locale
@@ -83,7 +83,7 @@ fun ManageElectricityDataSheet(
     initialShowSessionsTab: Boolean = false,
     useCustomRate: Boolean = false
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val sheetState = rememberAppModalSheetState(skipPartiallyExpanded = false)
     val topInset = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
     val topClearance = maxOf(topInset + 8.dp, 72.dp)
     var selectedTab by remember(initialShowSessionsTab) {

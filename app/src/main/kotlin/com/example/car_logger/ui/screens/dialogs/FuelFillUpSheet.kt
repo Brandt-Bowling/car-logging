@@ -41,7 +41,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.example.car_logger.data.insights.FuelFillUpCalculator
 import com.example.car_logger.data.model.Car
 import com.example.car_logger.data.model.FuelFillUp
+import com.example.car_logger.ui.components.rememberAppModalSheetState
 import java.time.LocalDate
 import java.util.Locale
 import java.util.UUID
@@ -75,7 +75,7 @@ fun FuelFillUpSheet(
     onDelete: ((String) -> Unit)? = null,
     onPreviewAttachment: ((String) -> Unit)? = null
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberAppModalSheetState(skipPartiallyExpanded = true)
     val isEditing = editingFillUp != null
     val seed = editingFillUp ?: initialDraft
     val effectiveAttachmentPath = attachmentPath ?: if (onAttachReceiptUri == null) seed?.localReceiptPath else null

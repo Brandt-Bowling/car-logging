@@ -49,7 +49,6 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -88,6 +87,7 @@ import com.example.car_logger.data.insights.InsightsUiState
 import com.example.car_logger.data.local.entity.GasPriceSnapshotEntity
 import com.example.car_logger.services.GasPriceSyncService
 import com.example.car_logger.services.GasPriceSyncStatusDisplay
+import com.example.car_logger.ui.components.rememberAppModalSheetState
 import com.example.car_logger.ui.screens.home.tabs.settings.GasPriceStatePickerDialog
 import com.example.car_logger.ui.theme.AmberUrgent
 import com.example.car_logger.ui.theme.ExpressiveMotionTokens
@@ -112,7 +112,7 @@ fun LocalGasPriceSheet(
     onSyncGasPriceNow: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberAppModalSheetState(skipPartiallyExpanded = true)
     var isCustomMode by remember(state.useCustomGasPrice) { mutableStateOf(state.useCustomGasPrice) }
     var showStatePicker by remember { mutableStateOf(false) }
     var customPriceText by remember(state.gasPrice) {

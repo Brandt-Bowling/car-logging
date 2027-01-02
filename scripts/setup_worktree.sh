@@ -5,11 +5,11 @@ set -euo pipefail
 WORKTREE_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 GIT_COMMON_DIR="$(git rev-parse --git-common-dir 2>/dev/null || echo "")"
 
-if [[ -n "$GIT_COMMON_DIR" && "$GIT_COMMON_DIR" != ".git" ]]; then
-  MAIN_REPO_ROOT="$(cd "$GIT_COMMON_DIR/.." && pwd)"
-else
-  MAIN_REPO_ROOT="/Users/bbowling/Developer/car-logging"
+if [[ -z "$GIT_COMMON_DIR" || "$GIT_COMMON_DIR" == ".git" || "$GIT_COMMON_DIR" == "$WORKTREE_ROOT/.git" ]]; then
+  exit 0
 fi
+
+MAIN_REPO_ROOT="$(cd "$GIT_COMMON_DIR/.." && pwd)"
 
 if [[ ! -f "$WORKTREE_ROOT/app/google-services.json" && -f "$MAIN_REPO_ROOT/app/google-services.json" ]]; then
   mkdir -p "$WORKTREE_ROOT/app"

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,6 +27,7 @@ import com.example.car_logger.data.model.Tire
 import com.example.car_logger.di.AppViewModelFactories
 import com.example.car_logger.ui.components.DriveAttachmentViewerSheet
 import com.example.car_logger.ui.components.VehicleContainerTransformHost
+import com.example.car_logger.ui.components.rememberAppModalSheetState
 import com.example.car_logger.ui.screens.addcar.AddCarModalSheet
 import com.example.car_logger.ui.screens.addcar.AddCarViewModel
 import com.example.car_logger.ui.screens.dialogs.FuelFillUpSheet
@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
 
                     // Modal state holders
                     var showAddCarSheet by remember { mutableStateOf(false) }
-                    val addCarSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                    val addCarSheetState = rememberAppModalSheetState(skipPartiallyExpanded = true)
 
                     var activeRecordForDialog by remember { mutableStateOf<MaintenanceRecord?>(null) }
                     var showRecordDialog by remember { mutableStateOf(false) }
@@ -105,7 +105,7 @@ class MainActivity : ComponentActivity() {
                     val fuelFillUpSheetState by homeViewModel.fuelFillUpSheetState.collectAsStateWithLifecycle()
 
                     var activeAttachment by remember { mutableStateOf<AttachmentPreviewTarget?>(null) }
-                    val attachmentSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                    val attachmentSheetState = rememberAppModalSheetState(skipPartiallyExpanded = true)
 
                     VehicleContainerTransformHost(
                         cars = cars,
